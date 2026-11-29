@@ -150,12 +150,20 @@ namespace Eclipse
             var s=new GUIStyle(GUI.skin.label){fontSize=size,fontStyle=bold?FontStyle.Bold:FontStyle.Normal,alignment=align};
             s.normal.textColor=color;if(uiFont)s.font=uiFont;return s;
         }
+        Rect NativeRect(Rect r)
+        {
+            Vector3 pos=GUI.matrix.MultiplyPoint3x4(new Vector3(r.x,r.y,0));
+            Vector3 end=GUI.matrix.MultiplyPoint3x4(new Vector3(r.xMax,r.yMax,0));
+            return new Rect(pos.x,pos.y,end.x-pos.x,end.y-pos.y);
+        }
         void Fill(Rect r,Color c)
         {
-            var old=GUI.color;GUI.color=c;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=old;
+            if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Menu.Image(NativeRect(r),Texture2D.whiteTexture,c,ScaleMode.StretchToFill);
         }
         void Image(Rect r,Texture texture,ScaleMode mode=ScaleMode.ScaleAndCrop)
-        {if(texture)GUI.DrawTexture(r,texture,mode);}
+        {
+            if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Menu.Image(NativeRect(r),texture,Color.white,mode);
+        }
         bool Hit(Rect r)=>GUI.Button(r,GUIContent.none,GUIStyle.none);
         // Draw glyphs in actual render-target pixels, not as a scaled small GUI font.
         void Text(Rect r,string s,int size,Color c,bool bold=true,TextAnchor align=TextAnchor.MiddleLeft)
@@ -164,24 +172,13 @@ namespace Eclipse
         }
         void NativeText(Rect r,string value,int size,Color color,bool bold,TextAnchor align,Font overrideFont)
         {
-            var old=GUI.matrix;
-            GUI.matrix=Matrix4x4.identity;
-            var style=Label(Mathf.Max(1,Mathf.RoundToInt(size*uiScale)),color,bold,align);
-            if(overrideFont)style.font=overrideFont;
-            if(style.font)
-            {
-                style.font.RequestCharactersInTexture(value,style.fontSize,style.fontStyle);
-                if(style.font.material && style.font.material.mainTexture)
-                    style.font.material.mainTexture.filterMode=FilterMode.Bilinear;
-            }
-            var rect=new Rect(Mathf.Round(uiX+r.x*uiScale),Mathf.Round(uiY+r.y*uiScale),
-                Mathf.Round(r.width*uiScale),Mathf.Round(r.height*uiScale));
-            if(overrideFont || !EclipseGlyphText.Draw(rect,value,Mathf.Max(size<=16?14:16,size*uiScale),color,bold,align))GUI.Label(rect,value,style);
-            GUI.matrix=old;
+            if(Event.current.type!=EventType.Repaint)return;
+            EclipseCanvasUi.Menu.Text(NativeRect(r),value,Mathf.Max(14,size*uiScale),color,bold,align,overrideFont);
         }
         void OnGUI()
         {
-            if(!Visible)return;
+            if(!Visible){if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Menu.Hide();return;}
+            if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Menu.Begin();
             Matrix4x4 old=GUI.matrix;
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f);
             float ox=(Screen.width-1280*scale)*.5f,oy=(Screen.height-720*scale)*.5f;
@@ -222,6 +219,7 @@ namespace Eclipse
             // The cursor is drawn last, above the transition and all menu controls.
             Image(new Rect(m.x,m.y,24,24),cursor,ScaleMode.StretchToFill);
             GUI.matrix=old;
+            if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Menu.End();
         }
         void Home()
         {

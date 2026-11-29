@@ -219,7 +219,8 @@ namespace Eclipse
 
         void OnGUI()
         {
-            if(!player || (menu && menu.Visible))return;
+            if(!player || (menu && menu.Visible)){if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Hud.Hide();return;}
+            if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Hud.Begin();
             var title = new GUIStyle(GUI.skin.label) { fontSize = 20 };
             title.normal.textColor = Rose;
             EclipseGlyphText.Draw(new Rect(24,18,700,34),roomNumber==1?"E C L I P S E   /   CRIMSON FOREST":"E C L I P S E   /   RUINED SHRINE",24,Rose);
@@ -234,9 +235,9 @@ namespace Eclipse
                 {
                     float x=24+i*23;
                     GUI.color=new Color(.30f,.07f,.12f);
-                    GUI.DrawTexture(new Rect(x,108,21,12),Texture2D.whiteTexture);
+                    if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Hud.Image(new Rect(x,108,21,12),Texture2D.whiteTexture,GUI.color,ScaleMode.StretchToFill);
                     GUI.color=i<combat.Health?new Color(.98f,.35f,.50f):new Color(.12f,.025f,.05f);
-                    GUI.DrawTexture(new Rect(x+2,110,17,8),Texture2D.whiteTexture);
+                    if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Hud.Image(new Rect(x+2,110,17,8),Texture2D.whiteTexture,GUI.color,ScaleMode.StretchToFill);
                 }
                 GUI.color=original;
                 EclipseGlyphText.Draw(new Rect(260,101,240,26),combat.Health+" / 10",17,Color.white);
@@ -267,9 +268,10 @@ namespace Eclipse
             {
                 float alpha=transitionTime<.24f?transitionTime/.24f:1-(transitionTime-.24f)/.24f;
                 var old=GUI.color;GUI.color=new Color(0,0,0,Mathf.Clamp01(alpha));
-                GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);
+                if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Hud.Image(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture,GUI.color,ScaleMode.StretchToFill);
                 GUI.color=old;
             }
+            if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Hud.End();
         }
 
         void OnApplicationQuit()
