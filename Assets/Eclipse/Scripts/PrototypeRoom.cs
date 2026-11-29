@@ -74,7 +74,7 @@ namespace Eclipse
         {
             var style = new GUIStyle(GUI.skin.label) { fontSize = 20 };
             style.normal.textColor = Rose;
-            GUI.Label(new Rect(24, 18, 420, 30), "E C L I P S E    /    05", style);
+            GUI.Label(new Rect(24, 18, 420, 30), "E C L I P S E    /    06", style);
             style.fontSize = 13;
             style.normal.textColor = Color.white;
             GUI.Label(new Rect(24, 50, 600, 30), "A/D or arrows  ·  Space: jump  ·  Shift: dash  ·  R: restart", style);

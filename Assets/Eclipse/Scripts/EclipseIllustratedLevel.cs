@@ -64,13 +64,19 @@ namespace Eclipse
             }
             else Debug.LogError("CrimsonForest artwork is missing from Resources/Eclipse.");
 
-            // Collision surfaces trace the visible top edges of the painted branches.
-            Surface("Forest floor",false,new Vector2(0,775),new Vector2(1672,775));
-            Surface("Lower branch",true,new Vector2(43,513),new Vector2(105,521),new Vector2(258,520),new Vector2(329,520),new Vector2(376,531));
-            Surface("Middle branch",true,new Vector2(40,377),new Vector2(104,384),new Vector2(270,383),new Vector2(335,389));
-            Surface("Upper branch",true,new Vector2(40,236),new Vector2(107,244),new Vector2(268,244),new Vector2(335,251));
-            // The trunk is scenery, not a wall, so the player can cross to the slope.
-            Surface("Descending branch",true,new Vector2(333,520),new Vector2(403,542),new Vector2(480,576),new Vector2(565,593),new Vector2(650,615),new Vector2(730,653),new Vector2(815,704),new Vector2(900,741),new Vector2(1000,767),new Vector2(1080,775));
+            // Solid polygons trace both the upper and lower edges of each painted limb.
+            // No platform effectors: a jump from beneath must hit the underside.
+            Solid("Forest floor",new Vector2(0,775),new Vector2(1672,775),new Vector2(1672,941),new Vector2(0,941));
+            Solid("Lower branch",new Vector2(43,513),new Vector2(105,521),new Vector2(258,520),new Vector2(329,520),new Vector2(376,531),
+                new Vector2(376,559),new Vector2(329,552),new Vector2(258,548),new Vector2(105,544),new Vector2(65,530));
+            Solid("Middle branch",new Vector2(40,377),new Vector2(104,384),new Vector2(270,383),new Vector2(335,389),
+                new Vector2(335,414),new Vector2(270,410),new Vector2(104,407),new Vector2(64,393));
+            Solid("Upper branch",new Vector2(40,236),new Vector2(107,244),new Vector2(268,244),new Vector2(335,251),
+                new Vector2(335,278),new Vector2(268,269),new Vector2(107,267),new Vector2(63,250));
+            // The long solid ramp provides an alternate path from the ground to the lower branch.
+            // The painted trunk stays in the background so the path across its face remains open.
+            Solid("Descending branch",new Vector2(333,520),new Vector2(403,542),new Vector2(480,576),new Vector2(565,593),new Vector2(650,615),new Vector2(730,653),new Vector2(815,704),new Vector2(900,741),new Vector2(1000,767),new Vector2(1080,775),
+                new Vector2(900,790),new Vector2(815,745),new Vector2(730,698),new Vector2(650,656),new Vector2(565,630),new Vector2(480,614),new Vector2(403,583),new Vector2(333,552));
             Wall(-Width*.5f); Wall(Width*.5f);
             gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
 
@@ -98,19 +104,13 @@ namespace Eclipse
         }
         public void Focus(Transform actor){focus=actor;UpdateMasks();}
         static Vector2 Pixel(float x,float y)=>new Vector2((x/1672f-.5f)*Width,Floor+(775-y)*Height/941f);
-        void Surface(string label,bool oneWay,params Vector2[] pixels)
+        void Solid(string label,params Vector2[] pixels)
         {
             var g=new GameObject(label);g.transform.SetParent(transform,false);
-            var edge=g.AddComponent<EdgeCollider2D>();
+            var polygon=g.AddComponent<PolygonCollider2D>();
             var points=new Vector2[pixels.Length];
             for(int i=0;i<points.Length;i++)points[i]=Pixel(pixels[i].x,pixels[i].y);
-            edge.points=points;
-            if(oneWay)
-            {
-                var effector=g.AddComponent<PlatformEffector2D>();
-                effector.useOneWay=true;effector.surfaceArc=150;
-                edge.usedByEffector=true;
-            }
+            polygon.points=points;
         }
         void Wall(float x)
         {

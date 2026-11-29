@@ -6,13 +6,14 @@ namespace Eclipse
     [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D))]
     public sealed class EclipsePlayer : MonoBehaviour
     {
-        [SerializeField] float speed = 7f, jumpSpeed = 18.5f, dashSpeed = 18f;
+        [SerializeField] float speed = 7f, jumpSpeed = 13.1f, dashSpeed = 18f;
         Rigidbody2D body;
         BoxCollider2D box;
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
         bool dashQueued, airDashUsed;
         Vector2 spawn;
         float incomingFallSpeed;
+        readonly ContactPoint2D[] contacts = new ContactPoint2D[16];
         public int LandingSequence { get; private set; }
         public float LandingStrength { get; private set; }
         public Vector2 LandingPoint { get; private set; }
@@ -43,10 +44,11 @@ namespace Eclipse
         {
             float dt = Time.fixedDeltaTime;
             // The prototype uses layer 0 for terrain and layer 2 for its player.
-            Bounds b = box.bounds;
-            bool grounded = body.linearVelocity.y <= 0.05f && Physics2D.BoxCast(
-                new Vector2(b.center.x, b.min.y + 0.06f),
-                new Vector2(b.size.x * 0.85f, 0.08f), 0, Vector2.down, 0.12f, 1 << 0);
+            // A floor contact must have an upward-facing normal; sides and ceilings do not refill jumps.
+            bool grounded = false;
+            int count = body.GetContacts(contacts);
+            for (int i = 0; i < count; i++)
+                if (contacts[i].normal.y > .55f) { grounded = true; break; }
             Grounded = grounded;
             coyote = grounded ? 0.12f : Mathf.Max(0, coyote - dt);
             if (grounded && !Dashing) airDashUsed = false;
@@ -73,6 +75,7 @@ namespace Eclipse
             if (jumpBuffer > 0 && coyote > 0)
             {
                 v.y = jumpSpeed;
+                Grounded = false;
                 coyote = jumpBuffer = 0;
             }
             jumpBuffer = Mathf.Max(0, jumpBuffer - dt);
