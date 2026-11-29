@@ -7,16 +7,21 @@ namespace Eclipse
     public sealed class EclipseArena : MonoBehaviour
     {
         sealed class Pickup { public SpriteRenderer sr; public Vector2 origin;public EclipseWeapon weapon; }
-        sealed class Projectile { public SpriteRenderer sr; public float direction,life; }
+        sealed class Projectile { public SpriteRenderer sr; public float direction,life,trailClock; }
         sealed class Slash { public SpriteRenderer sr; public float direction,life; }
         readonly List<Pickup> pickups=new List<Pickup>();
         readonly List<Projectile> projectiles=new List<Projectile>();
         readonly List<Slash> slashes=new List<Slash>();
+        sealed class Trail { public SpriteRenderer sr; public float life,duration; }
+        readonly List<Trail> trails=new List<Trail>();
+        Sprite arcSprite;
+        Texture2D arcTexture;
         readonly List<EclipseEnemy> enemies=new List<EclipseEnemy>();
         EclipseCombat combat;
         public void Build(EclipseCombat owner,int room)
         {
             combat=owner;
+            MakeArc();
             if(room==1)
             {
                 AddPickup(EclipseWeapon.Knife,-12.1f,EclipseIllustratedLevel.Floor+.55f);
@@ -32,6 +37,31 @@ namespace Eclipse
                 AddEnemy(-3.5f,floor,-6.4f,-1.1f);
                 AddEnemy(9.6f,floor,7.1f,12.5f);
             }
+        }
+        void MakeArc()
+        {
+            const int n=128;
+            arcTexture=new Texture2D(n,n,TextureFormat.RGBA32,false);
+            var pixels=new Color32[n*n];
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+            {
+                float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;
+                float angle=Mathf.Atan2(v,u)*Mathf.Rad2Deg;
+                float radius=Mathf.Sqrt(u*u+v*v);
+                float taper=Mathf.Clamp01(1-Mathf.Abs(angle)/105f);
+                float width=.18f*taper+.025f;
+                float alpha=Mathf.Clamp01(1-Mathf.Abs(radius-.78f)/width)*taper;
+                pixels[y*n+x]=new Color(1,.06f,.18f,alpha);
+            }
+            arcTexture.SetPixels32(pixels);arcTexture.Apply();arcTexture.filterMode=FilterMode.Bilinear;
+            arcSprite=Sprite.Create(arcTexture,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
+        }
+        void Echo(Sprite sprite,Vector2 position,float size,float angle,bool flip,float duration)
+        {
+            var r=Art("Crimson attack trail",sprite,position,size,10);
+            r.flipX=flip;r.transform.rotation=Quaternion.Euler(0,0,angle);
+            r.color=new Color(1,.12f,.23f,.64f);
+            trails.Add(new Trail{sr=r,life=duration,duration=duration});
         }
         SpriteRenderer Art(string name,Sprite sprite,Vector2 pos,float size,int order)
         {
@@ -56,14 +86,15 @@ namespace Eclipse
         public void Melee(float direction)
         {
             Vector2 origin=combat.transform.position;
-            var r=Art("Knife arc",combat.KnifeSprite,origin+new Vector2(direction*.65f,.12f),1.25f,12);
+            var r=Art("Knife arc",arcSprite,origin+new Vector2(direction*.48f,.05f),3.2f,12);
+            for(int i=0;i<3;i++)Echo(arcSprite,origin+new Vector2(direction*(.36f-i*.12f),.05f),3.2f-i*.22f,direction*(i*19-18),direction<0,.17f+i*.035f);
             r.flipX=direction<0;slashes.Add(new Slash{sr=r,direction=direction,life=.15f});
-            EclipseEnemy best=null;float bestDistance=1.45f;
+            EclipseEnemy best=null;float bestDistance=2.0f;
             foreach(var enemy in enemies)
             {
                 if(!enemy||!enemy.Alive)continue;
                 Vector2 delta=(Vector2)enemy.transform.position-origin;
-                if(delta.x*direction<-.12f||Mathf.Abs(delta.y)>.82f||Mathf.Abs(delta.x)>bestDistance)continue;
+                if(delta.x*direction<-.12f||Mathf.Abs(delta.y)>1.12f||Mathf.Abs(delta.x)>bestDistance)continue;
                 if(Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;
                 best=enemy;bestDistance=Mathf.Abs(delta.x);
             }
@@ -71,7 +102,7 @@ namespace Eclipse
         }
         public void Throw(float direction)
         {
-            Vector2 p=(Vector2)combat.transform.position+new Vector2(direction*.34f,.15f);
+            Vector2 p=(Vector2)combat.transform.position+new Vector2(direction*.62f,.05f);
             var r=Art("Flying rose star",combat.StarSprite,p,.48f,12);
             projectiles.Add(new Projectile{sr=r,direction=direction,life=.75f});
         }
@@ -79,27 +110,35 @@ namespace Eclipse
         {
             if(!combat||!combat.GetComponent<EclipsePlayer>().enabled)return;
             float dt=Time.deltaTime;
+            for(int i=trails.Count-1;i>=0;i--)
+            {
+                var t=trails[i];t.life-=dt;
+                if(t.life<=0){Destroy(t.sr.gameObject);trails.RemoveAt(i);continue;}
+                t.sr.color=new Color(1,.12f,.23f,.64f*t.life/t.duration);
+            }
             for(int i=pickups.Count-1;i>=0;i--)
             {
                 var p=pickups[i];
                 p.sr.transform.position=p.origin+Vector2.up*(Mathf.Sin(Time.time*3+i)*.12f);
                 p.sr.transform.rotation=Quaternion.Euler(0,0,Mathf.Sin(Time.time*2+i)*12);
                 p.sr.color=new Color(1,.92f,.96f,.82f+Mathf.Sin(Time.time*4)*.15f);
-                if(Vector2.Distance(combat.transform.position,p.origin)<.82f)
+                if(Vector2.Distance(combat.transform.position,p.origin)<1.05f)
                 {combat.Collect(p.weapon);Destroy(p.sr.gameObject);pickups.RemoveAt(i);}
             }
             for(int i=slashes.Count-1;i>=0;i--)
             {
                 var s=slashes[i];s.life-=dt;
                 if(s.life<=0){Destroy(s.sr.gameObject);slashes.RemoveAt(i);continue;}
-                s.sr.transform.position=combat.transform.position+new Vector3(s.direction*.65f,.12f,0);
+                s.sr.transform.position=combat.transform.position+new Vector3(s.direction*.48f,.05f,0);
                 s.sr.transform.rotation=Quaternion.Euler(0,0,s.direction*Mathf.Lerp(-65,65,s.life/.15f));
-                s.sr.color=new Color(1,1,1,s.life/.15f);
+                s.sr.color=new Color(1,.12f,.23f,s.life/.15f);
             }
             for(int i=projectiles.Count-1;i>=0;i--)
             {
                 var p=projectiles[i];p.life-=dt;
                 Vector2 origin=p.sr.transform.position;Vector2 dir=Vector2.right*p.direction;
+                p.trailClock-=dt;
+                if(p.trailClock<=0&&dt>0){p.trailClock=.026f;Echo(combat.StarSprite,origin,.48f,p.sr.transform.eulerAngles.z,false,.16f);}
                 float distance=14f*dt;
                 bool struck=false;float nearest=distance+.01f;EclipseEnemy victim=null;
                 // Swept circle avoids tunneling; terrain also stops projectiles.
@@ -117,5 +156,6 @@ namespace Eclipse
                 p.sr.transform.position=origin+dir*distance;p.sr.transform.Rotate(0,0,-p.direction*950*dt);
             }
         }
+        void OnDestroy(){if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
     }
 }

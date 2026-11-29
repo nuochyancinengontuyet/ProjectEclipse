@@ -44,7 +44,7 @@ namespace Eclipse
 
             BuildRoom(1);
 
-            var actor = Shape("Player", new Vector2(-13.6f, -1.9f), new Vector2(1, 1), Rose, 3);
+            var actor = Shape("Player", new Vector2(-13.6f, -1.49f), new Vector2(1, 1), Rose, 3);
             actor.layer = 2; // Ignore Raycast; ground cast explicitly checks terrain layer 0.
             var sr = actor.GetComponent<SpriteRenderer>();
             sr.drawMode = SpriteDrawMode.Simple;
@@ -104,7 +104,7 @@ namespace Eclipse
                 resume?PlayerPrefs.GetInt("Eclipse.Health",10):10);
             roomRoot.SetActive(false);Destroy(roomRoot);
             BuildRoom(number);
-            Vector2 spawn=number==1?new Vector2(-13.6f,-1.9f):EclipseIllustratedLevel.Pixel(125,727)+Vector2.up*.61f;
+            Vector2 spawn=number==1?new Vector2(-13.6f,-1.49f):EclipseIllustratedLevel.Pixel(125,727)+Vector2.up*1.01f;
             player.SetCheckpoint(spawn);level.Focus(player.transform);follow.SnapNextFrame();
             SetMenuPaused(false);SaveProgress();
         }
@@ -125,7 +125,7 @@ namespace Eclipse
             arena.Build(combat,roomNumber);
             combat.SetArena(arena);
         }
-        bool Near(float pixelX,float pixelY,float dx=1.35f,float dy=1.25f)
+        bool Near(float pixelX,float pixelY,float dx=1.35f,float dy=1.60f)
         {
             Vector2 point=EclipseIllustratedLevel.Pixel(pixelX,pixelY);
             Vector2 pos=player.transform.position;
@@ -148,7 +148,7 @@ namespace Eclipse
                     roomRoot.SetActive(false);Destroy(roomRoot);
                     BuildRoom(pendingRoom);
                     Vector2 destination=pendingRoom==2?EclipseIllustratedLevel.Pixel(125,727):EclipseIllustratedLevel.Pixel(1350,775);
-                    player.SetCheckpoint(destination+Vector2.up*.61f);
+                    player.SetCheckpoint(destination+Vector2.up*1.01f);
                     level.Focus(player.transform);
                     follow.SnapNextFrame();
                     Notify(pendingRoom==2?"Ruined Shrine":"Crimson Forest");

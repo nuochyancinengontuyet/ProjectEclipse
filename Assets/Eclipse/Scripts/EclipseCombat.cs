@@ -25,7 +25,12 @@ namespace Eclipse
         Sprite[] art;
         AudioSource audioSource;
         AudioClip slash,throwSound,hit,pickup,warning;
-        float cooldown,invulnerability;
+        float cooldown,invulnerability,attackTime,attackDuration;
+        bool pendingHit;
+        public EclipseWeapon ActiveWeapon {get;private set;}
+        public float AttackFacing {get;private set;}
+        public bool Attacking=>attackTime>0;
+        public float AttackProgress=>attackDuration>0?Mathf.Clamp01(1-attackTime/attackDuration):0;
         int lastRespawn;
         public void Setup(Sprite square,Material material)
         {
@@ -72,10 +77,11 @@ namespace Eclipse
         {
             HasKnife=knife;HasStar=star;
             Weapon=Owns(selected)?selected:knife?EclipseWeapon.Knife:star?EclipseWeapon.Star:EclipseWeapon.None;
-            Health=Mathf.Clamp(hp,1,MaxHealth); cooldown=0;invulnerability=0;NoticeTime=0;
+            Health=Mathf.Clamp(hp,1,MaxHealth); cooldown=0;invulnerability=0;NoticeTime=0;CancelAttack();
             lastRespawn=player.RespawnSequence;
         }
-        public void SetArena(EclipseArena value){arena=value;cooldown=0;}
+        public void SetArena(EclipseArena value){arena=value;cooldown=0;CancelAttack();}
+        void CancelAttack(){attackTime=0;pendingHit=false;}
         public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star&&HasStar;
         public void Collect(EclipseWeapon weapon)
         {
@@ -99,6 +105,18 @@ namespace Eclipse
                 lastRespawn=player.RespawnSequence;Health=MaxHealth;invulnerability=1.15f;
             }
             if(!player.enabled||!arena)return;
+            if(player.Dashing||player.KnockedBack)CancelAttack();
+            if(Attacking)
+            {
+                attackTime=Mathf.Max(0,attackTime-dt);
+                if(pendingHit&&AttackProgress>=.34f)
+                {
+                    pendingHit=false;
+                    if(ActiveWeapon==EclipseWeapon.Knife){Play(slash,.65f);arena.Melee(AttackFacing);}
+                    else{Play(throwSound,.65f);arena.Throw(AttackFacing);}
+                }
+                return;
+            }
             var k=Keyboard.current;var m=Mouse.current;
             if(k!=null)
             {
@@ -108,14 +126,16 @@ namespace Eclipse
             bool attack=(k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame);
             if(!attack||cooldown>0||player.Dashing||player.KnockedBack)return;
             if(Weapon==EclipseWeapon.None){Show("Find a weapon first.");cooldown=.35f;return;}
-            if(Weapon==EclipseWeapon.Knife){cooldown=.29f;Play(slash,.65f);arena.Melee(player.Facing);}
-            else{cooldown=.46f;Play(throwSound,.65f);arena.Throw(player.Facing);}
+            ActiveWeapon=Weapon;AttackFacing=player.Facing;
+            attackDuration=ActiveWeapon==EclipseWeapon.Knife ? .27f:.36f;
+            attackTime=attackDuration;pendingHit=true;
+            cooldown=ActiveWeapon==EclipseWeapon.Knife ? .34f:.48f;
         }
         public bool Damage(float direction)
         {
             if(invulnerability>0||!player||!player.enabled)return false;
             Health=Mathf.Max(0,Health-1);DamageSequence++;invulnerability=.9f;
-            Play(hit,.85f);player.ApplyKnockback(direction);
+            CancelAttack();Play(hit,.85f);player.ApplyKnockback(direction);
             if(Health==0)
             {
                 player.RespawnAfterDeath();Health=MaxHealth;invulnerability=1.35f;
