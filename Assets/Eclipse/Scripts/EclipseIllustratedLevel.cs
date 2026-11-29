@@ -8,6 +8,9 @@ namespace Eclipse
     {
         public const float Width=30f, Height=Width*941f/1672f;
         public const float Floor=-2.5f;
+        public static Vector2 EntryPixel(int room)=>new Vector2(85,room==1?775:727);
+        public static Vector2 ExitPixel(int room)=>room==1?new Vector2(1135,500):room==2?new Vector2(1445,430):room==3?new Vector2(1380,365):new Vector2(1090,470);
+        SpriteRenderer exitGate;
         Camera view;
         Transform focus, darkness, edgeShade, skyLayer;
         Vector2 skyOrigin;
@@ -125,8 +128,10 @@ namespace Eclipse
                 float a=Mathf.Clamp01(1-Mathf.Abs(d-.78f)*14);
                 return new Color(.77f,.43f,.57f,a*.8f);
             });
-            Draw("West gate",gate,Pixel(room==1?80:85,ground-80),new Vector2(1.75f,3),-8);
-            Draw("East gate",gate,Pixel(room==1?1350:1575,ground-80),new Vector2(1.75f,3),-8);
+            Vector2 entry=EntryPixel(room),exit=ExitPixel(room);
+            Draw("Entry gate",gate,Pixel(entry.x,entry.y-80),new Vector2(1.75f,3),-8);
+            exitGate=Draw("Hidden exit gate",gate,Pixel(exit.x,exit.y-80),new Vector2(1.75f,3),-8);
+            exitGate.enabled=false;
         }
         void Slab(Sprite texture,float x1,float top,float x2,float bottom,Color stone,string label)
         {
@@ -231,6 +236,7 @@ namespace Eclipse
         void UpdateMasks()
         {
             if(!view||!focus)return;
+            if(exitGate)exitGate.enabled=Vector2.Distance(focus.position,exitGate.transform.position)<5.0f;
             darkness.position=new Vector3(focus.position.x,focus.position.y+.30f,0);
             float h=view.orthographicSize*2;
             float w=h*view.aspect;

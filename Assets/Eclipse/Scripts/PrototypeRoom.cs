@@ -119,7 +119,7 @@ namespace Eclipse
                 resume?PlayerPrefs.GetInt("Eclipse.Health",10):10);
             roomRoot.SetActive(false);Destroy(roomRoot);
             BuildRoom(number);
-            Vector2 spawn=number==1?new Vector2(-13.6f,-1.49f):EclipseIllustratedLevel.Pixel(125,727)+Vector2.up*1.01f;
+            Vector2 spawn=GatePosition(EclipseIllustratedLevel.EntryPixel(number))+Vector2.up*1.01f;
             player.SetCheckpoint(spawn);level.Focus(player.transform);follow.SnapNextFrame();
             SetMenuPaused(false);SaveProgress();
         }
@@ -141,6 +141,10 @@ namespace Eclipse
             arena.Build(combat,roomNumber,wardenCleared);
             combat.SetArena(arena);
         }
+        static Vector2 GatePosition(Vector2 pixel)=>EclipseIllustratedLevel.Pixel(pixel.x,pixel.y);
+        bool NearEntry()=>NearGate(EclipseIllustratedLevel.EntryPixel(roomNumber));
+        bool NearExit()=>NearGate(EclipseIllustratedLevel.ExitPixel(roomNumber));
+        bool NearGate(Vector2 p)=>Near(p.x,p.y,1.15f,1.55f);
         bool Near(float pixelX,float pixelY,float dx=1.35f,float dy=1.60f)
         {
             Vector2 point=EclipseIllustratedLevel.Pixel(pixelX,pixelY);
@@ -163,7 +167,7 @@ namespace Eclipse
                     switched=true;
                     roomRoot.SetActive(false);Destroy(roomRoot);
                     int previous=roomNumber;BuildRoom(pendingRoom);
-                    Vector2 destination=EclipseIllustratedLevel.Pixel(pendingRoom>previous?125:pendingRoom==1?1350:1510,pendingRoom==1?775:727);
+                    Vector2 destination=GatePosition(pendingRoom>previous?EclipseIllustratedLevel.EntryPixel(pendingRoom):EclipseIllustratedLevel.ExitPixel(pendingRoom));
                     player.SetCheckpoint(destination+Vector2.up*1.01f);
                     level.Focus(player.transform);
                     follow.SnapNextFrame();
@@ -198,7 +202,7 @@ namespace Eclipse
                     chestStarClaimed=true;CharacterStars++;level.ShowChest(true,true);SaveProgress();
                     Notify("Character Star +1. Saved for character exchange.");
                 }
-                else if(Near(1350,775,1.8f))
+                else if(NearExit())
                 {
                     if(chestOpened)BeginTransition(2);
                     else Notify("The gate needs the Moon Seal in the treasure chest.");
@@ -206,20 +210,20 @@ namespace Eclipse
             }
             else if(roomNumber==2)
             {
-                if(Near(85,727,1.65f))BeginTransition(1);
+                if(NearEntry())BeginTransition(1);
                 else if(memoryRevealed&&!memoryClaimed&&Near(855,594)){memoryClaimed=true;CharacterStars++;level.SetLantern(lanternTime>0,false);SaveProgress();Notify("Hidden memory recovered / Character Star +1");}
-                else if(Near(1575,727,1.7f)){if(wardenCleared)BeginTransition(3);else Notify("Defeat the Eclipse Warden first.");}
+                else if(NearExit()){if(wardenCleared)BeginTransition(3);else Notify("Defeat the Eclipse Warden first.");}
             }
             else if(roomNumber==3)
             {
-                if(Near(85,727,1.65f))BeginTransition(2);
-                else if(Near(1575,727,1.7f))BeginTransition(4);
+                if(NearEntry())BeginTransition(2);
+                else if(NearExit())BeginTransition(4);
             }
             else
             {
-                if(Near(85,727,1.65f))BeginTransition(3);
+                if(NearEntry())BeginTransition(3);
                 else if(memoryRevealed&&!archiveClaimed&&Near(825,340)){archiveClaimed=true;CharacterStars++;level.SetLantern(lanternTime>0,false);SaveProgress();Notify("Archive memory recovered / Character Star +1");}
-                else if(Near(1575,727,1.7f))Notify(archiveClaimed?"Archive complete / To be continued":"Find the memory above the archive.");
+                else if(NearExit())Notify(archiveClaimed?"Archive complete / To be continued":"Find the memory above the archive.");
             }
         }
         void BeginTransition(int next)
@@ -260,7 +264,7 @@ namespace Eclipse
             var text=new GUIStyle(GUI.skin.label){fontSize=13};
             text.normal.textColor=Color.white;
             EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"A/D Move   SPACE x2 Jump   SHIFT Dash   E Interact   J Attack   K Heavy   L Skill   1/2 Weapon",17,Color.white,false);
-            EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Cross the aqueduct":"OBJECTIVE / Recover the archive memory",16,Color.white);
+            EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Find the hidden passage":"OBJECTIVE / Recover the archive memory",16,Color.white);
             if(combat)
             {
                 var original=GUI.color;
@@ -286,28 +290,28 @@ namespace Eclipse
             if(roomNumber==1)
             {
                 if(Near(316,775))prompt=!chestOpened?"[ E ] Open black chest":!chestStarClaimed?"[ E ] Collect Character Star":"Chest empty";
-                else if(Near(1350,775,1.8f))prompt=chestOpened?"[ E ] Enter Ruined Shrine":"[ E ] Locked gate";
+                else if(NearExit())prompt=chestOpened?"[ E ] Enter Ruined Shrine":"[ E ] Locked gate";
                 else if(chestOpened&&player.transform.position.x<-13.2f&&player.transform.position.y<0)
                     prompt="Explore the broken terraces or follow the lower passage.";
             }
             else if(roomNumber==2)
             {
-                if(Near(85,727,1.65f))prompt="[ E ] Return to Crimson Forest";
+                if(NearEntry())prompt="[ E ] Return to Crimson Forest";
                 else if(memoryRevealed&&!memoryClaimed&&Near(855,594))prompt="[ E ] Recover hidden memory";
                 else if(!memoryClaimed&&!memoryRevealed&&Near(855,594,3f,3f))prompt="[ F ] Illuminate the shrine";
-                else if(Near(1575,727,1.7f))prompt=wardenCleared?"[ E ] Enter Drowned Aqueduct":"[ E ] Inspect sealed passage";
+                else if(NearExit())prompt=wardenCleared?"[ E ] Enter Drowned Aqueduct":"[ E ] Inspect sealed passage";
             }
             else if(roomNumber==3)
             {
-                if(Near(85,727,1.65f))prompt="[ E ] Return to Ruined Shrine";
-                else if(Near(1575,727,1.7f))prompt="[ E ] Enter Silent Archive";
+                if(NearEntry())prompt="[ E ] Return to Ruined Shrine";
+                else if(NearExit())prompt="[ E ] Enter Silent Archive";
             }
             else
             {
-                if(Near(85,727,1.65f))prompt="[ E ] Return to Drowned Aqueduct";
+                if(NearEntry())prompt="[ E ] Return to Drowned Aqueduct";
                 else if(memoryRevealed&&!archiveClaimed&&Near(825,340))prompt="[ E ] Recover archive memory";
                 else if(!archiveClaimed&&!memoryRevealed&&Near(825,340,3f,3f))prompt="[ F ] Illuminate the archive";
-                else if(Near(1575,727,1.7f))prompt="[ E ] Inspect archive exit";
+                else if(NearExit())prompt="[ E ] Inspect archive exit";
             }
             var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};
             center.normal.textColor=Rose;

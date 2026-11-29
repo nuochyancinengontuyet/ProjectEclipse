@@ -30,6 +30,9 @@ namespace Eclipse
         public EclipseAttackKind AttackKind {get;private set;}
         public float SkillRemaining=>Weapon==EclipseWeapon.Knife?knifeSkill:starSkill;
         bool pendingHit;
+        Vector2 finisherLast;
+        bool finisherStarted;
+        readonly System.Collections.Generic.HashSet<EclipseEnemy> finisherHits=new System.Collections.Generic.HashSet<EclipseEnemy>();
         EclipseAttackKind bufferedAttack;
         float attackBuffer, hitStop, comboWindow;
         public int ComboStep {get;private set;}
@@ -98,7 +101,7 @@ namespace Eclipse
             lastRespawn=player.RespawnSequence;attackBuffer=0;knifeSkill=starSkill=0;ClearHitStop();
         }
         public void SetArena(EclipseArena value){arena=value;cooldown=0;attackBuffer=0;ClearHitStop();CancelAttack();}
-        void CancelAttack(){attackTime=0;pendingHit=false;comboWindow=0;ComboStep=0;}
+        void CancelAttack(){attackTime=0;pendingHit=false;comboWindow=0;ComboStep=0;finisherStarted=false;if(player)player.CancelStrike();}
         public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star&&HasStar;
         public void Collect(EclipseWeapon weapon)
         {
@@ -133,13 +136,15 @@ namespace Eclipse
             {
                 attackTime=Mathf.Max(0,attackTime-dt);
                 float impactAt=AttackKind==EclipseAttackKind.Normal&&ActiveWeapon==EclipseWeapon.Knife&&ComboStep==0 ? .50f:.30f;
+                if(finisherStarted){Vector2 now=transform.position;arena.FinisherSweep(finisherLast,now,AttackFacing,finisherHits);finisherLast=now;}
                 if(pendingHit&&AttackProgress>=impactAt)
                 {
                     pendingHit=false;
                     int damage=AttackKind==EclipseAttackKind.Heavy?2:1;
-                    if(ActiveWeapon==EclipseWeapon.Knife){Play(slash,AttackKind==EclipseAttackKind.Normal ? .65f:.9f);arena.Melee(AttackFacing,damage,AttackKind,ComboStep);}
+                    if(ActiveWeapon==EclipseWeapon.Knife){Play(slash,AttackKind==EclipseAttackKind.Normal ? .65f:.9f);if(AttackKind==EclipseAttackKind.Normal&&ComboStep==3){finisherStarted=true;finisherLast=transform.position;finisherHits.Clear();arena.FinisherSweep(finisherLast,finisherLast,AttackFacing,finisherHits);player.BeginStrike(AttackFacing,3.4f,.19f);arena.Melee(AttackFacing,damage,AttackKind,ComboStep,true);}else arena.Melee(AttackFacing,damage,AttackKind,ComboStep);}
                     else{Play(throwSound,.75f);arena.Throw(AttackFacing,damage,AttackKind,ComboStep);}
                 }
+                if(!Attacking){finisherStarted=false;player.CancelStrike();}
                 return;
             }
             if(k!=null)
@@ -160,7 +165,8 @@ namespace Eclipse
                 Show(Weapon==EclipseWeapon.Knife?"CRIMSON WHIRL":"ROSE CONSTELLATION");}
             attackDuration=skill ? .55f:heavy ? .46f:ActiveWeapon==EclipseWeapon.Knife ? .27f:.36f;
             if(AttackKind==EclipseAttackKind.Normal)attackDuration+=ComboStep==3 ? .10f:ComboStep==2 ? .045f:ComboStep==1 ? -.025f:0;
-            attackTime=attackDuration;pendingHit=true;
+            attackTime=attackDuration;pendingHit=true;finisherStarted=false;
+            if(AttackKind==EclipseAttackKind.Normal&&ActiveWeapon==EclipseWeapon.Knife&&ComboStep<3)player.BeginStrike(AttackFacing,ComboStep==0 ? .50f:ComboStep==1 ? .65f:.80f,.12f);
             cooldown=skill ? .75f:heavy ? .65f:attackDuration+.045f;
         }
         public bool Damage(float direction)

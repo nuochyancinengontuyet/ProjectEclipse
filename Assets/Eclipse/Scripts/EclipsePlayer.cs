@@ -14,6 +14,14 @@ namespace Eclipse
         float dashBuffer;
         bool jumpHeld;
         float jumpLock, knockbackTime;
+        float strikeTime,strikeSpeed,strikeFacing;
+        bool strikeBraking;
+        public bool StrikeMoving=>strikeTime>0;
+        public void BeginStrike(float direction,float distance,float duration)
+        {
+            strikeBraking=false;strikeFacing=Mathf.Sign(direction);facing=strikeFacing;strikeTime=duration;strikeSpeed=distance/duration;
+        }
+        public void CancelStrike(){if((strikeTime>0||strikeBraking)&&body)body.linearVelocity=new Vector2(0,body.linearVelocity.y);strikeTime=0;strikeBraking=false;}
         public bool KnockedBack=>knockbackTime>0;
         public int RespawnSequence { get; private set; }
         public bool AirJumpReady => !airJumpUsed;
@@ -41,7 +49,7 @@ namespace Eclipse
             if (k == null) return;
             axis = ((k.dKey.isPressed || k.rightArrowKey.isPressed) ? 1 : 0)
                  - ((k.aKey.isPressed || k.leftArrowKey.isPressed) ? 1 : 0);
-            if (axis != 0 && !Dashing) facing = Mathf.Sign(axis);
+            if (axis != 0 && !Dashing && !StrikeMoving) facing = Mathf.Sign(axis);
             jumpHeld=k.spaceKey.isPressed;
             if (k.spaceKey.wasPressedThisFrame) jumpBuffer = 0.13f;
             if (k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame) { dashQueued = true; dashBuffer=.12f; }
@@ -70,7 +78,7 @@ namespace Eclipse
             dashBuffer=Mathf.Max(0,dashBuffer-dt);
             if (dashQueued && dashBuffer>0 && cooldown <= 0 && !airDashUsed)
             {
-                dashTime = 0.15f;
+                CancelStrike();dashTime = 0.15f;
                 cooldown = 0.35f;
                 airDashUsed = true;dashQueued=false;dashBuffer=0;
             }
@@ -86,7 +94,12 @@ namespace Eclipse
             Vector2 v = body.linearVelocity;
             // Keep the rise familiar, but make descent more decisive.
             body.gravityScale = v.y < -0.05f && !grounded ? 5.4f : 3f;
-            v.x = Mathf.MoveTowards(v.x, speed * axis, (grounded ? (axis == 0 ? 125f : 100f) : 72f) * dt);
+            if(strikeBraking){v.x=0;strikeBraking=false;}
+            if(StrikeMoving)
+            {
+                float step=Mathf.Min(dt,strikeTime);v.x=strikeFacing*strikeSpeed*step/dt;strikeTime=Mathf.Max(0,strikeTime-dt);if(strikeTime<=0)strikeBraking=true;
+            }
+            else v.x = Mathf.MoveTowards(v.x, speed * axis, (grounded ? (axis == 0 ? 125f : 100f) : 72f) * dt);
             if(!jumpHeld && v.y>5f && jumpLock<=0 && !grounded) v.y=Mathf.MoveTowards(v.y,5f,38f*dt);
             if (jumpBuffer > 0 && (coyote > 0 || (!grounded && !airJumpUsed)))
             {
@@ -121,7 +134,7 @@ namespace Eclipse
 
         public void ApplyKnockback(float direction)
         {
-            knockbackTime=.20f;
+            CancelStrike();knockbackTime=.20f;
             dashTime=0;dashQueued=false;jumpBuffer=0;coyote=0;
             body.gravityScale=3;
             body.linearVelocity=new Vector2(Mathf.Sign(direction)*5.7f,3.0f);
@@ -145,7 +158,7 @@ namespace Eclipse
             body.gravityScale = 3;
             dashTime = cooldown = jumpBuffer = coyote = 0;
             airDashUsed = dashQueued = airJumpUsed = false;
-            jumpLock=knockbackTime=dashBuffer=0; Grounded=false;
+            jumpLock=knockbackTime=dashBuffer=strikeTime=0;strikeBraking=false; Grounded=false;
             incomingFallSpeed = 0;
         }
     }

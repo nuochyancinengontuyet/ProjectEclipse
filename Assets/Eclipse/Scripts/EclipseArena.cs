@@ -98,7 +98,7 @@ namespace Eclipse
             g.transform.position=new Vector3(x,floor+(variant==2 ? .72f:.42f),0);
             var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right,variant);enemies.Add(e);return e;
         }
-        public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0)
+        public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0,bool visualOnly=false)
         {
             Vector2 origin=combat.transform.position;
             var r=Art("Knife arc",arcSprite,origin+new Vector2(direction*.48f,.05f),3.2f,12);
@@ -116,6 +116,7 @@ namespace Eclipse
             }
             else if(kind==EclipseAttackKind.Heavy)
                 for(int i=0;i<4;i++)Echo(arcSprite,origin+Vector2.right*direction*.6f,4.1f,direction*(i*18-27),direction<0,.28f);
+            if(visualOnly)return;
             foreach(var enemy in enemies)
             {
                 if(!enemy||!enemy.Alive)continue;
@@ -127,6 +128,19 @@ namespace Eclipse
                 best=enemy;bestDistance=Mathf.Abs(delta.x);
             }
             if(best&&best.Hit(direction,damage))Burst(best.transform.position,direction,damage>1?16:10,true);
+        }
+        public void FinisherSweep(Vector2 from,Vector2 to,float facing,HashSet<EclipseEnemy> hit)
+        {
+            foreach(var enemy in enemies)
+            {
+                if(!enemy||!enemy.Alive||hit.Contains(enemy))continue;
+                Vector2 target=enemy.transform.position;
+                float min=Mathf.Min(from.x,to.x)-.35f,max=Mathf.Max(from.x,to.x)+.35f;
+                if(facing>0)max+=.85f;else min-=.85f;
+                if(target.x<min||target.x>max||Mathf.Abs(target.y-to.y)>1.45f)continue;
+                if(Physics2D.Linecast(to,target,1<<0))continue;
+                hit.Add(enemy);if(enemy.Hit(facing,2))Burst(target,facing,16,true);
+            }
         }
         public void Throw(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0)
         {
