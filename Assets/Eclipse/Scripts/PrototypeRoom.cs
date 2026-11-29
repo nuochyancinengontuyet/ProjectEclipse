@@ -185,7 +185,8 @@ namespace Eclipse
             if(arena&&arena.BossDefeated&&!wardenCleared){wardenCleared=true;CharacterStars++;SaveProgress();Notify("Warden defeated / Character Star +1");}
             lanternTime=Mathf.Max(0,lanternTime-Time.deltaTime);lanternCooldown=Mathf.Max(0,lanternCooldown-Time.deltaTime);
             var k=Keyboard.current;
-            if(k!=null&&(k.fKey.wasPressedThisFrame||k.digit6Key.wasPressedThisFrame)&&lanternCooldown<=0)
+            if(combat.Weapon!=EclipseWeapon.Lantern){lanternTime=0;if(k!=null&&k.fKey.wasPressedThisFrame)Notify("Equip the lantern with 6 first.");}
+            if(k!=null&&(k.fKey.wasPressedThisFrame||k.jKey.wasPressedThisFrame)&&combat.Weapon==EclipseWeapon.Lantern&&lanternCooldown<=0)
             {
                 lanternTime=4f;lanternCooldown=7f;Notify("LANTERN / Hidden memories respond to light.");
             }
@@ -264,13 +265,13 @@ namespace Eclipse
             float width=slot*10+gap*9,x=(Screen.width-width)*.5f,y=Screen.height-slot-16*scale;
             ui.Image(new Rect(x-9*scale,y-9*scale,width+18*scale,slot+18*scale),white,new Color(.025f,.025f,.065f,.87f),ScaleMode.StretchToFill);
             for(int i=0;i<10;i++){
-                bool lantern=i==5,empty=i>5;var weapon=i<5?(EclipseWeapon)(i+1):EclipseWeapon.None;bool unlocked=lantern||(!empty&&combat.Owns(weapon)),selected=lantern?lanternTime>0:!empty&&combat.Weapon==weapon&&weapon!=EclipseWeapon.None;
+                bool lantern=i==5,empty=i>5;var weapon=i<5?(EclipseWeapon)(i+1):EclipseWeapon.None;bool unlocked=lantern||(!empty&&combat.Owns(weapon)),selected=lantern?combat.Weapon==EclipseWeapon.Lantern:!empty&&combat.Weapon==weapon&&weapon!=EclipseWeapon.None;
                 Rect r=new Rect(x+i*(slot+gap),y,slot,slot);
                 ui.Image(r,white,selected?Rose:new Color(.36f,.37f,.49f,.7f),ScaleMode.StretchToFill);
                 float edge=selected?3*scale:1.5f*scale;
                 ui.Image(new Rect(r.x+edge,r.y+edge,r.width-2*edge,r.height-2*edge),white,selected?new Color(.20f,.10f,.20f,.98f):new Color(.065f,.075f,.13f,.98f),ScaleMode.StretchToFill);
-                var icon=lantern?arena.LanternIcon:empty?null:arena.WeaponIcon(weapon);
-                if(icon){Rect uv=icon.rect;uv=new Rect(uv.x/icon.texture.width,uv.y/icon.texture.height,uv.width/icon.texture.width,uv.height/icon.texture.height);ui.Image(new Rect(r.x+17*scale,r.y+10*scale,39*scale,39*scale),icon.texture,unlocked?Color.white:new Color(.65f,.65f,.75f,.22f),ScaleMode.StretchToFill,uv);}
+                var icon=empty?null:arena.WeaponIcon(lantern?EclipseWeapon.Lantern:weapon);
+                if(icon){Rect uv=icon.rect;uv=new Rect(uv.x/icon.texture.width,uv.y/icon.texture.height,uv.width/icon.texture.width,uv.height/icon.texture.height);ui.Image(new Rect(r.x+13*scale,r.y+6*scale,47*scale,47*scale),icon.texture,unlocked?Color.white:new Color(.65f,.65f,.75f,.22f),ScaleMode.StretchToFill,uv);}
                 ui.Text(new Rect(r.x+4*scale,r.y+3*scale,18*scale,18*scale),((i+1)%10).ToString(),13*scale,selected?Rose:Color.white,true,TextAnchor.MiddleLeft);
                 string label=lantern?"LANTERN":empty?"EMPTY":weapon==EclipseWeapon.Star?"STAR":weapon.ToString().ToUpperInvariant();if(weapon==EclipseWeapon.Knife)label="SWORD";
                 ui.Text(new Rect(r.x+2*scale,r.y+49*scale,r.width-4*scale,15*scale),label,11*scale,unlocked?Color.white:new Color(.66f,.68f,.76f),true,TextAnchor.MiddleCenter);
@@ -287,7 +288,7 @@ namespace Eclipse
             EclipseGlyphText.Draw(new Rect(24,18,700,34),"E C L I P S E   /   "+RoomName(roomNumber).ToUpperInvariant(),24,Rose);
             var text=new GUIStyle(GUI.skin.label){fontSize=13};
             text.normal.textColor=Color.white;
-            EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"A/D Move   SPACE x2 Jump   SHIFT Dash   E Interact   J Attack   K Heavy   L Skill   1-5 Weapon   F/6 Lantern",17,Color.white,false);
+            EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"A/D Move   SPACE x2 Jump   SHIFT Dash   E Interact   J Attack   K Heavy   L Skill   1-5 Weapon   6 Lantern F/J Use",17,Color.white,false);
             EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Find the hidden passage":"OBJECTIVE / Recover the archive memory",16,Color.white);
             if(combat)
             {
@@ -306,7 +307,7 @@ namespace Eclipse
                 EclipseGlyphText.Draw(new Rect(24,153,600,26),"L SKILL / "+(combat.SkillRemaining>0?combat.SkillRemaining.ToString("0.0")+"s":"READY"),16,Rose);
             }
             EclipseGlyphText.Draw(new Rect(Screen.width-240,18,220,34),"STARS  /  "+CharacterStars,20,Rose,true,TextAnchor.MiddleRight);
-            EclipseGlyphText.Draw(new Rect(24,180,500,26),"F / 6 LANTERN / "+(lanternTime>0?"ACTIVE "+lanternTime.ToString("0.0")+"s":lanternCooldown>0?lanternCooldown.ToString("0.0")+"s":"READY"),16,Rose);
+            EclipseGlyphText.Draw(new Rect(24,180,500,26),"6 EQUIP / F OR J LANTERN / "+(lanternTime>0?"ACTIVE "+lanternTime.ToString("0.0")+"s":lanternCooldown>0?lanternCooldown.ToString("0.0")+"s":"READY"),16,Rose);
             if(combat&&combat.HasScythe)EclipseGlyphText.Draw(new Rect(24,207,500,26),"ECLIPSE ENERGY / "+combat.EclipseEnergy+"%",16,Rose);
             if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,234,350,25),"AIR STEP",19,Rose);
             if(roomNumber==2&&arena&&arena.BossHealth>0&&Mathf.Abs(player.transform.position.x-9.6f)<8f)
@@ -323,7 +324,7 @@ namespace Eclipse
             {
                 if(NearEntry())prompt="[ E ] Return to Crimson Forest";
                 else if(memoryRevealed&&!memoryClaimed&&Near(855,594))prompt="[ E ] Recover hidden memory";
-                else if(!memoryClaimed&&!memoryRevealed&&Near(855,594,3f,3f))prompt="[ F ] Illuminate the shrine";
+                else if(!memoryClaimed&&!memoryRevealed&&Near(855,594,3f,3f))prompt="[ 6, F ] Illuminate the shrine";
                 else if(NearExit())prompt=wardenCleared?"[ E ] Enter Drowned Aqueduct":"[ E ] Inspect sealed passage";
             }
             else if(roomNumber==3)
@@ -335,7 +336,7 @@ namespace Eclipse
             {
                 if(NearEntry())prompt="[ E ] Return to Drowned Aqueduct";
                 else if(memoryRevealed&&!archiveClaimed&&Near(825,340))prompt="[ E ] Recover archive memory";
-                else if(!archiveClaimed&&!memoryRevealed&&Near(825,340,3f,3f))prompt="[ F ] Illuminate the archive";
+                else if(!archiveClaimed&&!memoryRevealed&&Near(825,340,3f,3f))prompt="[ 6, F ] Illuminate the archive";
                 else if(NearExit())prompt="[ E ] Inspect archive exit";
             }
             var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};

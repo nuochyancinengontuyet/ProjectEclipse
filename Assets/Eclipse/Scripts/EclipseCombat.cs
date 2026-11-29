@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 namespace Eclipse
 {
-    public enum EclipseWeapon { None, Knife, Star, Axe, Bow, Scythe }
+    public enum EclipseWeapon { None, Knife, Star, Axe, Bow, Scythe, Lantern }
     public enum EclipseAttackKind { Normal, Heavy, Skill }
 
     // Persistent player health and inventory. Room transitions do not refill health.
@@ -36,7 +36,7 @@ namespace Eclipse
         AudioClip slash,throwSound,hit,pickup,warning;
         float cooldown,invulnerability,attackTime,attackDuration;
         public EclipseAttackKind AttackKind {get;private set;}
-        readonly float[] skillTimers=new float[6];
+        readonly float[] skillTimers=new float[7];
         public float SkillRemaining=>skillTimers[(int)Weapon];
         bool pendingHit;
         Vector2 finisherLast;
@@ -112,7 +112,7 @@ namespace Eclipse
         }
         public void SetArena(EclipseArena value){arena=value;cooldown=0;attackBuffer=0;ClearHitStop();CancelAttack();}
         void CancelAttack(){attackTime=0;pendingHit=false;comboWindow=0;ComboStep=0;finisherStarted=false;if(player)player.CancelStrike();}
-        public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star?HasStar:weapon==EclipseWeapon.Axe?HasAxe:weapon==EclipseWeapon.Bow?HasBow:weapon==EclipseWeapon.Scythe&&HasScythe;
+        public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star?HasStar:weapon==EclipseWeapon.Axe?HasAxe:weapon==EclipseWeapon.Bow?HasBow:weapon==EclipseWeapon.Scythe?HasScythe:weapon==EclipseWeapon.Lantern;
         public void Collect(EclipseWeapon weapon)
         {
             if(Owns(weapon))return;
@@ -166,11 +166,13 @@ namespace Eclipse
                 if(k.digit3Key.wasPressedThisFrame&&HasAxe)Weapon=EclipseWeapon.Axe;
                 if(k.digit4Key.wasPressedThisFrame&&HasBow)Weapon=EclipseWeapon.Bow;
                 if(k.digit5Key.wasPressedThisFrame&&HasScythe)Weapon=EclipseWeapon.Scythe;
+                if(k.digit6Key.wasPressedThisFrame)Weapon=EclipseWeapon.Lantern;
             }
             if(attackBuffer<=0||cooldown>0||player.Dashing||player.KnockedBack)return;
             bool skill=bufferedAttack==EclipseAttackKind.Skill;
             bool heavy=bufferedAttack==EclipseAttackKind.Heavy;
             attackBuffer=0;
+            if(Weapon==EclipseWeapon.Lantern)return;
             if(Weapon==EclipseWeapon.None){Show("Find a weapon first.");cooldown=.35f;return;}
             if(skill&&SkillRemaining>0){Show("Skill recovering.");return;}
             if(skill&&Weapon==EclipseWeapon.Scythe&&EclipseEnergy<50){Show("Eclipse energy required / 50");return;}

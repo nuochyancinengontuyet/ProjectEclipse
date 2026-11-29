@@ -17,6 +17,8 @@ namespace Eclipse
         sealed class Spark { public SpriteRenderer sr;public Vector2 velocity; public float life,maxLife; }
         readonly List<Spark> sparks=new List<Spark>();
         Sprite arcSprite,arrowSprite,edgeSprite;
+        Texture2D inventoryAtlas;
+        Sprite[] inventoryIcons;
         public Sprite LanternIcon {get;private set;}
         Texture2D edgeTexture;
         readonly Dictionary<EclipseWeapon,Sprite> weaponIcons=new Dictionary<EclipseWeapon,Sprite>();
@@ -31,7 +33,7 @@ namespace Eclipse
         public void Build(EclipseCombat owner,int room,bool bossCleared=false)
         {
             combat=owner;
-            MakeArc();MakeLanternIcon();
+            MakeArc();MakeLanternIcon();LoadInventoryIcons();
             MakeWeaponIcon(EclipseWeapon.Axe);MakeWeaponIcon(EclipseWeapon.Bow);MakeWeaponIcon(EclipseWeapon.Scythe);MakeArrow();
             if(room==1)
             {
@@ -123,8 +125,17 @@ namespace Eclipse
             var r=g.AddComponent<SpriteRenderer>();r.sprite=sprite;r.sortingOrder=order;
             if(combat.Material)r.sharedMaterial=combat.Material;return r;
         }
+        void LoadInventoryIcons()
+        {
+            var asset=Resources.Load<TextAsset>("Eclipse/EclipseEquipmentIcons");if(!asset)return;
+            inventoryAtlas=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            if(!ImageConversion.LoadImage(inventoryAtlas,asset.bytes,false)||inventoryAtlas.width!=768||inventoryAtlas.height!=512){Destroy(inventoryAtlas);inventoryAtlas=null;return;}
+            inventoryAtlas.filterMode=FilterMode.Bilinear;inventoryIcons=new Sprite[6];for(int i=0;i<6;i++)inventoryIcons[i]=Sprite.Create(inventoryAtlas,new Rect(i%3*256,(1-i/3)*256,256,256),new Vector2(.5f,.5f),256,0,SpriteMeshType.FullRect);
+        }
         public Sprite WeaponIcon(EclipseWeapon weapon)
         {
+            if(inventoryIcons!=null&&(int)weapon>=1&&(int)weapon<=6)return inventoryIcons[(int)weapon-1];
+            if(weapon==EclipseWeapon.Lantern)return LanternIcon;
             if(weapon==EclipseWeapon.Knife)return combat.KnifeSprite;
             if(weapon==EclipseWeapon.Star)return combat.StarSprite;
             return weaponIcons.TryGetValue(weapon,out var sprite)?sprite:null;
@@ -313,6 +324,6 @@ namespace Eclipse
                 p.sr.transform.position=origin+dir*distance;if(!p.arrow)p.sr.transform.Rotate(0,0,-direction*950*dt);
             }
         }
-        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);if(edgeSprite)Destroy(edgeSprite);if(edgeTexture)Destroy(edgeTexture);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
+        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);if(edgeSprite)Destroy(edgeSprite);if(edgeTexture)Destroy(edgeTexture);if(inventoryIcons!=null)foreach(var icon in inventoryIcons)if(icon)Destroy(icon);if(inventoryAtlas)Destroy(inventoryAtlas);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
     }
 }

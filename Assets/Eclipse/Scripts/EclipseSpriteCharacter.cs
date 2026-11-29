@@ -13,7 +13,9 @@ namespace Eclipse
         Texture2D swordComboSheet, starComboSheet,axeSheet,bowSheet,scytheSheet;
         public const float VisualScale=2f;
         Sprite[] poses;
-        SpriteRenderer visual;
+        SpriteRenderer visual,heldLantern;
+        Texture2D heldAtlas;
+        Sprite heldSprite;
         EclipsePlayer player;
         EclipseCombat combat;
         Rigidbody2D body;
@@ -57,6 +59,8 @@ namespace Eclipse
             visual=artwork.AddComponent<SpriteRenderer>();
             visual.sprite=poses[0];visual.sortingOrder=8;
             if(shared)visual.sharedMaterial=shared;
+            var equipment=Resources.Load<TextAsset>("Eclipse/EclipseEquipmentIcons");
+            if(equipment){heldAtlas=new Texture2D(2,2,TextureFormat.RGBA32,false);if(ImageConversion.LoadImage(heldAtlas,equipment.bytes,false)&&heldAtlas.width==768&&heldAtlas.height==512){heldAtlas.filterMode=FilterMode.Bilinear;heldSprite=Sprite.Create(heldAtlas,new Rect(512,0,256,256),new Vector2(.5f,.5f),256,0,SpriteMeshType.FullRect);var lamp=new GameObject("Equipped lantern");lamp.transform.SetParent(transform,false);heldLantern=lamp.AddComponent<SpriteRenderer>();heldLantern.sprite=heldSprite;heldLantern.sortingOrder=10;heldLantern.sharedMaterial=shared;heldLantern.enabled=false;}}
             return true;
         }
 
@@ -108,6 +112,7 @@ namespace Eclipse
             else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,Mathf.FloorToInt(combat.AttackProgress*3))];
             else visual.sprite=poses[next];
             visual.flipX=(attacking?combat.AttackFacing:player.Facing)<0;
+            if(heldLantern){heldLantern.enabled=combat&&combat.Weapon==EclipseWeapon.Lantern;float side=player.Facing;heldLantern.transform.localPosition=new Vector3(side*.48f,.02f+Mathf.Sin(Time.time*7)*.045f,0);heldLantern.transform.localScale=Vector3.one*.83f;heldLantern.flipX=side<0;}
             float attackTilt=!unique&&attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
             visual.transform.localRotation=Quaternion.Euler(0,0,attackTilt);
             visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):Color.white;
@@ -148,6 +153,7 @@ namespace Eclipse
             if(axeSheet)Destroy(axeSheet);if(bowSheet)Destroy(bowSheet);if(scytheSheet)Destroy(scytheSheet);
             if(swordComboSheet)Destroy(swordComboSheet);if(starComboSheet)Destroy(starComboSheet);
             if(attackSheet)Destroy(attackSheet);
+            if(heldSprite)Destroy(heldSprite);if(heldAtlas)Destroy(heldAtlas);
             if(sheet)Destroy(sheet);
         }
     }
