@@ -1,0 +1,126 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Eclipse
+{
+    public enum EclipseWeapon { None, Knife, Star }
+
+    // Persistent player health and inventory. Room transitions do not refill health.
+    public sealed class EclipseCombat : MonoBehaviour
+    {
+        public const int MaxHealth=10;
+        public int Health { get; private set; }=MaxHealth;
+        public bool HasKnife { get; private set; }
+        public bool HasStar { get; private set; }
+        public EclipseWeapon Weapon { get; private set; }
+        public bool Hurt => invulnerability>.55f;
+        public int DamageSequence { get; private set; }
+        public string Notice { get; private set; }="";
+        public float NoticeTime { get; private set; }
+        public Sprite EnemyIdle,EnemyAttack,KnifeSprite,StarSprite,Square;
+        public Material Material;
+        EclipsePlayer player;
+        EclipseArena arena;
+        Texture2D sheet;
+        Sprite[] art;
+        AudioSource audioSource;
+        AudioClip slash,throwSound,hit,pickup,warning;
+        float cooldown,invulnerability;
+        int lastRespawn;
+        public void Setup(Sprite square,Material material)
+        {
+            Square=square;Material=material;player=GetComponent<EclipsePlayer>();
+            var asset=Resources.Load<TextAsset>("Eclipse/CombatSprites");
+            if(asset)
+            {
+                sheet=new Texture2D(2,2,TextureFormat.RGBA32,false);
+                if(ImageConversion.LoadImage(sheet,asset.bytes,false)&&sheet.width==512&&sheet.height==512)
+                {
+                    sheet.filterMode=FilterMode.Bilinear;
+                    art=new Sprite[4];
+                    for(int i=0;i<4;i++)
+                    {
+                        Vector2 pivot=i<2?new Vector2(.5f,21f/256f):new Vector2(.5f,.5f);
+                        art[i]=Sprite.Create(sheet,new Rect((i%2)*256,(1-i/2)*256,256,256),pivot,256,0,SpriteMeshType.FullRect);
+                    }
+                    EnemyIdle=art[0];EnemyAttack=art[1];KnifeSprite=art[2];StarSprite=art[3];
+                }
+            }
+            if(!EnemyIdle){Debug.LogWarning("Combat sprite sheet missing; using fallback shapes.");EnemyIdle=EnemyAttack=KnifeSprite=StarSprite=Square;}
+            audioSource=gameObject.AddComponent<AudioSource>();audioSource.playOnAwake=false;audioSource.spatialBlend=0;
+            slash=Sound("Knife swing",.14f,660,170, .65f,20);
+            throwSound=Sound("Star throw",.11f,1000,300,.45f,27);
+            hit=Sound("Impact",.17f,115,45,.35f,23);
+            pickup=Sound("Weapon pickup",.22f,500,850,.06f,10);
+            warning=Sound("Creature attack",.13f,180,90,.35f,21);
+        }
+        static AudioClip Sound(string name,float seconds,float start,float end,float noiseMix,float decay)
+        {
+            const int rate=22050;
+            var data=new float[Mathf.RoundToInt(rate*seconds)];
+            var random=new System.Random(83);float phase=0;
+            for(int i=0;i<data.Length;i++)
+            {
+                float t=(float)i/rate;
+                float hz=Mathf.Lerp(start,end,t/seconds);phase+=2*Mathf.PI*hz/rate;
+                float tone=Mathf.Sin(phase),noise=(float)random.NextDouble()*2-1;
+                data[i]=((1-noiseMix)*tone+noiseMix*noise)*Mathf.Exp(-t*decay)*Mathf.Min(1,t*420)*.6f;
+            }
+            var clip=AudioClip.Create(name,data.Length,1,rate,false);clip.SetData(data,0);return clip;
+        }
+        public void SetArena(EclipseArena value){arena=value;cooldown=0;}
+        public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star&&HasStar;
+        public void Collect(EclipseWeapon weapon)
+        {
+            if(Owns(weapon))return;
+            if(weapon==EclipseWeapon.Knife)HasKnife=true;else if(weapon==EclipseWeapon.Star)HasStar=true;
+            if(Weapon==EclipseWeapon.None)Weapon=weapon;
+            Show(weapon==EclipseWeapon.Knife?"Knife acquired  /  1: equip":"Throwing star acquired  /  2: equip");
+            Play(pickup,.58f);
+        }
+        public void EnemyHitSound(){Play(hit,.8f);}
+        public void EnemyAttackSound(){Play(warning,.4f);}
+        void Play(AudioClip clip,float volume){if(audioSource&&clip)audioSource.PlayOneShot(clip,volume);}
+        void Show(string message){Notice=message;NoticeTime=2.5f;}
+        void Update()
+        {
+            float dt=Time.deltaTime;
+            cooldown=Mathf.Max(0,cooldown-dt);invulnerability=Mathf.Max(0,invulnerability-dt);NoticeTime=Mathf.Max(0,NoticeTime-dt);
+            if(!player)return;
+            if(lastRespawn!=player.RespawnSequence)
+            {
+                lastRespawn=player.RespawnSequence;Health=MaxHealth;invulnerability=1.15f;
+            }
+            if(!player.enabled||!arena)return;
+            var k=Keyboard.current;var m=Mouse.current;
+            if(k!=null)
+            {
+                if(k.digit1Key.wasPressedThisFrame&&HasKnife)Weapon=EclipseWeapon.Knife;
+                if(k.digit2Key.wasPressedThisFrame&&HasStar)Weapon=EclipseWeapon.Star;
+            }
+            bool attack=(k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame);
+            if(!attack||cooldown>0||player.Dashing||player.KnockedBack)return;
+            if(Weapon==EclipseWeapon.None){Show("Find a weapon first.");cooldown=.35f;return;}
+            if(Weapon==EclipseWeapon.Knife){cooldown=.29f;Play(slash,.65f);arena.Melee(player.Facing);}
+            else{cooldown=.46f;Play(throwSound,.65f);arena.Throw(player.Facing);}
+        }
+        public bool Damage(float direction)
+        {
+            if(invulnerability>0||!player||!player.enabled)return false;
+            Health=Mathf.Max(0,Health-1);DamageSequence++;invulnerability=.9f;
+            Play(hit,.85f);player.ApplyKnockback(direction);
+            if(Health==0)
+            {
+                player.RespawnAfterDeath();Health=MaxHealth;invulnerability=1.35f;
+                Show("Noa has fallen. Returned to checkpoint.");
+            }
+            return true;
+        }
+        void OnDestroy()
+        {
+            if(art!=null)foreach(var s in art)if(s)Destroy(s);
+            if(sheet)Destroy(sheet);
+            foreach(var c in new[]{slash,throwSound,hit,pickup,warning})if(c)Destroy(c);
+        }
+    }
+}

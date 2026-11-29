@@ -8,6 +8,7 @@ namespace Eclipse
         Sprite square;
         Material material;
         EclipsePlayer player;
+        EclipseCombat combat;
         Camera view;
         EclipseCamera follow;
         EclipseIllustratedLevel level;
@@ -58,6 +59,8 @@ namespace Eclipse
             body.interpolation = RigidbodyInterpolation2D.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             player = actor.AddComponent<EclipsePlayer>();
+            combat=actor.AddComponent<EclipseCombat>();combat.Setup(square,material);
+            BuildArena();
             var animatedArt=actor.AddComponent<EclipseSpriteCharacter>();
             if(!animatedArt.Build(material))
             {
@@ -78,6 +81,13 @@ namespace Eclipse
             level=roomRoot.AddComponent<EclipseIllustratedLevel>();
             level.Build(view,material,number);
             if(number==1&&chestOpened)level.ShowOpenChest();
+            if(combat)BuildArena();
+        }
+        void BuildArena()
+        {
+            var arena=roomRoot.AddComponent<EclipseArena>();
+            arena.Build(combat,roomNumber);
+            combat.SetArena(arena);
         }
         bool Near(float pixelX,float pixelY,float dx=1.35f,float dy=1.25f)
         {
@@ -135,6 +145,7 @@ namespace Eclipse
         void BeginTransition(int next)
         {
             transitioning=true;switched=false;transitionTime=0;pendingRoom=next;
+            combat.SetArena(null);
             player.enabled=false;
             var rigid=player.GetComponent<Rigidbody2D>();rigid.linearVelocity=Vector2.zero;rigid.simulated=false;
         }
@@ -167,9 +178,24 @@ namespace Eclipse
             GUI.Label(new Rect(24, 18, 550, 30),roomNumber==1?"E C L I P S E   /   CRIMSON FOREST":"E C L I P S E   /   RUINED SHRINE",title);
             var text=new GUIStyle(GUI.skin.label){fontSize=13};
             text.normal.textColor=Color.white;
-            GUI.Label(new Rect(24,50,700,26),"A/D: move   Space x2: jump   Shift: dash   E: interact   R: respawn",text);
+            GUI.Label(new Rect(24,50,850,26),"A/D: move   Space x2: jump   Shift: dash   E: interact   J / click: attack   1 / 2: weapon",text);
             GUI.Label(new Rect(24,76,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):"MOON SEAL  /  Explore the shrine",text);
-            if(jumpFlash>0)GUI.Label(new Rect(24,102,350,25),"AIR STEP",title);
+            if(combat)
+            {
+                var original=GUI.color;
+                for(int i=0;i<EclipseCombat.MaxHealth;i++)
+                {
+                    float x=24+i*23;
+                    GUI.color=new Color(.30f,.07f,.12f);
+                    GUI.DrawTexture(new Rect(x,108,21,12),Texture2D.whiteTexture);
+                    GUI.color=i<combat.Health?new Color(.98f,.35f,.50f):new Color(.12f,.025f,.05f);
+                    GUI.DrawTexture(new Rect(x+2,110,17,8),Texture2D.whiteTexture);
+                }
+                GUI.color=original;
+                GUI.Label(new Rect(260,101,240,26),combat.Health+" / 10",text);
+                GUI.Label(new Rect(24,126,500,26),"WEAPON  /  "+(combat.Weapon==EclipseWeapon.None?"Unarmed":combat.Weapon==EclipseWeapon.Knife?"Knife (1)":"Throwing star (2)"),text);
+            }
+            if(jumpFlash>0)GUI.Label(new Rect(24,151,350,25),"AIR STEP",title);
             string prompt="";
             if(roomNumber==1)
             {
@@ -186,6 +212,7 @@ namespace Eclipse
             var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};
             center.normal.textColor=Rose;
             if(prompt.Length>0)GUI.Label(new Rect(0,Screen.height-78,Screen.width,35),prompt,center);
+            if(combat && combat.NoticeTime>0)GUI.Label(new Rect(0,Screen.height*.32f,Screen.width,40),combat.Notice,center);
             if(noticeTime>0)GUI.Label(new Rect(0,Screen.height*.25f,Screen.width,40),notice,center);
             if(transitioning)
             {

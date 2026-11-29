@@ -11,7 +11,9 @@ namespace Eclipse
         BoxCollider2D box;
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
         bool dashQueued, airDashUsed, airJumpUsed;
-        float jumpLock;
+        float jumpLock, knockbackTime;
+        public bool KnockedBack=>knockbackTime>0;
+        public int RespawnSequence { get; private set; }
         public bool AirJumpReady => !airJumpUsed;
         public int AirJumpSequence { get; private set; }
         Vector2 spawn;
@@ -40,7 +42,7 @@ namespace Eclipse
             if (axis != 0 && !Dashing) facing = Mathf.Sign(axis);
             if (k.spaceKey.wasPressedThisFrame) jumpBuffer = 0.13f;
             if (k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame) dashQueued = true;
-            if (k.rKey.wasPressedThisFrame || body.position.y < -12) Respawn();
+            if (k.rKey.wasPressedThisFrame || body.position.y < -12) RespawnAfterDeath();
         }
 
         void FixedUpdate()
@@ -57,6 +59,11 @@ namespace Eclipse
             coyote = grounded ? 0.12f : Mathf.Max(0, coyote - dt);
             if (grounded && !Dashing) { airDashUsed = false; airJumpUsed = false; }
             cooldown = Mathf.Max(0, cooldown - dt);
+            if(KnockedBack)
+            {
+                knockbackTime=Mathf.Max(0,knockbackTime-dt);
+                body.gravityScale=3;dashQueued=false;jumpBuffer=0;return;
+            }
             if (dashQueued && cooldown <= 0 && !airDashUsed)
             {
                 dashTime = 0.15f;
@@ -107,6 +114,19 @@ namespace Eclipse
             }
         }
 
+        public void ApplyKnockback(float direction)
+        {
+            knockbackTime=.20f;
+            dashTime=0;dashQueued=false;jumpBuffer=0;coyote=0;
+            body.gravityScale=3;
+            body.linearVelocity=new Vector2(Mathf.Sign(direction)*5.7f,3.0f);
+        }
+        public void RespawnAfterDeath()
+        {
+            RespawnSequence++;
+            Respawn();
+        }
+
         public void SetCheckpoint(Vector2 position)
         {
             spawn=position;
@@ -120,7 +140,7 @@ namespace Eclipse
             body.gravityScale = 3;
             dashTime = cooldown = jumpBuffer = coyote = 0;
             airDashUsed = dashQueued = airJumpUsed = false;
-            jumpLock=0; Grounded=false;
+            jumpLock=knockbackTime=0; Grounded=false;
             incomingFallSpeed = 0;
         }
     }

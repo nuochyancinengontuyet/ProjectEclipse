@@ -12,6 +12,7 @@ namespace Eclipse
         Sprite[] poses;
         SpriteRenderer visual;
         EclipsePlayer player;
+        EclipseCombat combat;
         Rigidbody2D body;
         float runClock, landingTime, echoClock;
         int lastLanding;
@@ -29,7 +30,7 @@ namespace Eclipse
             for(int i=0;i<8;i++)
                 poses[i]=Sprite.Create(sheet,new Rect((i%4)*192,(1-i/4)*192,192,192),
                     new Vector2(.5f,16f/192f),150f,0,SpriteMeshType.FullRect);
-            player=GetComponent<EclipsePlayer>();body=GetComponent<Rigidbody2D>();
+            player=GetComponent<EclipsePlayer>();body=GetComponent<Rigidbody2D>();combat=GetComponent<EclipseCombat>();
             var artwork=new GameObject("Noa - hand drawn sprite animation");
             artwork.transform.SetParent(transform,false);
             artwork.transform.localPosition=new Vector3(0,-.525f,0);
@@ -62,6 +63,7 @@ namespace Eclipse
             else {next=0;runClock=0;}
             visual.sprite=poses[next];
             visual.flipX=player.Facing<0;
+            visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):Color.white;
             float squash=landingTime>0 && player.Grounded ?
                 (.12f+.09f*player.LandingStrength)*Mathf.Pow(landingTime/.13f,2):0;
             visual.transform.localScale=new Vector3(1+squash*.4f,1-squash,1);
