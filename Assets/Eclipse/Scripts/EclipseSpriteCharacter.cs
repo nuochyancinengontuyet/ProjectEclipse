@@ -9,8 +9,8 @@ namespace Eclipse
         readonly List<Echo> echoes=new List<Echo>();
         readonly int[] runCycle={1,2,3,4};
         Texture2D sheet,attackSheet;
-        Sprite[] attacks, swordCombo, starCombo;
-        Texture2D swordComboSheet, starComboSheet;
+        Sprite[] attacks, swordCombo, starCombo,axeCombo,bowCombo,scytheCombo;
+        Texture2D swordComboSheet, starComboSheet,axeSheet,bowSheet,scytheSheet;
         public const float VisualScale=2f;
         Sprite[] poses;
         SpriteRenderer visual;
@@ -47,6 +47,9 @@ namespace Eclipse
             }
             swordCombo=LoadCombo("NoaSwordCombo",out swordComboSheet);
             starCombo=LoadCombo("NoaStarCombo",out starComboSheet);
+            axeCombo=LoadCombo("NoaAxeCombo",out axeSheet,5);
+            bowCombo=LoadCombo("NoaBowCombo",out bowSheet,5);
+            scytheCombo=LoadCombo("NoaScytheCombo",out scytheSheet,7);
             player=GetComponent<EclipsePlayer>();body=GetComponent<Rigidbody2D>();combat=GetComponent<EclipseCombat>();
             var artwork=new GameObject("Noa - hand drawn sprite animation");
             artwork.transform.SetParent(transform,false);
@@ -57,13 +60,13 @@ namespace Eclipse
             return true;
         }
 
-        Sprite[] LoadCombo(string name,out Texture2D texture)
+        Sprite[] LoadCombo(string name,out Texture2D texture,int rows=4)
         {
             texture=null;var asset=Resources.Load<TextAsset>("Eclipse/"+name);if(!asset)return null;
             texture=new Texture2D(2,2,TextureFormat.RGBA32,false);
-            if(!ImageConversion.LoadImage(texture,asset.bytes,false)||texture.width!=1024||texture.height!=1024){Destroy(texture);texture=null;return null;}
+            if(!ImageConversion.LoadImage(texture,asset.bytes,false)||texture.width!=1024||texture.height!=rows*256){Destroy(texture);texture=null;return null;}
             texture.filterMode=FilterMode.Bilinear;texture.wrapMode=TextureWrapMode.Clamp;
-            var frames=new Sprite[16];for(int i=0;i<16;i++)frames[i]=Sprite.Create(texture,new Rect((i%4)*256,(3-i/4)*256,256,256),new Vector2(.5f,16f/256f),150f,0,SpriteMeshType.FullRect);return frames;
+            var frames=new Sprite[rows*4];for(int i=0;i<frames.Length;i++)frames[i]=Sprite.Create(texture,new Rect((i%4)*256,(rows-1-i/4)*256,256,256),new Vector2(.5f,16f/256f),150f,0,SpriteMeshType.FullRect);return frames;
         }
         void LateUpdate()
         {
@@ -87,9 +90,12 @@ namespace Eclipse
             }
             else {next=0;runClock=0;}
             bool attacking=combat&&combat.Attacking;
-            var combo=attacking?(combat.ActiveWeapon==EclipseWeapon.Knife?swordCombo:starCombo):null;
-            bool unique=attacking&&combat.AttackKind==EclipseAttackKind.Normal&&combo!=null;
-            if(unique)visual.sprite=combo[combat.ComboStep*4+Mathf.Min(3,Mathf.FloorToInt(combat.AttackProgress*4))];
+            var w=attacking?combat.ActiveWeapon:EclipseWeapon.None;
+            var combo=w==EclipseWeapon.Knife?swordCombo:w==EclipseWeapon.Star?starCombo:w==EclipseWeapon.Axe?axeCombo:w==EclipseWeapon.Bow?bowCombo:w==EclipseWeapon.Scythe?scytheCombo:null;
+            bool newWeapon=w==EclipseWeapon.Axe||w==EclipseWeapon.Bow||w==EclipseWeapon.Scythe;
+            bool unique=attacking&&combo!=null&&(combat.AttackKind==EclipseAttackKind.Normal||newWeapon);
+            int row=attacking&&combat.AttackKind!=EclipseAttackKind.Normal?EclipseCombat.ComboCount(w)+(combat.AttackKind==EclipseAttackKind.Skill?1:0):combat?combat.ComboStep:0;
+            if(unique)visual.sprite=combo[row*4+Mathf.Min(3,Mathf.FloorToInt(combat.AttackProgress*4))];
             else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,Mathf.FloorToInt(combat.AttackProgress*3))];
             else visual.sprite=poses[next];
             visual.flipX=(attacking?combat.AttackFacing:player.Facing)<0;
@@ -129,6 +135,8 @@ namespace Eclipse
             if(attacks!=null)foreach(var pose in attacks)if(pose)Destroy(pose);
             if(swordCombo!=null)foreach(var sprite in swordCombo)if(sprite)Destroy(sprite);
             if(starCombo!=null)foreach(var sprite in starCombo)if(sprite)Destroy(sprite);
+            foreach(var frames in new[]{axeCombo,bowCombo,scytheCombo})if(frames!=null)foreach(var sprite in frames)if(sprite)Destroy(sprite);
+            if(axeSheet)Destroy(axeSheet);if(bowSheet)Destroy(bowSheet);if(scytheSheet)Destroy(scytheSheet);
             if(swordComboSheet)Destroy(swordComboSheet);if(starComboSheet)Destroy(starComboSheet);
             if(attackSheet)Destroy(attackSheet);
             if(sheet)Destroy(sheet);

@@ -99,6 +99,7 @@ namespace Eclipse
             PlayerPrefs.SetInt("Eclipse.ArchiveClaimed",archiveClaimed?1:0);
             PlayerPrefs.SetInt("Eclipse.Knife",combat.HasKnife?1:0);
             PlayerPrefs.SetInt("Eclipse.Star",combat.HasStar?1:0);
+            PlayerPrefs.SetInt("Eclipse.Axe",combat.HasAxe?1:0);PlayerPrefs.SetInt("Eclipse.Bow",combat.HasBow?1:0);PlayerPrefs.SetInt("Eclipse.Scythe",combat.HasScythe?1:0);PlayerPrefs.SetInt("Eclipse.Energy",combat.EclipseEnergy);
             PlayerPrefs.SetInt("Eclipse.Weapon",(int)combat.Weapon);
             PlayerPrefs.SetInt("Eclipse.Health",combat.Health);
             PlayerPrefs.Save();
@@ -116,7 +117,7 @@ namespace Eclipse
             combat.RestoreInventory(resume&&PlayerPrefs.GetInt("Eclipse.Knife",0)==1,
                 resume&&PlayerPrefs.GetInt("Eclipse.Star",0)==1,
                 resume?(EclipseWeapon)PlayerPrefs.GetInt("Eclipse.Weapon",0):EclipseWeapon.None,
-                resume?PlayerPrefs.GetInt("Eclipse.Health",10):10);
+                resume?PlayerPrefs.GetInt("Eclipse.Health",10):10,resume&&PlayerPrefs.GetInt("Eclipse.Axe",0)==1,resume&&PlayerPrefs.GetInt("Eclipse.Bow",0)==1,resume&&PlayerPrefs.GetInt("Eclipse.Scythe",0)==1,resume?PlayerPrefs.GetInt("Eclipse.Energy",0):0);
             roomRoot.SetActive(false);Destroy(roomRoot);
             BuildRoom(number);
             Vector2 spawn=GatePosition(EclipseIllustratedLevel.EntryPixel(number))+Vector2.up*1.01f;
@@ -180,6 +181,7 @@ namespace Eclipse
                 }
                 return;
             }
+            if(archiveClaimed&&!combat.HasScythe){combat.Collect(EclipseWeapon.Scythe);SaveProgress();}
             if(arena&&arena.BossDefeated&&!wardenCleared){wardenCleared=true;CharacterStars++;SaveProgress();Notify("Warden defeated / Character Star +1");}
             lanternTime=Mathf.Max(0,lanternTime-Time.deltaTime);lanternCooldown=Mathf.Max(0,lanternCooldown-Time.deltaTime);
             var k=Keyboard.current;
@@ -222,7 +224,7 @@ namespace Eclipse
             else
             {
                 if(NearEntry())BeginTransition(3);
-                else if(memoryRevealed&&!archiveClaimed&&Near(825,340)){archiveClaimed=true;CharacterStars++;level.SetLantern(lanternTime>0,false);SaveProgress();Notify("Archive memory recovered / Character Star +1");}
+                else if(memoryRevealed&&!archiveClaimed&&Near(825,340)){archiveClaimed=true;CharacterStars++;combat.Collect(EclipseWeapon.Scythe);level.SetLantern(lanternTime>0,false);SaveProgress();Notify("Archive memory recovered / Character Star +1");}
                 else if(NearExit())Notify(archiveClaimed?"Archive complete / To be continued":"Find the memory above the archive.");
             }
         }
@@ -263,7 +265,7 @@ namespace Eclipse
             EclipseGlyphText.Draw(new Rect(24,18,700,34),"E C L I P S E   /   "+RoomName(roomNumber).ToUpperInvariant(),24,Rose);
             var text=new GUIStyle(GUI.skin.label){fontSize=13};
             text.normal.textColor=Color.white;
-            EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"A/D Move   SPACE x2 Jump   SHIFT Dash   E Interact   J Attack   K Heavy   L Skill   1/2 Weapon",17,Color.white,false);
+            EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"A/D Move   SPACE x2 Jump   SHIFT Dash   E Interact   J Attack   K Heavy   L Skill   1-5 Weapon",17,Color.white,false);
             EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Find the hidden passage":"OBJECTIVE / Recover the archive memory",16,Color.white);
             if(combat)
             {
@@ -278,12 +280,13 @@ namespace Eclipse
                 }
                 GUI.color=original;
                 EclipseGlyphText.Draw(new Rect(260,101,240,26),combat.Health+" / 10",17,Color.white);
-                EclipseGlyphText.Draw(new Rect(24,126,500,26),"WEAPON  /  "+(combat.Weapon==EclipseWeapon.None?"Unarmed":combat.Weapon==EclipseWeapon.Knife?"Knife (1)":"Throwing star (2)"),17,Color.white);
+                EclipseGlyphText.Draw(new Rect(24,126,500,26),"WEAPON  /  "+(combat.Weapon==EclipseWeapon.None?"Unarmed":EclipseCombat.WeaponName(combat.Weapon)+" ("+(int)combat.Weapon+")"),17,Color.white);
                 EclipseGlyphText.Draw(new Rect(24,153,600,26),"L SKILL / "+(combat.SkillRemaining>0?combat.SkillRemaining.ToString("0.0")+"s":"READY"),16,Rose);
             }
             EclipseGlyphText.Draw(new Rect(Screen.width-240,18,220,34),"STARS  /  "+CharacterStars,20,Rose,true,TextAnchor.MiddleRight);
             EclipseGlyphText.Draw(new Rect(24,180,500,26),"F LANTERN / "+(lanternTime>0?"ACTIVE "+lanternTime.ToString("0.0")+"s":lanternCooldown>0?lanternCooldown.ToString("0.0")+"s":"READY"),16,Rose);
-            if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,207,350,25),"AIR STEP",19,Rose);
+            if(combat&&combat.HasScythe)EclipseGlyphText.Draw(new Rect(24,207,500,26),"ECLIPSE ENERGY / "+combat.EclipseEnergy+"%",16,Rose);
+            if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,234,350,25),"AIR STEP",19,Rose);
             if(roomNumber==2&&arena&&arena.BossHealth>0&&Mathf.Abs(player.transform.position.x-9.6f)<8f)
                 EclipseGlyphText.Draw(new Rect(0,Screen.height-115,Screen.width,32),"THE ECLIPSE WARDEN  /  "+arena.BossHealth+" / "+arena.BossMaxHealth,19,Rose,true,TextAnchor.MiddleCenter);
             string prompt="";

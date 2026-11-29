@@ -11,6 +11,8 @@ namespace Eclipse
         public static Vector2 EntryPixel(int room)=>new Vector2(85,room==1?775:727);
         public static Vector2 ExitPixel(int room)=>room==1?new Vector2(1135,500):room==2?new Vector2(1445,430):room==3?new Vector2(1380,365):new Vector2(1090,470);
         SpriteRenderer exitGate;
+        readonly List<SpriteRenderer> driftingDust=new List<SpriteRenderer>();
+        readonly List<Vector2> dustOrigins=new List<Vector2>();
         Camera view;
         Transform focus, darkness, edgeShade, skyLayer;
         Vector2 skyOrigin;
@@ -28,7 +30,7 @@ namespace Eclipse
             var spot=MakeMask(256,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
                 float a=Mathf.SmoothStep(0,.86f,Mathf.Clamp01((r-.08f)/.42f));
-                return new Color(.018f,.004f,.013f,a);
+                return new Color(.018f,.004f,.013f,a*.78f);
             });
             darkness=Draw("Player-centered darkness",spot,Vector2.zero,new Vector2(18,15),25).transform;
             var frame=MakeMask(256,(u,v)=>{
@@ -49,12 +51,14 @@ namespace Eclipse
                 return Color.Lerp(new Color(.025f,.018f,.045f),dusk,Mathf.Clamp01(.16f+glow*.75f+mist));
             });
             Draw("Atmospheric gradient",backdrop,Pixel(836,470),new Vector2(Width,Height),-40);
+            var painting=LoadLayer("EclipseRoomPaintings");
+            if(painting&&painting.width%2==0&&painting.height%2==0){int w=painting.width/2,h=painting.height/2;var bg=Sprite.Create(painting,new Rect(((room-1)%2)*w,(1-(room-1)/2)*h,w,h),new Vector2(.5f,.5f),w);ownedSprites.Add(bg);skyOrigin=Pixel(836,470);skyLayer=Draw("Painted gothic room",bg,skyOrigin,new Vector2(Width*1.38f,Height*1.38f*w/h),-39).transform;}
             var moon=MakeMask(128,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
                 float ring=Mathf.Clamp01(1-Mathf.Abs(r-.63f)*18f);
                 return new Color(dusk.r*1.6f+.15f,dusk.g+.15f,dusk.b+.18f,ring*.8f+Mathf.Clamp01(1-r)*.16f);
             });
-            Draw("Distant eclipse halo",moon,Pixel(1030,240),new Vector2(8,8),-38);
+            if(!skyLayer)Draw("Distant eclipse halo",moon,Pixel(1030,240),new Vector2(8,8),-38);
             var ruin=MakeMask(256,(u,v)=>{
                 float x=(u+1)*.5f,y=(v+1)*.5f;
                 float cell=Mathf.Repeat(x*4,1)-.5f;
@@ -63,15 +67,16 @@ namespace Eclipse
                 bool body=y<.86f+edge&&y>.02f&&!arch;
                 return new Color(.06f,.035f,.08f,body ? .9f:0);
             });
-            Draw("Distant ruined arcade",ruin,Pixel(836,475),new Vector2(34,13),-32);
-            Draw("Near ruined arcade",ruin,Pixel(730,670),new Vector2(28,9),-28).color=new Color(.64f,.65f,.83f,.70f);
+            if(!skyLayer){Draw("Distant ruined arcade",ruin,Pixel(836,475),new Vector2(34,13),-32);Draw("Near ruined arcade",ruin,Pixel(730,670),new Vector2(28,9),-28).color=new Color(.64f,.65f,.83f,.70f);}
             var texture=MakeMask(256,(u,v)=>{
                 float x=(u+1)*.5f,y=(v+1)*.5f;
                 float row=Mathf.Floor(y*7), brick=Mathf.Repeat(x*12+(row%2)*.5f,1);
                 float mortar=Mathf.Min(Mathf.Min(brick,1-brick),Mathf.Min(Mathf.Repeat(y*7,1),1-Mathf.Repeat(y*7,1)));
-                float grain=Mathf.PerlinNoise(x*54,y*54);
+                float grain=Mathf.PerlinNoise(x*54,y*54)*.55f+Mathf.PerlinNoise(x*13,y*13)*.45f;
                 Color c=Color.Lerp(stone*.72f,stone*1.34f,grain);
                 if(mortar<.035f)c*=.55f;
+                float fracture=Mathf.Abs(Mathf.Repeat(x*7+y*3+Mathf.PerlinNoise(x*12,y*8)*.75f,1)-.5f);if(fracture<.025f&&Mathf.PerlinNoise(x*8,y*7)>.53f)c*=.50f;
+                if(y>.78f&&Mathf.PerlinNoise(x*25,y*18)>.60f)c=Color.Lerp(c,room==3?new Color(.22f,.55f,.60f):new Color(.28f,.34f,.24f),.48f);
                 if(y>.91f)c=Color.Lerp(c,dusk*1.38f,(y-.91f)/.09f);
                 c.a=1;return c;
             });
@@ -132,6 +137,8 @@ namespace Eclipse
             Draw("Entry gate",gate,Pixel(entry.x,entry.y-80),new Vector2(1.75f,3),-8);
             exitGate=Draw("Hidden exit gate",gate,Pixel(exit.x,exit.y-80),new Vector2(1.75f,3),-8);
             exitGate.enabled=false;
+            var motes=MakeMask(32,(u,v)=>{float r=Mathf.Sqrt(u*u+v*v);return new Color(.85f,.72f,.94f,Mathf.Pow(Mathf.Clamp01(1-r),2));});
+            var random=new System.Random(room*193);for(int i=0;i<40;i++){Vector2 p=Pixel((float)random.NextDouble()*1672,(float)random.NextDouble()*800);float size=.045f+(float)random.NextDouble()*.12f;dustOrigins.Add(p);driftingDust.Add(Draw("Floating dust",motes,p,new Vector2(size,size),-3));}
         }
         void Slab(Sprite texture,float x1,float top,float x2,float bottom,Color stone,string label)
         {
@@ -219,7 +226,8 @@ namespace Eclipse
             ownedTextures.Add(t);ownedSprites.Add(s);return s;
         }
         void LateUpdate(){
-            if(view && skyLayer) skyLayer.position=new Vector3(skyOrigin.x+view.transform.position.x*.66f,skyOrigin.y+(view.transform.position.y-skyOrigin.y)*.55f,0);
+            if(view && skyLayer) skyLayer.position=new Vector3(skyOrigin.x+view.transform.position.x*.24f,skyOrigin.y+(view.transform.position.y-skyOrigin.y)*.20f,0);
+            for(int i=0;i<driftingDust.Count;i++){var sr=driftingDust[i];if(!sr)continue;float t=Time.time*.48f+i*1.7f;sr.transform.position=dustOrigins[i]+new Vector2(Mathf.Sin(t)*.48f,Mathf.Cos(t*.7f)*.30f);sr.color=new Color(1,1,1,.38f+.22f*Mathf.Sin(t));}
             if(rewardStar&&rewardStar.enabled)
             {
                 starAge+=Time.deltaTime;
