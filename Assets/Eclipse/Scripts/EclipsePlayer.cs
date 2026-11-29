@@ -6,7 +6,7 @@ namespace Eclipse
     [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D))]
     public sealed class EclipsePlayer : MonoBehaviour
     {
-        [SerializeField] float speed = 7f, jumpSpeed = 12f, dashSpeed = 18f;
+        [SerializeField] float speed = 7f, jumpSpeed = 18.5f, dashSpeed = 18f;
         Rigidbody2D body;
         BoxCollider2D box;
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;

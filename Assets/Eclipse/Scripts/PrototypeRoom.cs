@@ -21,7 +21,7 @@ namespace Eclipse
             var camera = new GameObject("Camera").AddComponent<Camera>();
             camera.tag = "MainCamera";
             camera.orthographic = true;
-            camera.orthographicSize = 3.35f;
+            camera.orthographicSize = 4.8f;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.16f, 0.035f, 0.075f);
             camera.transform.position = new Vector3(0, 0, -10);
@@ -30,7 +30,7 @@ namespace Eclipse
             var level = gameObject.AddComponent<EclipseIllustratedLevel>();
             level.Build(camera, material);
 
-            var actor = Shape("Player", new Vector2(-6.5f, -1.9f), new Vector2(1, 1), Rose, 3);
+            var actor = Shape("Player", new Vector2(-13.6f, -1.9f), new Vector2(1, 1), Rose, 3);
             actor.layer = 2; // Ignore Raycast; ground cast explicitly checks terrain layer 0.
             var sr = actor.GetComponent<SpriteRenderer>();
             sr.drawMode = SpriteDrawMode.Simple;
@@ -74,7 +74,7 @@ namespace Eclipse
         {
             var style = new GUIStyle(GUI.skin.label) { fontSize = 20 };
             style.normal.textColor = Rose;
-            GUI.Label(new Rect(24, 18, 420, 30), "E C L I P S E    /    04", style);
+            GUI.Label(new Rect(24, 18, 420, 30), "E C L I P S E    /    05", style);
             style.fontSize = 13;
             style.normal.textColor = Color.white;
             GUI.Label(new Rect(24, 50, 600, 30), "A/D or arrows  ·  Space: jump  ·  Shift: dash  ·  R: restart", style);

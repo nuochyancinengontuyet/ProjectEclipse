@@ -6,10 +6,11 @@ namespace Eclipse
     [DefaultExecutionOrder(110)]
     public sealed class EclipseIllustratedLevel : MonoBehaviour
     {
-        const float Width=14.5f, Height=14.5f*941f/1672f;
-        const float Floor=-2.5f;
+        public const float Width=30f, Height=Width*941f/1672f;
+        public const float Floor=-2.5f;
         Camera view;
-        Transform focus, darkness, edgeShade;
+        Transform focus, darkness, edgeShade, skyLayer;
+        Vector2 skyOrigin;
         Material material;
         Sprite artSprite;
         readonly List<Sprite> ownedSprites=new List<Sprite>();
@@ -39,6 +40,23 @@ namespace Eclipse
             }
             if(illustration)
             {
+                var alphaMask = LoadLayer("CrimsonForestMask");
+                var skyTexture = LoadLayer("CrimsonForestSky");
+                if (alphaMask && skyTexture && alphaMask.width == illustration.width && alphaMask.height == illustration.height)
+                {
+                    // Apply the authored mask to a new texture; never move the collision-aligned art.
+                    var colors = illustration.GetPixels32();
+                    var alpha = alphaMask.GetPixels32();
+                    for(int i=0;i<colors.Length;i++) colors[i].a=alpha[i].r;
+                    var foreground = new Texture2D(illustration.width,illustration.height,TextureFormat.RGBA32,false);
+                    foreground.SetPixels32(colors); foreground.Apply();
+                    foreground.filterMode=FilterMode.Bilinear; foreground.wrapMode=TextureWrapMode.Clamp;
+                    ownedTextures.Add(foreground); illustration=foreground;
+                    var skySprite=Sprite.Create(skyTexture,new Rect(0,0,skyTexture.width,skyTexture.height),new Vector2(.5f,.5f),skyTexture.width/Width);
+                    ownedSprites.Add(skySprite);
+                    skyOrigin=Pixel(836,470.5f);
+                    skyLayer=Draw("Distant sky and blood moon",skySprite,skyOrigin,new Vector2(1.35f,1.35f),-30).transform;
+                }
                 artSprite=Sprite.Create(illustration,new Rect(0,0,illustration.width,illustration.height),new Vector2(.5f,.5f),illustration.width/Width);
                 ownedSprites.Add(artSprite);
                 var art=Draw("Crimson forest illustration",artSprite,Pixel(836,470.5f),Vector2.one,-20);
@@ -53,11 +71,11 @@ namespace Eclipse
             Surface("Upper branch",true,new Vector2(40,236),new Vector2(107,244),new Vector2(268,244),new Vector2(335,251));
             // The trunk is scenery, not a wall, so the player can cross to the slope.
             Surface("Descending branch",true,new Vector2(333,520),new Vector2(403,542),new Vector2(480,576),new Vector2(565,593),new Vector2(650,615),new Vector2(730,653),new Vector2(815,704),new Vector2(900,741),new Vector2(1000,767),new Vector2(1080,775));
-            Wall(-7.28f); Wall(7.28f);
+            Wall(-Width*.5f); Wall(Width*.5f);
 
             var spot=MakeMask(256,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
-                float a=Mathf.SmoothStep(0,.91f,Mathf.Clamp01((r-.16f)/.66f));
+                float a=Mathf.SmoothStep(0,.86f,Mathf.Clamp01((r-.08f)/.42f));
                 return new Color(.018f,.004f,.013f,a);
             });
             darkness=Draw("Player-centered darkness",spot,Vector2.zero,new Vector2(18,15),25).transform;
@@ -67,6 +85,15 @@ namespace Eclipse
                 return new Color(0,0,0,1-(1-vertical)*(1-side));
             });
             edgeShade=Draw("Black cinematic frame",frame,Vector2.zero,Vector2.one,26).transform;
+        }
+        Texture2D LoadLayer(string name)
+        {
+            var bytes=Resources.Load<TextAsset>("Eclipse/"+name);
+            if (!bytes) return null;
+            var t=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            if(!ImageConversion.LoadImage(t,bytes.bytes,false)){Destroy(t);return null;}
+            t.filterMode=FilterMode.Bilinear;t.wrapMode=TextureWrapMode.Clamp;
+            ownedTextures.Add(t);return t;
         }
         public void Focus(Transform actor){focus=actor;UpdateMasks();}
         static Vector2 Pixel(float x,float y)=>new Vector2((x/1672f-.5f)*Width,Floor+(775-y)*Height/941f);
@@ -87,8 +114,8 @@ namespace Eclipse
         void Wall(float x)
         {
             var g=new GameObject("Room boundary");g.transform.SetParent(transform,false);
-            g.transform.position=new Vector3(x,.2f,0);
-            g.AddComponent<BoxCollider2D>().size=new Vector2(.15f,12);
+            g.transform.position=new Vector3(x,Floor+Height*.5f,0);
+            g.AddComponent<BoxCollider2D>().size=new Vector2(.15f,Height*1.5f);
         }
         SpriteRenderer Draw(string name,Sprite sprite,Vector2 position,Vector2 scale,int order)
         {
@@ -107,14 +134,17 @@ namespace Eclipse
             var s=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);
             ownedTextures.Add(t);ownedSprites.Add(s);return s;
         }
-        void LateUpdate(){UpdateMasks();}
+        void LateUpdate(){
+            if(view && skyLayer) skyLayer.position=new Vector3(skyOrigin.x+view.transform.position.x*.66f,skyOrigin.y+(view.transform.position.y-skyOrigin.y)*.55f,0);
+            UpdateMasks();
+        }
         void UpdateMasks()
         {
             if(!view||!focus)return;
             darkness.position=new Vector3(focus.position.x,focus.position.y+.30f,0);
             float h=view.orthographicSize*2;
             float w=h*view.aspect;
-            darkness.localScale=new Vector3(Mathf.Max(18,w*2.3f),Mathf.Max(15,h*2.3f),1);
+            darkness.localScale=new Vector3(Mathf.Max(18,w*2.0f),Mathf.Max(15,h*2.0f),1);
             edgeShade.position=new Vector3(view.transform.position.x,view.transform.position.y,0);
             edgeShade.localScale=new Vector3(w*1.01f,h*1.01f,1);
         }
