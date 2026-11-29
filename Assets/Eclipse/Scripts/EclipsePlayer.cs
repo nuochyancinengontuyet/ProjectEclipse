@@ -10,7 +10,10 @@ namespace Eclipse
         Rigidbody2D body;
         BoxCollider2D box;
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
-        bool dashQueued, airDashUsed;
+        bool dashQueued, airDashUsed, airJumpUsed;
+        float jumpLock;
+        public bool AirJumpReady => !airJumpUsed;
+        public int AirJumpSequence { get; private set; }
         Vector2 spawn;
         float incomingFallSpeed;
         readonly ContactPoint2D[] contacts = new ContactPoint2D[16];
@@ -45,13 +48,14 @@ namespace Eclipse
             float dt = Time.fixedDeltaTime;
             // The prototype uses layer 0 for terrain and layer 2 for its player.
             // A floor contact must have an upward-facing normal; sides and ceilings do not refill jumps.
+            jumpLock = Mathf.Max(0,jumpLock-dt);
             bool grounded = false;
             int count = body.GetContacts(contacts);
             for (int i = 0; i < count; i++)
-                if (contacts[i].normal.y > .55f) { grounded = true; break; }
+                if (jumpLock <= 0 && contacts[i].normal.y > .55f) { grounded = true; break; }
             Grounded = grounded;
             coyote = grounded ? 0.12f : Mathf.Max(0, coyote - dt);
-            if (grounded && !Dashing) airDashUsed = false;
+            if (grounded && !Dashing) { airDashUsed = false; airJumpUsed = false; }
             cooldown = Mathf.Max(0, cooldown - dt);
             if (dashQueued && cooldown <= 0 && !airDashUsed)
             {
@@ -72,10 +76,14 @@ namespace Eclipse
             // Keep the rise familiar, but make descent more decisive.
             body.gravityScale = v.y < -0.05f && !grounded ? 5.4f : 3f;
             v.x = Mathf.MoveTowards(v.x, speed * axis, (axis == 0 ? 125f : 100f) * dt);
-            if (jumpBuffer > 0 && coyote > 0)
+            if (jumpBuffer > 0 && (coyote > 0 || (!grounded && !airJumpUsed)))
             {
-                v.y = jumpSpeed;
+                bool second = coyote <= 0;
+                if(second) { airJumpUsed=true; AirJumpSequence++; }
+                v.y = second ? 13.1f : jumpSpeed;
+                body.gravityScale = 3f;
                 Grounded = false;
+                jumpLock = .07f;
                 coyote = jumpBuffer = 0;
             }
             jumpBuffer = Mathf.Max(0, jumpBuffer - dt);
@@ -99,13 +107,20 @@ namespace Eclipse
             }
         }
 
+        public void SetCheckpoint(Vector2 position)
+        {
+            spawn=position;
+            Respawn();
+        }
+
         void Respawn()
         {
             body.position = spawn;
             body.linearVelocity = Vector2.zero;
             body.gravityScale = 3;
             dashTime = cooldown = jumpBuffer = coyote = 0;
-            airDashUsed = dashQueued = false;
+            airDashUsed = dashQueued = airJumpUsed = false;
+            jumpLock=0; Grounded=false;
             incomingFallSpeed = 0;
         }
     }

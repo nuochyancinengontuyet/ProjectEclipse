@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace Eclipse
 {
@@ -7,6 +8,17 @@ namespace Eclipse
         Sprite square;
         Material material;
         EclipsePlayer player;
+        Camera view;
+        EclipseCamera follow;
+        EclipseIllustratedLevel level;
+        GameObject roomRoot;
+        int roomNumber=1, pendingRoom;
+        bool chestOpened, transitioning, switched;
+        float transitionTime;
+        string notice="";
+        float noticeTime;
+        int lastAirJump;
+        float jumpFlash;
         static Color Ink => new Color(0.025f, 0.012f, 0.025f);
         static Color Rose => new Color(0.95f, 0.57f, 0.72f);
 
@@ -21,14 +33,14 @@ namespace Eclipse
             var camera = new GameObject("Camera").AddComponent<Camera>();
             camera.tag = "MainCamera";
             camera.orthographic = true;
-            camera.orthographicSize = 4.8f;
+            camera.orthographicSize = 4.0f;
+            view=camera;
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(0.16f, 0.035f, 0.075f);
+            camera.backgroundColor = new Color(0.025f, 0.005f, 0.015f);
             camera.transform.position = new Vector3(0, 0, -10);
             camera.gameObject.AddComponent<AudioListener>();
 
-            var level = gameObject.AddComponent<EclipseIllustratedLevel>();
-            level.Build(camera, material);
+            BuildRoom(1);
 
             var actor = Shape("Player", new Vector2(-13.6f, -1.9f), new Vector2(1, 1), Rose, 3);
             actor.layer = 2; // Ignore Raycast; ground cast explicitly checks terrain layer 0.
@@ -37,7 +49,9 @@ namespace Eclipse
             actor.transform.localScale = Vector3.one;
             sr.enabled = false;
             var box = actor.AddComponent<BoxCollider2D>();
-            box.size = new Vector2(0.65f, 1.05f);
+            box.size = new Vector2(0.48f, 1.05f);
+            var frictionless = new PhysicsMaterial2D("Noa - low friction") {friction=0,bounciness=0};
+            box.sharedMaterial=frictionless;
             var body = actor.AddComponent<Rigidbody2D>();
             body.gravityScale = 3;
             body.freezeRotation = true;
@@ -51,8 +65,78 @@ namespace Eclipse
                 actor.AddComponent<EclipseCharacterArt>().Build(material);
             }
             actor.AddComponent<EclipseLandingFX>().Setup(square, material);
-            camera.gameObject.AddComponent<EclipseCamera>().target = actor.transform;
+            follow=camera.gameObject.AddComponent<EclipseCamera>();
+            follow.target=actor.transform;
             level.Focus(actor.transform);
+        }
+
+        void BuildRoom(int number)
+        {
+            roomNumber=number;
+            roomRoot=new GameObject(number==1?"01 - Crimson Forest":"02 - Ruined Shrine");
+            roomRoot.transform.SetParent(transform,false);
+            level=roomRoot.AddComponent<EclipseIllustratedLevel>();
+            level.Build(view,material,number);
+            if(number==1&&chestOpened)level.ShowOpenChest();
+        }
+        bool Near(float pixelX,float pixelY,float dx=1.35f,float dy=1.25f)
+        {
+            Vector2 point=EclipseIllustratedLevel.Pixel(pixelX,pixelY);
+            Vector2 pos=player.transform.position;
+            return Mathf.Abs(pos.x-point.x)<dx&&Mathf.Abs(pos.y-point.y)<dy;
+        }
+        void Notify(string text){notice=text;noticeTime=3.2f;}
+        void Update()
+        {
+            if(!player)return;
+            float dt=Time.unscaledDeltaTime;
+            noticeTime=Mathf.Max(0,noticeTime-dt);
+            jumpFlash=Mathf.Max(0,jumpFlash-dt);
+            if(lastAirJump!=player.AirJumpSequence){lastAirJump=player.AirJumpSequence;jumpFlash=.28f;}
+            if(transitioning)
+            {
+                transitionTime+=dt;
+                if(!switched&&transitionTime>=.24f)
+                {
+                    switched=true;
+                    roomRoot.SetActive(false);Destroy(roomRoot);
+                    BuildRoom(pendingRoom);
+                    Vector2 destination=pendingRoom==2?EclipseIllustratedLevel.Pixel(125,727):EclipseIllustratedLevel.Pixel(1350,775);
+                    player.SetCheckpoint(destination+Vector2.up*.61f);
+                    level.Focus(player.transform);
+                    follow.SnapNextFrame();
+                    Notify(pendingRoom==2?"Ruined Shrine":"Crimson Forest");
+                }
+                if(transitionTime>=.48f)
+                {
+                    transitioning=false;player.GetComponent<Rigidbody2D>().simulated=true;player.enabled=true;
+                }
+                return;
+            }
+            var k=Keyboard.current;if(k==null||!k.eKey.wasPressedThisFrame)return;
+            if(roomNumber==1)
+            {
+                if(Near(316,775)&&!chestOpened)
+                {
+                    chestOpened=true;level.ShowOpenChest();Notify("Moon Seal acquired. The gate is unlocked.");
+                }
+                else if(Near(1350,775,1.8f))
+                {
+                    if(chestOpened)BeginTransition(2);
+                    else Notify("The gate needs the Moon Seal in the treasure chest.");
+                }
+            }
+            else
+            {
+                if(Near(85,727,1.65f))BeginTransition(1);
+                else if(Near(1575,727,1.7f))Notify("The next shrine passage is sealed for now.");
+            }
+        }
+        void BeginTransition(int next)
+        {
+            transitioning=true;switched=false;transitionTime=0;pendingRoom=next;
+            player.enabled=false;
+            var rigid=player.GetComponent<Rigidbody2D>();rigid.linearVelocity=Vector2.zero;rigid.simulated=false;
         }
 
         GameObject Shape(string label, Vector2 position, Vector2 size, Color color, int order)
@@ -77,13 +161,39 @@ namespace Eclipse
 
         void OnGUI()
         {
-            var style = new GUIStyle(GUI.skin.label) { fontSize = 20 };
-            style.normal.textColor = Rose;
-            GUI.Label(new Rect(24, 18, 420, 30), "E C L I P S E    /    07", style);
-            style.fontSize = 13;
-            style.normal.textColor = Color.white;
-            GUI.Label(new Rect(24, 50, 600, 30), "A/D or arrows  ·  Space: jump  ·  Shift: dash  ·  R: restart", style);
-            if (player && player.Dashing) GUI.Label(new Rect(24, 78, 250, 30), "PHASE SHIFT", style);
+            if(!player)return;
+            var title = new GUIStyle(GUI.skin.label) { fontSize = 20 };
+            title.normal.textColor = Rose;
+            GUI.Label(new Rect(24, 18, 550, 30),roomNumber==1?"E C L I P S E   /   CRIMSON FOREST":"E C L I P S E   /   RUINED SHRINE",title);
+            var text=new GUIStyle(GUI.skin.label){fontSize=13};
+            text.normal.textColor=Color.white;
+            GUI.Label(new Rect(24,50,700,26),"A/D: move   Space x2: jump   Shift: dash   E: interact   R: respawn",text);
+            GUI.Label(new Rect(24,76,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):"MOON SEAL  /  Explore the shrine",text);
+            if(jumpFlash>0)GUI.Label(new Rect(24,102,350,25),"AIR STEP",title);
+            string prompt="";
+            if(roomNumber==1)
+            {
+                if(Near(316,775))prompt=chestOpened?"Chest opened":"[ E ] Open chest";
+                else if(Near(1350,775,1.8f))prompt=chestOpened?"[ E ] Enter Ruined Shrine":"[ E ] Locked gate";
+                else if(chestOpened&&player.transform.position.x<-13.2f&&player.transform.position.y<0)
+                    prompt="Jump beside the left branch tip, then jump again at the apex.";
+            }
+            else
+            {
+                if(Near(85,727,1.65f))prompt="[ E ] Return to Crimson Forest";
+                else if(Near(1575,727,1.7f))prompt="[ E ] Inspect sealed passage";
+            }
+            var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};
+            center.normal.textColor=Rose;
+            if(prompt.Length>0)GUI.Label(new Rect(0,Screen.height-78,Screen.width,35),prompt,center);
+            if(noticeTime>0)GUI.Label(new Rect(0,Screen.height*.25f,Screen.width,40),notice,center);
+            if(transitioning)
+            {
+                float alpha=transitionTime<.24f?transitionTime/.24f:1-(transitionTime-.24f)/.24f;
+                var old=GUI.color;GUI.color=new Color(0,0,0,Mathf.Clamp01(alpha));
+                GUI.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture);
+                GUI.color=old;
+            }
         }
 
         void OnDestroy()

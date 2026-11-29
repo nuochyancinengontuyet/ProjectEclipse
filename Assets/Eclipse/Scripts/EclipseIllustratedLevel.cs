@@ -15,9 +15,26 @@ namespace Eclipse
         Sprite artSprite;
         readonly List<Sprite> ownedSprites=new List<Sprite>();
         readonly List<Texture2D> ownedTextures=new List<Texture2D>();
-        public void Build(Camera camera, Material shared)
+        public void Build(Camera camera, Material shared, int room=1)
         {
             view=camera; material=shared;
+            if(room==2)
+            {
+                var shrine=LoadLayer("CrimsonShrine");
+                if(shrine)
+                {
+                    var sprite=Sprite.Create(shrine,new Rect(0,0,shrine.width,shrine.height),new Vector2(.5f,.5f),shrine.width/Width);
+                    ownedSprites.Add(sprite);
+                    Draw("Ruined shrine illustration",sprite,Pixel(836,470.5f),Vector2.one,-20);
+                }
+                else Debug.LogError("CrimsonShrine artwork missing.");
+                Solid("Shrine floor",new Vector2(0,727),new Vector2(1672,727),new Vector2(1672,941),new Vector2(0,941));
+                Solid("Shrine step 1",new Vector2(777,594),new Vector2(975,594),new Vector2(975,633),new Vector2(777,633));
+                Solid("Shrine step 2",new Vector2(997,512),new Vector2(1203,512),new Vector2(1203,550),new Vector2(997,550));
+                Solid("Shrine step 3",new Vector2(1249,423),new Vector2(1473,423),new Vector2(1473,466),new Vector2(1249,466));
+            }
+            else
+            {
             // Load the raw JPEG as a TextAsset: independent of Unity texture importer settings.
             var bytes = Resources.Load<TextAsset>("Eclipse/CrimsonForestArtwork");
             Texture2D illustration = null;
@@ -67,16 +84,15 @@ namespace Eclipse
             // Solid polygons trace both the upper and lower edges of each painted limb.
             // No platform effectors: a jump from beneath must hit the underside.
             Solid("Forest floor",new Vector2(0,775),new Vector2(1672,775),new Vector2(1672,941),new Vector2(0,941));
-            Solid("Lower branch",new Vector2(43,513),new Vector2(105,521),new Vector2(258,520),new Vector2(329,520),new Vector2(376,531),
-                new Vector2(376,559),new Vector2(329,552),new Vector2(258,548),new Vector2(105,544),new Vector2(65,530));
+            // The walkable lower limb and ramp form one solid polygon: no seam to snag at the join.
+            Solid("Lower limb and descending branch",new Vector2(43,513),new Vector2(105,521),new Vector2(258,520),new Vector2(329,520),
+                new Vector2(403,542),new Vector2(480,576),new Vector2(565,593),new Vector2(650,615),new Vector2(730,653),new Vector2(815,704),new Vector2(900,741),new Vector2(1000,767),new Vector2(1080,775),
+                new Vector2(900,790),new Vector2(815,745),new Vector2(730,698),new Vector2(650,656),new Vector2(565,630),new Vector2(480,614),new Vector2(403,583),new Vector2(329,552),new Vector2(258,548),new Vector2(105,544),new Vector2(65,530));
             Solid("Middle branch",new Vector2(40,377),new Vector2(104,384),new Vector2(270,383),new Vector2(335,389),
                 new Vector2(335,414),new Vector2(270,410),new Vector2(104,407),new Vector2(64,393));
             Solid("Upper branch",new Vector2(40,236),new Vector2(107,244),new Vector2(268,244),new Vector2(335,251),
                 new Vector2(335,278),new Vector2(268,269),new Vector2(107,267),new Vector2(63,250));
-            // The long solid ramp provides an alternate path from the ground to the lower branch.
-            // The painted trunk stays in the background so the path across its face remains open.
-            Solid("Descending branch",new Vector2(333,520),new Vector2(403,542),new Vector2(480,576),new Vector2(565,593),new Vector2(650,615),new Vector2(730,653),new Vector2(815,704),new Vector2(900,741),new Vector2(1000,767),new Vector2(1080,775),
-                new Vector2(900,790),new Vector2(815,745),new Vector2(730,698),new Vector2(650,656),new Vector2(565,630),new Vector2(480,614),new Vector2(403,583),new Vector2(333,552));
+            }
             Wall(-Width*.5f); Wall(Width*.5f);
             gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
 
@@ -103,7 +119,18 @@ namespace Eclipse
             ownedTextures.Add(t);return t;
         }
         public void Focus(Transform actor){focus=actor;UpdateMasks();}
-        static Vector2 Pixel(float x,float y)=>new Vector2((x/1672f-.5f)*Width,Floor+(775-y)*Height/941f);
+        public static Vector2 Pixel(float x,float y)=>new Vector2((x/1672f-.5f)*Width,Floor+(775-y)*Height/941f);
+        bool chestShown;
+        public void ShowOpenChest()
+        {
+            if(chestShown)return;
+            var t=LoadLayer("OpenedChest");
+            if(!t)return;
+            var s=Sprite.Create(t,new Rect(0,0,t.width,t.height),new Vector2(.5f,0),t.width/2.05f);
+            ownedSprites.Add(s);
+            Draw("Opened treasure chest",s,Pixel(316,775),Vector2.one,-17);
+            chestShown=true;
+        }
         void Solid(string label,params Vector2[] pixels)
         {
             var g=new GameObject(label);g.transform.SetParent(transform,false);
