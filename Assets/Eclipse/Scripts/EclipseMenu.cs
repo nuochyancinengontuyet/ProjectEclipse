@@ -17,6 +17,7 @@ namespace Eclipse
         readonly List<Texture2D> owned=new List<Texture2D>();
         readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
         float intro, pageAge, wipe=-1, volume;
+        float displaySelection, archiveSelection;
         bool starting, continuing, pausedGame, fullscreen;
         bool started;
         int tab, galleryPage;
@@ -59,6 +60,7 @@ namespace Eclipse
             }
             volume=PlayerPrefs.GetFloat("Eclipse.Volume",.8f);AudioListener.volume=volume;
             fullscreen=Screen.fullScreen;
+            displaySelection=fullscreen?1f:0f;archiveSelection=tab==1?1f:0f;
             Open(false);
         }
         Texture2D Load(string name)
@@ -147,6 +149,8 @@ namespace Eclipse
                 return;
             }
             float dt=Time.unscaledDeltaTime;intro+=dt;pageAge+=dt;
+            displaySelection=Mathf.MoveTowards(displaySelection,fullscreen?1f:0f,dt/.22f);
+            archiveSelection=Mathf.MoveTowards(archiveSelection,tab==1?1f:0f,dt/.22f);
             if(k!=null&&k.escapeKey.wasPressedThisFrame&&wipe<0)
             {
                 if(expanded!=null)expanded=null;
@@ -297,7 +301,7 @@ namespace Eclipse
                 Fill(new Rect(0,y,1280,5),new Color(Salmon.r,Salmon.g,Salmon.b,.7f));
             }
         }
-        bool MenuButton(Rect r,string label,bool enabled=true,bool glass=false,bool selected=false)
+        bool MenuButton(Rect r,string label,bool enabled=true)
         {
             bool hover=enabled&&wipe<0&&r.Contains(Event.current.mousePosition);
             if(hover&&hoveredKey!=label){hoveredKey=label;hoverStart=Time.unscaledTime;}
@@ -313,26 +317,20 @@ namespace Eclipse
                     Fill(new Rect(r.x+r.width*.52f-i,r.y-i,r.width*.32f+i*2,r.height+i*2),new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,a*.48f));
                 }
             }
-            if(glass)
-            {
-                Fill(r,new Color(.8f,.65f,.85f,hover?.20f:selected?.16f:.07f));
-                Fill(new Rect(r.x,r.y,r.width,1),new Color(1,.8f,.85f,selected?.75f:.26f));
-                Fill(new Rect(r.x,r.y,2,r.height),selected?Salmon:new Color(1,.8f,.85f,.26f));
-            }
-            else Image(r,strip,ScaleMode.StretchToFill);
+            Image(r,strip,ScaleMode.StretchToFill);
             Fill(new Rect(r.x,r.y+r.height-1,r.width*.89f,1),new Color(Paper.r,Paper.g,Paper.b,.38f));
             for(int i=0;i<3;i++)Fill(new Rect(r.x+8+i*11,r.y+5+i*11,r.width*.75f-i*18,1),new Color(Blue.r,Blue.g,Blue.b,.11f));
             Rect textRect=new Rect(r.x+20,r.y,r.width-20,r.height);
-            if(!hover)Text(textRect,label,glass?22:27,enabled?(glass?(selected?Salmon:Paper):Navy):new Color(.43f,.44f,.5f));
+            if(!hover)Text(textRect,label,27,enabled?Navy:new Color(.43f,.44f,.5f));
             else
             {
                 float age=t-hoverStart;
                 float burst=age<.23f?1:Mathf.Repeat(t,1.7f)<.09f ? .65f : .20f;
                 float dx=(1.0f+burst*3)*Mathf.Sin(t*83);
                 // Color-channel separation is beneath a stable, crisp primary label.
-                Text(new Rect(textRect.x-2-dx,textRect.y-1,textRect.width,textRect.height),label,glass?22:23,new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,.84f));
-                Text(new Rect(textRect.x+2+dx,textRect.y+1,textRect.width,textRect.height),label,glass?22:23,new Color(SignalRed.r,SignalRed.g,SignalRed.b,.86f));
-                Text(textRect,label,glass?22:23,glass?Paper:Navy);
+                Text(new Rect(textRect.x-2-dx,textRect.y-1,textRect.width,textRect.height),label,23,new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,.84f));
+                Text(new Rect(textRect.x+2+dx,textRect.y+1,textRect.width,textRect.height),label,23,new Color(SignalRed.r,SignalRed.g,SignalRed.b,.86f));
+                Text(textRect,label,23,Navy);
                 Fill(new Rect(r.x,r.y,3,r.height),SignalRed);
                 Fill(new Rect(r.x+4,r.y+r.height-2,r.width*.69f,2),SignalGreen);
                 float scan=Mathf.Repeat(age*1.45f,1);
@@ -365,27 +363,23 @@ namespace Eclipse
             int n=Mathf.Min(a.Length,Mathf.FloorToInt((page==Page.Settings?Mathf.Repeat(pageAge,4):pageAge)*28));
             Text(new Rect(0,131,1280,34),a.Substring(0,n),20,Paper,false,TextAnchor.MiddleCenter);
             var r=new Rect(1090,32,145,42);
-            if(expanded==null&&MenuButton(r,"RETURN /",true,true))Go(Page.Home);
+            if(expanded==null&&QuietButton(r,"RETURN /"))Go(Page.Home);
         }
         void Settings()
         {
             float y=215;
             Text(new Rect(220,y,350,42),"DISPLAY MODE",25,Paper);
-            Choice(new Rect(570,y,210,42),"Windowed",!fullscreen,()=>{Screen.fullScreenMode=FullScreenMode.Windowed;fullscreen=false;});
-            Choice(new Rect(802,y,215,42),"Fullscreen",fullscreen,()=>{Screen.fullScreenMode=FullScreenMode.FullScreenWindow;fullscreen=true;});
+            int mode=ChoicePair(new Rect(570,y,447,42),"Windowed","Fullscreen",displaySelection);
+            if(mode==0&&fullscreen){Screen.fullScreenMode=FullScreenMode.Windowed;fullscreen=false;}
+            if(mode==1&&!fullscreen){Screen.fullScreenMode=FullScreenMode.FullScreenWindow;fullscreen=true;}
             y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
             Text(new Rect(220,y,350,42),"MASTER VOLUME",25,Paper);
             var track=new Rect(580,y+18,370,8);
             bool volumeHover=wipe<0&&new Rect(track.x-10,track.y-15,track.width+20,38).Contains(Event.current.mousePosition);
             Fill(track,new Color(.75f,.70f,.78f,.38f));
-            Fill(new Rect(track.x,track.y,track.width*volume,track.height),volumeHover?SignalRed:Salmon);
+            Fill(new Rect(track.x,track.y,track.width*volume,track.height),Salmon);
             float knob=track.x+track.width*volume;
-            if(volumeHover)
-            {
-                for(int i=6;i>0;i--)Fill(new Rect(knob-8-i,track.y-6-i,16+i*2,20+i*2),new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,.035f));
-                Fill(new Rect(track.x,track.y+track.height,track.width*volume,1),SignalGreen);
-            }
-            Fill(new Rect(knob-7,track.y-6,14,20),volumeHover?SignalGreen:Paper);
+            Fill(new Rect(knob-7,track.y-6,14,20),volumeHover?Salmon:Paper);
             Text(new Rect(971,y,100,42),Mathf.RoundToInt(volume*100)+"%",18,Paper);
             var e=Event.current;
             if(wipe<0&&new Rect(track.x-10,track.y-15,track.width+20,38).Contains(e.mousePosition)&&(e.type==EventType.MouseDown||e.type==EventType.MouseDrag)&&e.button==0)
@@ -396,9 +390,33 @@ namespace Eclipse
             Text(new Rect(220,y+87,880,40),"J / LMB  Attack     K  Heavy     L  Skill",23,Paper,false);
             Text(new Rect(220,y+127,900,40),"E  Interact     1/2  Weapon     ESC  Pause     R  Respawn",22,Paper,false);
         }
-        void Choice(Rect r,string name,bool selected,System.Action action)
+        // Submenu controls stay calm: a single sliding selection indicator and no glitch.
+        int ChoicePair(Rect r,string left,string right,float selection)
         {
-            if(MenuButton(r,name,true,true,selected))action();
+            float half=r.width*.5f;
+            float slide=Mathf.SmoothStep(0,1,selection);
+            var a=new Rect(r.x,r.y,half,r.height);
+            var b=new Rect(r.x+half,r.y,half,r.height);
+            Fill(r,new Color(.8f,.65f,.85f,.07f));
+            Fill(new Rect(r.x,r.yMax-1,r.width,1),new Color(1,.8f,.85f,.28f));
+            Fill(new Rect(r.x+half,r.y+8,1,r.height-16),new Color(1,.8f,.85f,.19f));
+            var active=new Rect(r.x+half*slide+3,r.y+3,half-6,r.height-6);
+            Fill(active,new Color(Salmon.r,Salmon.g,Salmon.b,.17f));
+            Fill(new Rect(active.x,r.yMax-3,active.width,3),Salmon);
+            Color muted=new Color(Paper.r,Paper.g,Paper.b,.67f);
+            Text(a,left,22,Color.Lerp(Paper,muted,slide),true,TextAnchor.MiddleCenter);
+            Text(b,right,22,Color.Lerp(muted,Paper,slide),true,TextAnchor.MiddleCenter);
+            if(wipe<0&&Hit(a))return 0;
+            if(wipe<0&&Hit(b))return 1;
+            return -1;
+        }
+        bool QuietButton(Rect r,string label,bool enabled=true)
+        {
+            bool hover=enabled&&wipe<0&&r.Contains(Event.current.mousePosition);
+            Fill(r,new Color(.8f,.65f,.85f,hover?.14f:.06f));
+            Fill(new Rect(r.x,r.yMax-2,r.width,2),hover?Salmon:new Color(1,.8f,.85f,.25f));
+            Text(r,label,20,enabled?Paper:new Color(Paper.r,Paper.g,Paper.b,.35f),true,TextAnchor.MiddleCenter);
+            return enabled&&wipe<0&&Hit(r);
         }
         Texture2D Gallery(string key)
         {
@@ -411,11 +429,11 @@ namespace Eclipse
             {
                 Fill(new Rect(0,0,1280,720),new Color(0,0,0,.86f));
                 Image(new Rect(100,75,1080,585),Gallery(expanded),ScaleMode.ScaleToFit);
-                if(MenuButton(new Rect(1060,25,180,38),"CLOSE / ESC",true,true)||Hit(new Rect(0,0,1280,720)))expanded=null;
+                if(QuietButton(new Rect(1060,25,180,38),"CLOSE / ESC")||Hit(new Rect(0,0,1280,720)))expanded=null;
                 return;
             }
-            Choice(new Rect(385,179,230,38),"Illustrations",tab==0,()=>{tab=0;galleryPage=0;});
-            Choice(new Rect(665,179,230,38),"Field notes",tab==1,()=>{tab=1;galleryPage=0;});
+            int archive=ChoicePair(new Rect(385,179,510,38),"Illustrations","Field notes",archiveSelection);
+            if(archive>=0&&archive!=tab){tab=archive;galleryPage=0;}
             string[] keys=tab==0?new[]{"MenuPoster","CrimsonForestArtwork","CrimsonForestSky","CrimsonShrine","NoaAnimation","CombatSprites","CrowFlight","OpenedChest"}:
                 new[]{"CrimsonForestArtwork","CrimsonShrine","CombatSprites","NoaAnimation","CrowFlight","OpenedChest"};
             for(int i=0;i<6;i++)
@@ -426,12 +444,7 @@ namespace Eclipse
                 if(index<keys.Length)
                 {
                     Image(r,Gallery(keys[index]),ScaleMode.ScaleToFit);
-                    if(hover)
-                    {
-                        Fill(r,new Color(SignalRed.r,SignalRed.g,SignalRed.b,.12f));
-                        Fill(new Rect(r.x,r.y+Mathf.Repeat(Time.unscaledTime*95,r.height-2),r.width,2),SignalGreen);
-                        Fill(new Rect(r.x,r.yMax-3,r.width,3),SignalRed);
-                    }
+                    if(hover)Fill(new Rect(r.x,r.yMax-3,r.width,3),Salmon);
                     if(wipe<0&&Hit(r))expanded=keys[index];
                 }
                 else Text(r,"UNRECOVERED",15,Salmon,true,TextAnchor.MiddleCenter);
@@ -439,8 +452,8 @@ namespace Eclipse
             int pages=tab==0?2:1;
             Text(new Rect(0,582,1280,42),(galleryPage+1)+" / "+pages,20,Paper,true,TextAnchor.MiddleCenter);
             var prev=new Rect(520,582,60,42);var forward=new Rect(700,582,60,42);
-            if(MenuButton(prev,"<",galleryPage>0,true))galleryPage--;
-            if(MenuButton(forward,">",galleryPage<pages-1,true))galleryPage++;
+            if(QuietButton(prev,"<",galleryPage>0))galleryPage--;
+            if(QuietButton(forward,">",galleryPage<pages-1))galleryPage++;
         }
         void Backers()
         {
