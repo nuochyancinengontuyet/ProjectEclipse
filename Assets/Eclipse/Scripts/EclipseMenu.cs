@@ -176,7 +176,7 @@ namespace Eclipse
             }
             var rect=new Rect(Mathf.Round(uiX+r.x*uiScale),Mathf.Round(uiY+r.y*uiScale),
                 Mathf.Round(r.width*uiScale),Mathf.Round(r.height*uiScale));
-            if(overrideFont || !EclipseGlyphText.Draw(rect,value,Mathf.Max(1,size*uiScale),color,bold,align))GUI.Label(rect,value,style);
+            if(overrideFont || !EclipseGlyphText.Draw(rect,value,Mathf.Max(size<=16?14:16,size*uiScale),color,bold,align))GUI.Label(rect,value,style);
             GUI.matrix=old;
         }
         void OnGUI()
@@ -280,7 +280,7 @@ namespace Eclipse
             Fill(new Rect(r.x,r.y+r.height-1,r.width*.89f,1),new Color(Paper.r,Paper.g,Paper.b,.38f));
             for(int i=0;i<3;i++)Fill(new Rect(r.x+8+i*11,r.y+5+i*11,r.width*.75f-i*18,1),new Color(Blue.r,Blue.g,Blue.b,.11f));
             Rect textRect=new Rect(r.x+20,r.y,r.width-20,r.height);
-            if(!hover)Text(textRect,label,23,enabled?Navy:new Color(.43f,.44f,.5f));
+            if(!hover)Text(textRect,label,27,enabled?Navy:new Color(.43f,.44f,.5f));
             else
             {
                 float age=t-hoverStart;
@@ -314,13 +314,13 @@ namespace Eclipse
         void SubHeader()
         {
             string title=page==Page.Settings?"Settings":page==Page.Memories?"Fleeting Memories":"Backers";
-            Text(new Rect(0,54,1280,64),title.ToUpperInvariant(),39,Paper,true,TextAnchor.MiddleCenter);
+            Text(new Rect(0,54,1280,64),title.ToUpperInvariant(),46,Paper,true,TextAnchor.MiddleCenter);
             Text(new Rect(0,25,1280,34),"[ ECLIPSE ARCHIVE ]",15,Salmon,true,TextAnchor.MiddleCenter);
             float width=760*Mathf.SmoothStep(0,1,Mathf.Clamp01(pageAge/.4f));
             Fill(new Rect(640-width*.5f,125,width,2),Salmon);
             string a=page==Page.Settings?(Mathf.Repeat(pageAge,8)<4?"Make the world your own.":"Everything has its own rhythm."):page==Page.Memories?"Fragments from the crimson world.":"The people behind the moon.";
             int n=Mathf.Min(a.Length,Mathf.FloorToInt((page==Page.Settings?Mathf.Repeat(pageAge,4):pageAge)*28));
-            Text(new Rect(0,131,1280,34),a.Substring(0,n),16,Paper,false,TextAnchor.MiddleCenter);
+            Text(new Rect(0,131,1280,34),a.Substring(0,n),20,Paper,false,TextAnchor.MiddleCenter);
             var r=new Rect(1090,32,145,42);
             Text(r,"RETURN  /",22,r.Contains(Event.current.mousePosition)?Salmon:Paper,true,TextAnchor.MiddleRight);
             if(wipe<0&&Hit(r))Go(Page.Home);
@@ -328,11 +328,11 @@ namespace Eclipse
         void Settings()
         {
             float y=215;
-            Text(new Rect(220,y,350,42),"DISPLAY MODE",20,Paper);
+            Text(new Rect(220,y,350,42),"DISPLAY MODE",25,Paper);
             Choice(new Rect(570,y,210,42),"Windowed",!fullscreen,()=>{Screen.fullScreenMode=FullScreenMode.Windowed;fullscreen=false;});
             Choice(new Rect(802,y,215,42),"Fullscreen",fullscreen,()=>{Screen.fullScreenMode=FullScreenMode.FullScreenWindow;fullscreen=true;});
             y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
-            Text(new Rect(220,y,350,42),"MASTER VOLUME",20,Paper);
+            Text(new Rect(220,y,350,42),"MASTER VOLUME",25,Paper);
             var track=new Rect(580,y+18,370,8);
             Fill(track,new Color(.55f,.52f,.56f));
             Fill(new Rect(track.x,track.y,track.width*volume,track.height),Paper);
@@ -342,14 +342,15 @@ namespace Eclipse
             if(wipe<0&&new Rect(track.x-10,track.y-15,track.width+20,38).Contains(e.mousePosition)&&(e.type==EventType.MouseDown||e.type==EventType.MouseDrag)&&e.button==0)
             {volume=Mathf.Clamp01((e.mousePosition.x-track.x)/track.width);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();e.Use();}
             y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
-            Text(new Rect(220,y,800,42),"CONTROLS",20,Paper);
-            Text(new Rect(220,y+47,900,40),"A / D   Move     SPACE   Jump x2     SHIFT   Dash     J / LMB   Attack    K   Heavy",18,Paper,false);
-            Text(new Rect(220,y+87,900,40),"E   Interact     1 / 2   Weapon     ESC   Pause     R   Respawn    L   Skill",18,Paper,false);
+            Text(new Rect(220,y,800,42),"CONTROLS",25,Paper);
+            Text(new Rect(220,y+47,880,40),"A/D  Move     SPACE  Jump x2     SHIFT  Dash",23,Paper,false);
+            Text(new Rect(220,y+87,880,40),"J / LMB  Attack     K  Heavy     L  Skill",23,Paper,false);
+            Text(new Rect(220,y+127,900,40),"E  Interact     1/2  Weapon     ESC  Pause     R  Respawn",22,Paper,false);
         }
         void Choice(Rect r,string name,bool selected,System.Action action)
         {
             if(selected)Fill(new Rect(r.x,r.y+14,10,10),Paper);
-            Text(new Rect(r.x+20,r.y,r.width-20,r.height),name,19,r.Contains(Event.current.mousePosition)?Salmon:Paper);
+            Text(new Rect(r.x+20,r.y,r.width-20,r.height),name,24,r.Contains(Event.current.mousePosition)?Salmon:Paper);
             if(wipe<0&&Hit(r))action();
         }
         Texture2D Gallery(string key)
