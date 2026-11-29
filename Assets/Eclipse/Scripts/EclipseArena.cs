@@ -178,7 +178,10 @@ namespace Eclipse
                 float direction=Mathf.Sign(p.velocity.x);
                 bool struck=false;float nearest=distance+.01f;EclipseEnemy victim=null;
                 // Swept circle avoids tunneling; terrain also stops projectiles.
-                var hits=Physics2D.CircleCastAll(origin,p.radius,dir,distance);
+                // Enemies use layer 2 (Ignore Raycast), excluded by DefaultRaycastLayers.
+                // Explicitly include terrain and enemy colliders; the player is skipped below.
+                const int projectileMask=(1<<0)|(1<<2);
+                var hits=Physics2D.CircleCastAll(origin,p.radius,dir,distance,projectileMask);
                 foreach(var h in hits)
                 {
                     if(!h.collider||h.collider.gameObject==combat.gameObject)continue;
