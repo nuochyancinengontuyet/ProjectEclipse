@@ -72,6 +72,7 @@ namespace Eclipse
             // The trunk is scenery, not a wall, so the player can cross to the slope.
             Surface("Descending branch",true,new Vector2(333,520),new Vector2(403,542),new Vector2(480,576),new Vector2(565,593),new Vector2(650,615),new Vector2(730,653),new Vector2(815,704),new Vector2(900,741),new Vector2(1000,767),new Vector2(1080,775));
             Wall(-Width*.5f); Wall(Width*.5f);
+            gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
 
             var spot=MakeMask(256,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
