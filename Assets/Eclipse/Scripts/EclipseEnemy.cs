@@ -19,10 +19,11 @@ namespace Eclipse
         SpriteRenderer[] bars=new SpriteRenderer[3];
         float minX,maxX,direction=1,windup,recovery,stun,flash;
         float attackDirection;
+        Vector2 home;
         bool attacking;
         public void Setup(EclipseCombat owner,float left,float right,int variant=0)
         {
-            combat=owner;minX=left;maxX=right;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:3;Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
+            combat=owner;minX=left;maxX=right;home=transform.position;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:3;Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
             gameObject.layer=2;
             var collider=gameObject.AddComponent<BoxCollider2D>();collider.size=IsBoss?new Vector2(1.55f,1.26f):new Vector2(.88f,.72f);
             var playerCollider=owner.GetComponent<BoxCollider2D>();
@@ -51,6 +52,7 @@ namespace Eclipse
         {
             if(!Alive||!combat||!combat.GetComponent<EclipsePlayer>().enabled)return;
             float dt=Time.fixedDeltaTime;
+            if(body.position.y<-10f){body.position=home;body.linearVelocity=Vector2.zero;attacking=lunging=false;stun=0;recovery=.4f;return;}
             flash=Mathf.Max(0,flash-dt);recovery=Mathf.Max(0,recovery-dt);
             if(stun>0){stun=Mathf.Max(0,stun-dt);return;}
             Vector2 delta=(Vector2)combat.transform.position-body.position;
@@ -94,6 +96,8 @@ namespace Eclipse
             }
             float speed=nearby?(IsBoss?(Enraged?3.8f:2.6f):MaxHealth>3?2.8f:2.1f):1.05f;
             if((body.position.x<minX&&direction<0)||(body.position.x>maxX&&direction>0))speed=0;
+            Vector2 edge=body.position+new Vector2(direction*(IsBoss ? .85f:.54f),0);
+            bool hasGround=Physics2D.Raycast(edge,Vector2.down,IsBoss?1.45f:1.0f,1<<0);if(!hasGround&&Mathf.Abs(body.linearVelocity.y)<.15f){if(!nearby)direction=-direction;speed=0;}
             body.linearVelocity=new Vector2(direction*speed,body.linearVelocity.y);
         }
         void LateUpdate()

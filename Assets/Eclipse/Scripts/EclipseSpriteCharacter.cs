@@ -108,7 +108,8 @@ namespace Eclipse
             bool newWeapon=w==EclipseWeapon.Axe||w==EclipseWeapon.Bow||w==EclipseWeapon.Scythe;
             bool unique=attacking&&combo!=null&&(combat.AttackKind==EclipseAttackKind.Normal||newWeapon);
             int row=attacking&&combat.AttackKind!=EclipseAttackKind.Normal?EclipseCombat.ComboCount(w)+(combat.AttackKind==EclipseAttackKind.Skill?1:0):combat?combat.ComboStep:0;
-            if(unique)visual.sprite=combo[row*4+Mathf.Min(3,Mathf.FloorToInt(combat.AttackProgress*4))];
+            if(combat&&combat.ChargingBow&&bowCombo!=null)visual.sprite=bowCombo[12+Mathf.Min(1,Mathf.FloorToInt(combat.BowCharge*2))];
+            else if(unique)visual.sprite=combo[row*4+Mathf.Min(3,Mathf.FloorToInt(combat.AttackProgress*4))];
             else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,Mathf.FloorToInt(combat.AttackProgress*3))];
             else visual.sprite=poses[next];
             visual.flipX=(attacking?combat.AttackFacing:player.Facing)<0;

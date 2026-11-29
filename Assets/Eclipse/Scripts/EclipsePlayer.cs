@@ -24,6 +24,7 @@ namespace Eclipse
         public void CancelStrike(){if((strikeTime>0||strikeBraking)&&body)body.linearVelocity=new Vector2(0,body.linearVelocity.y);strikeTime=0;strikeBraking=false;}
         public bool KnockedBack=>knockbackTime>0;
         public int RespawnSequence { get; private set; }
+        public bool LastRespawnHeals {get;private set;}
         public bool AirJumpReady => !airJumpUsed;
         public int AirJumpSequence { get; private set; }
         Vector2 spawn;
@@ -53,7 +54,8 @@ namespace Eclipse
             jumpHeld=k.spaceKey.isPressed;
             if (k.spaceKey.wasPressedThisFrame) jumpBuffer = 0.13f;
             if (k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame) { dashQueued = true; dashBuffer=.12f; }
-            if (k.rKey.wasPressedThisFrame || body.position.y < -12) RespawnAfterDeath();
+            if(body.position.y < -12)RespawnAfterDeath();
+            else if(k.rKey.wasPressedThisFrame){LastRespawnHeals=false;RespawnSequence++;Respawn();}
         }
 
         void FixedUpdate()
@@ -141,7 +143,7 @@ namespace Eclipse
         }
         public void RespawnAfterDeath()
         {
-            RespawnSequence++;
+            LastRespawnHeals=true;RespawnSequence++;
             Respawn();
         }
 

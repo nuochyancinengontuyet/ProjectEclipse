@@ -64,7 +64,7 @@ namespace Eclipse
             body.interpolation = RigidbodyInterpolation2D.Interpolate;
             body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             player = actor.AddComponent<EclipsePlayer>();
-            combat=actor.AddComponent<EclipseCombat>();combat.Setup(square,material);
+            combat=actor.AddComponent<EclipseCombat>();combat.Setup(square,material);combat.InventoryChanged+=SaveProgress;
             BuildArena();
             var animatedArt=actor.AddComponent<EclipseSpriteCharacter>();
             if(!animatedArt.Build(material))
@@ -308,6 +308,7 @@ namespace Eclipse
             }
             EclipseGlyphText.Draw(new Rect(Screen.width-240,18,220,34),"STARS  /  "+CharacterStars,20,Rose,true,TextAnchor.MiddleRight);
             EclipseGlyphText.Draw(new Rect(24,180,500,26),"6 EQUIP / F OR J LANTERN / "+(lanternTime>0?"ACTIVE "+lanternTime.ToString("0.0")+"s":lanternCooldown>0?lanternCooldown.ToString("0.0")+"s":"READY"),16,Rose);
+            if(combat&&combat.ChargingBow)EclipseGlyphText.Draw(new Rect(Screen.width*.35f,Screen.height*.70f,Screen.width*.30f,28),"BOW CHARGE / "+Mathf.RoundToInt(combat.BowCharge*100)+"%",18,Rose,true,TextAnchor.MiddleCenter);
             if(combat&&combat.HasScythe)EclipseGlyphText.Draw(new Rect(24,207,500,26),"ECLIPSE ENERGY / "+combat.EclipseEnergy+"%",16,Rose);
             if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,234,350,25),"AIR STEP",19,Rose);
             if(roomNumber==2&&arena&&arena.BossHealth>0&&Mathf.Abs(player.transform.position.x-9.6f)<8f)
