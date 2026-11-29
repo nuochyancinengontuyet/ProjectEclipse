@@ -21,7 +21,11 @@ namespace Eclipse
         bool started;
         int tab, galleryPage;
         string expanded;
-        Font titleFont;
+        Font titleFont, uiFont;
+        float uiScale=1, uiX, uiY;
+        string hoveredKey="";
+        float hoverStart;
+        static readonly Color SignalRed=new Color32(255,47,88,255), SignalGreen=new Color32(75,255,161,255);
         public bool Visible {get;private set;}
         public void Setup(PrototypeRoom owner)
         {
@@ -56,6 +60,12 @@ namespace Eclipse
             foreach(var font in Font.GetOSInstalledFontNames())
                 if(font=="Microsoft YaHei"||font=="Yu Gothic"||font=="Meiryo")
                 {titleFont=Font.CreateDynamicFontFromOSFont(font,52);break;}
+            string[] installed=Font.GetOSInstalledFontNames();
+            foreach(var family in new[]{"Segoe UI","Arial","Noto Sans","DejaVu Sans"})
+            {
+                if(System.Array.IndexOf(installed,family)<0)continue;
+                uiFont=Font.CreateDynamicFontFromOSFont(family,24);break;
+            }
             volume=PlayerPrefs.GetFloat("Eclipse.Volume",.8f);AudioListener.volume=volume;
             fullscreen=Screen.fullScreen;
             Open(false);
@@ -138,7 +148,7 @@ namespace Eclipse
         GUIStyle Label(int size,Color color,bool bold=true,TextAnchor align=TextAnchor.MiddleLeft)
         {
             var s=new GUIStyle(GUI.skin.label){fontSize=size,fontStyle=bold?FontStyle.Bold:FontStyle.Normal,alignment=align};
-            s.normal.textColor=color;return s;
+            s.normal.textColor=color;if(uiFont)s.font=uiFont;return s;
         }
         void Fill(Rect r,Color c)
         {
@@ -147,18 +157,38 @@ namespace Eclipse
         void Image(Rect r,Texture texture,ScaleMode mode=ScaleMode.ScaleAndCrop)
         {if(texture)GUI.DrawTexture(r,texture,mode);}
         bool Hit(Rect r)=>GUI.Button(r,GUIContent.none,GUIStyle.none);
+        // Draw glyphs in actual render-target pixels, not as a scaled small GUI font.
         void Text(Rect r,string s,int size,Color c,bool bold=true,TextAnchor align=TextAnchor.MiddleLeft)
-            =>GUI.Label(r,s,Label(size,c,bold,align));
+        {
+            NativeText(r,s,size,c,bold,align,null);
+        }
+        void NativeText(Rect r,string value,int size,Color color,bool bold,TextAnchor align,Font overrideFont)
+        {
+            var old=GUI.matrix;
+            GUI.matrix=Matrix4x4.identity;
+            var style=Label(Mathf.Max(1,Mathf.RoundToInt(size*uiScale)),color,bold,align);
+            if(overrideFont)style.font=overrideFont;
+            if(style.font)
+            {
+                style.font.RequestCharactersInTexture(value,style.fontSize,style.fontStyle);
+                if(style.font.material && style.font.material.mainTexture)
+                    style.font.material.mainTexture.filterMode=FilterMode.Bilinear;
+            }
+            var rect=new Rect(Mathf.Round(uiX+r.x*uiScale),Mathf.Round(uiY+r.y*uiScale),
+                Mathf.Round(r.width*uiScale),Mathf.Round(r.height*uiScale));
+            GUI.Label(rect,value,style);
+            GUI.matrix=old;
+        }
         void OnGUI()
         {
             if(!Visible)return;
             Matrix4x4 old=GUI.matrix;
             float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f);
             float ox=(Screen.width-1280*scale)*.5f,oy=(Screen.height-720*scale)*.5f;
+            uiScale=scale;uiX=ox;uiY=oy;
             Fill(new Rect(0,0,Screen.width,Screen.height),Navy);
             GUI.matrix=Matrix4x4.TRS(new Vector3(ox,oy,0),Quaternion.identity,new Vector3(scale,scale,1));
             var canvas=new Rect(0,0,1280,720);
-            GUI.BeginGroup(canvas);
             Fill(canvas,Navy);
             if(page==Page.Home)
             {
@@ -191,7 +221,7 @@ namespace Eclipse
             var m=Event.current.mousePosition;
             // The cursor is drawn last, above the transition and all menu controls.
             Image(new Rect(m.x,m.y,24,24),cursor,ScaleMode.StretchToFill);
-            GUI.EndGroup();GUI.matrix=old;
+            GUI.matrix=old;
         }
         void Home()
         {
@@ -205,8 +235,7 @@ namespace Eclipse
             Text(logo,"ECLIPSE",62,Paper);
             if(titleFont)
             {
-                var st=Label(30,Salmon);st.font=titleFont;
-                GUI.Label(new Rect(72,72,200,34),"月蝕",st);
+                NativeText(new Rect(72,72,200,34),"月蝕",30,Salmon,true,TextAnchor.MiddleLeft,titleFont);
             }
             Text(new Rect(73,172,400,28),"THE  /  CRIMSON  /  AFTERIMAGE",14,Salmon);
             string[] labels={pausedGame?"Resume":"Begin journey","Continue","Settings","Fleeting Memories","Backers","Exit"};
@@ -234,22 +263,51 @@ namespace Eclipse
         bool MenuButton(Rect r,string label,bool enabled=true)
         {
             bool hover=enabled&&wipe<0&&r.Contains(Event.current.mousePosition);
+            if(hover&&hoveredKey!=label){hoveredKey=label;hoverStart=Time.unscaledTime;}
+            else if(!hover&&hoveredKey==label)hoveredKey="";
+            float t=Time.unscaledTime;
+            if(hover)
+            {
+                // Soft colored bloom outside the strip, strongest at entry.
+                for(int i=8;i>=1;i--)
+                {
+                    float a=.022f*(9-i);
+                    Fill(new Rect(r.x-i,r.y-i,r.width*.8f+i*2,r.height+i*2),new Color(SignalRed.r,SignalRed.g,SignalRed.b,a));
+                    Fill(new Rect(r.x+r.width*.52f-i,r.y-i,r.width*.32f+i*2,r.height+i*2),new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,a*.48f));
+                }
+            }
             Image(r,strip,ScaleMode.StretchToFill);
             Fill(new Rect(r.x,r.y+r.height-1,r.width*.89f,1),new Color(Paper.r,Paper.g,Paper.b,.38f));
             for(int i=0;i<3;i++)Fill(new Rect(r.x+8+i*11,r.y+5+i*11,r.width*.75f-i*18,1),new Color(Blue.r,Blue.g,Blue.b,.11f));
-            Color color=enabled?(hover?Salmon:Navy):new Color(.43f,.44f,.5f);
-            Text(new Rect(r.x+20,r.y,r.width-20,r.height),label,23,color);
-            if(hover)
+            Rect textRect=new Rect(r.x+20,r.y,r.width-20,r.height);
+            if(!hover)Text(textRect,label,23,enabled?Navy:new Color(.43f,.44f,.5f));
+            else
             {
-                float t=Time.unscaledTime;
-                float dx=Mathf.Sin(t*70)*2;
-                Text(new Rect(r.x+20+dx,r.y-1,r.width-20,r.height),label,23,new Color(Salmon.r,Salmon.g,Salmon.b,.35f));
+                float age=t-hoverStart;
+                float burst=age<.23f?1:Mathf.Repeat(t,1.7f)<.09f ? .65f : .20f;
+                float dx=(1.0f+burst*3)*Mathf.Sin(t*83);
+                // Color-channel separation is beneath a stable, crisp primary label.
+                Text(new Rect(textRect.x-2-dx,textRect.y-1,textRect.width,textRect.height),label,23,new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,.84f));
+                Text(new Rect(textRect.x+2+dx,textRect.y+1,textRect.width,textRect.height),label,23,new Color(SignalRed.r,SignalRed.g,SignalRed.b,.86f));
+                Text(textRect,label,23,Navy);
+                Fill(new Rect(r.x,r.y,3,r.height),SignalRed);
+                Fill(new Rect(r.x+4,r.y+r.height-2,r.width*.69f,2),SignalGreen);
+                float scan=Mathf.Repeat(age*1.45f,1);
+                Fill(new Rect(r.x+scan*r.width*.72f,r.y,2,r.height),new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,.72f));
+                for(int i=0;i<6;i++)
+                {
+                    float x=r.x+20+Mathf.Repeat(i*.173f+t*(.17f+i*.015f),1)*r.width*.88f;
+                    float y=r.y+4+Mathf.Repeat(i*.31f+t*.53f,1)*(r.height-8);
+                    float w=i%3==0?18:5;
+                    Color color=i%3==0?SignalRed:i%3==1?SignalGreen:Paper;
+                    Fill(new Rect(x,y,w,2+(i%2)*3),new Color(color.r,color.g,color.b,.42f+burst*.35f));
+                }
                 for(int i=0;i<4;i++)
                 {
-                    float x=r.x+r.width-45+i*13+Mathf.Sin(t*3+i)*7,y=r.y+9+Mathf.Cos(t*4+i)*12;
-                    Fill(new Rect(x,y,i==0?9:5,i==0?9:5),i%2==0?Navy:Salmon);
+                    float x=r.x+r.width-40+i*13+Mathf.Sin(t*4+i)*9;
+                    float y=r.y+9+Mathf.Cos(t*3+i)*12;
+                    Fill(new Rect(x,y,i==0?9:5,i==0?9:5),i%2==0?SignalRed:SignalGreen);
                 }
-                Fill(new Rect(r.x+30,r.y+13+Mathf.Repeat(t*37,20),r.width*.37f,2),new Color(1,1,1,.6f));
             }
             return enabled&&wipe<0&&Hit(r);
         }
@@ -341,6 +399,7 @@ namespace Eclipse
             Cursor.visible=true;Time.timeScale=1f;
             foreach(var t in owned)if(t)Destroy(t);
             if(titleFont)Destroy(titleFont);
+            if(uiFont)Destroy(uiFont);
         }
     }
 }
