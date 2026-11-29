@@ -12,7 +12,7 @@ namespace Eclipse
         readonly List<Pickup> pickups=new List<Pickup>();
         readonly List<Projectile> projectiles=new List<Projectile>();
         readonly List<Slash> slashes=new List<Slash>();
-        sealed class Trail { public SpriteRenderer sr; public float life,duration; }
+        sealed class Trail { public SpriteRenderer sr; public float life,duration,opacity=.64f;public Sprite source; }
         readonly List<Trail> trails=new List<Trail>();
         sealed class Spark { public SpriteRenderer sr;public Vector2 velocity; public float life,maxLife; }
         readonly List<Spark> sparks=new List<Spark>();
@@ -20,6 +20,8 @@ namespace Eclipse
         Texture2D pickupGlowTexture;
         readonly Dictionary<int,Sprite> attackShapes=new Dictionary<int,Sprite>();
         readonly Dictionary<Sprite,Sprite> attackRims=new Dictionary<Sprite,Sprite>();
+        sealed class SlashFrames{public Sprite[] body,edge,core;}
+        readonly Dictionary<Sprite,SlashFrames> slashFrames=new Dictionary<Sprite,SlashFrames>();
         readonly RaycastHit2D[] projectileHits=new RaycastHit2D[32];
         ContactFilter2D projectileFilter;
         Texture2D inventoryAtlas;
@@ -90,12 +92,13 @@ namespace Eclipse
             var rim=g.AddComponent<SpriteRenderer>();rim.sprite=edge;rim.flipX=sr.flipX;
             rim.sortingLayerID=sr.sortingLayerID;rim.sortingOrder=sr.sortingOrder+1;
             rim.sharedMaterial=sr.sharedMaterial;SetEdgeOpacity(sr,rim);
+            if(slashFrames.TryGetValue(sr.sprite,out var frames)){var c=new GameObject("White slash core");c.transform.SetParent(sr.transform,false);var core=c.AddComponent<SpriteRenderer>();core.sprite=frames.core[frames.core.Length-1];core.flipX=sr.flipX;core.sortingLayerID=sr.sortingLayerID;core.sortingOrder=sr.sortingOrder+2;core.sharedMaterial=sr.sharedMaterial;core.color=new Color(1,1,1,sr.color.a*.90f);}
         }
         void SetEdgeOpacity(SpriteRenderer sr,SpriteRenderer rim)
         {
             Color c=Color.Lerp(sr.color,Color.white,.22f);c.a=sr.color.a*.46f;rim.color=c;rim.flipX=sr.flipX;
         }
-        void FadeEdge(SpriteRenderer sr){if(sr.transform.childCount>0){var rim=sr.transform.GetChild(0).GetComponent<SpriteRenderer>();if(rim)SetEdgeOpacity(sr,rim);}}
+        void FadeEdge(SpriteRenderer sr){if(sr.transform.childCount>0){var rim=sr.transform.GetChild(0).GetComponent<SpriteRenderer>();if(rim)SetEdgeOpacity(sr,rim);}if(sr.transform.childCount>1){var core=sr.transform.GetChild(1).GetComponent<SpriteRenderer>();if(core){core.color=new Color(1,1,1,sr.color.a*.92f);core.flipX=sr.flipX;}}}
         // Original angular, tapered manga-style streaks, with a restrained edge highlight.
         void MakeArc()
         {
@@ -168,34 +171,60 @@ namespace Eclipse
                 default:return new[]{Line(.15f,1,-.94f,.03f,-.60f,.63f,.03f,.85f,.67f,.58f,.94f,-.04f),Line(.12f,.85f,.94f,-.04f,.56f,-.66f,-.08f,-.82f,-.72f,-.48f,-.94f,.03f),Line(.035f,.65f,-.55f,-.60f,.48f,.60f),Line(.035f,.65f,-.58f,.54f,.54f,-.55f)};
             }
         }
+        Sprite[] MakeRevealAtlas(int n,int count,float[] mask,float[] progress)
+        {
+            var pixels=new Color32[n*n*count];
+            for(int frame=0;frame<count;frame++){
+                float limit=(frame+1)/(float)count;
+                for(int y=0;y<n;y++)for(int x=0;x<n;x++){
+                    int at=y*n+x;float reveal=frame==count-1?1:Mathf.Clamp01((limit-progress[at])/.14f);
+                    pixels[(frame*n+y)*n+x]=new Color32(255,255,255,(byte)Mathf.RoundToInt(255*Mathf.Clamp01(mask[at]*reveal)));
+                }
+            }
+            var tex=new Texture2D(n,n*count,TextureFormat.RGBA32,false);tex.SetPixels32(pixels);tex.Apply(false,true);
+            tex.filterMode=FilterMode.Bilinear;tex.wrapMode=TextureWrapMode.Clamp;iconTextures.Add(tex);
+            var frames=new Sprite[count];for(int i=0;i<count;i++)frames[i]=Sprite.Create(tex,new Rect(0,i*n,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);return frames;
+        }
         Sprite AttackShape(int id)
         {
             if(attackShapes.TryGetValue(id,out var cached))return cached;
-            const int n=128;var body=new Color32[n*n];var rim=new Color32[n*n];var strokes=Pattern(id);
+            const int n=128,count=6;var body=new float[n*n];var rim=new float[n*n];var core=new float[n*n];
+            var bodyTime=new float[n*n];var rimTime=new float[n*n];var coreTime=new float[n*n];var strokes=Pattern(id);
             for(int y=0;y<n;y++)for(int x=0;x<n;x++)
             {
-                Vector2 p=new Vector2((x+.5f)/n*2-1,(y+.5f)/n*2-1);float a=0,e=0;
+                Vector2 p=new Vector2((x+.5f)/n*2-1,(y+.5f)/n*2-1);int at=y*n+x;
                 foreach(var stroke in strokes)for(int j=0;j<stroke.points.Length-1;j++)
                 {
                     Vector2 start=stroke.points[j],d=stroke.points[j+1]-start;float t=Mathf.Clamp01(Vector2.Dot(p-start,d)/d.sqrMagnitude);
                     float progress=(j+t)/(stroke.points.Length-1);float taper=Mathf.Pow(Mathf.Max(0,Mathf.Sin(progress*Mathf.PI)),.80f);
                     float width=stroke.width*taper*(.72f+.28f*Mathf.Repeat(progress*7f,1f));
                     float distance=Vector2.Distance(p,start+d*t);
-                    a=Mathf.Max(a,Mathf.Clamp01((width-distance)/.015f)*stroke.opacity);
-                    e=Mathf.Max(e,Mathf.Clamp01(1-Mathf.Abs(distance-width*.80f)/.013f)*taper*stroke.opacity);
+                    float a=Mathf.Clamp01((width-distance)/Mathf.Max(.012f,width*.32f))*stroke.opacity;
+                    float e=Mathf.Clamp01(1-Mathf.Abs(distance-width*.83f)/.021f)*taper*stroke.opacity*.6f;
+                    // White inner ribbon fades into bright tinted body and the colored outside edge.
+                    float c=Mathf.Pow(Mathf.Clamp01(1-distance/Mathf.Max(.009f,width*.57f)),.65f)*taper*stroke.opacity;
+                    if(a>body[at]){body[at]=a;bodyTime[at]=progress;}
+                    if(e>rim[at]){rim[at]=e;rimTime[at]=progress;}
+                    if(c>core[at]){core[at]=c;coreTime[at]=progress;}
                 }
-                body[y*n+x]=new Color(1,1,1,a);rim[y*n+x]=new Color(1,1,1,e);
             }
-            var bt=new Texture2D(n,n,TextureFormat.RGBA32,false);bt.SetPixels32(body);bt.Apply();bt.filterMode=FilterMode.Bilinear;iconTextures.Add(bt);
-            var et=new Texture2D(n,n,TextureFormat.RGBA32,false);et.SetPixels32(rim);et.Apply();et.filterMode=FilterMode.Bilinear;iconTextures.Add(et);
-            var sprite=Sprite.Create(bt,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
-            var edge=Sprite.Create(et,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
-            attackShapes[id]=sprite;attackRims[sprite]=edge;return sprite;
+            var frames=new SlashFrames{body=MakeRevealAtlas(n,count,body,bodyTime),edge=MakeRevealAtlas(n,count,rim,rimTime),core=MakeRevealAtlas(n,count,core,coreTime)};
+            var sprite=frames.body[count-1];attackShapes[id]=sprite;attackRims[sprite]=frames.edge[count-1];slashFrames[sprite]=frames;return sprite;
+        }
+        void SetReveal(SpriteRenderer sr,Sprite source,float phase)
+        {
+            if(!source||!slashFrames.TryGetValue(source,out var f))return;
+            int index=Mathf.Clamp(Mathf.FloorToInt(phase*f.body.Length),0,f.body.Length-1);
+            sr.sprite=f.body[index];
+            if(sr.transform.childCount>0){var e=sr.transform.GetChild(0).GetComponent<SpriteRenderer>();if(e)e.sprite=f.edge[index];}
+            if(sr.transform.childCount>1){var c=sr.transform.GetChild(1).GetComponent<SpriteRenderer>();if(c)c.sprite=f.core[index];}
         }
         void PoseEffect(int id,Vector2 origin,float facing,float size,float duration,Color tint)
         {
             var sprite=AttackShape(id);var sr=Art("Pose-specific slash "+id,sprite,origin,size,12);sr.flipX=facing<0;sr.color=tint;AddEdge(sr);
-            trails.Add(new Trail{sr=sr,life=duration,duration=duration});
+            float opacity=.88f;sr.color=new Color(tint.r,tint.g,tint.b,.03f);SetReveal(sr,sprite,0);FadeEdge(sr);
+            duration=Mathf.Max(.30f,duration+.09f);
+            trails.Add(new Trail{sr=sr,life=duration,duration=duration,source=sprite,opacity=opacity});
         }
         void Echo(Sprite sprite,Vector2 position,float size,float angle,bool flip,float duration)
         {
@@ -356,7 +385,9 @@ namespace Eclipse
             {
                 var t=trails[i];t.life-=dt;
                 if(t.life<=0){Destroy(t.sr.gameObject);trails.RemoveAt(i);continue;}
-                var tint=t.sr.color;tint.a=.52f*t.life/t.duration;t.sr.color=tint;FadeEdge(t.sr);
+                var tint=t.sr.color;float age=1-t.life/t.duration;
+                if(t.source){SetReveal(t.sr,t.source,Mathf.Clamp01(age/.38f));float rise=Mathf.SmoothStep(0,1,Mathf.Clamp01(age/.18f));float fall=1-Mathf.SmoothStep(0,1,Mathf.Clamp01((age-.36f)/.64f));tint.a=t.opacity*rise*fall;}else tint.a=.52f*t.life/t.duration;
+                t.sr.color=tint;FadeEdge(t.sr);
             }
             for(int i=pickups.Count-1;i>=0;i--)
             {
@@ -403,6 +434,6 @@ namespace Eclipse
                 p.sr.transform.position=origin+dir*distance;if(!p.arrow)p.sr.transform.Rotate(0,0,-direction*950*dt);
             }
         }
-        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);foreach(var sprite in attackShapes.Values)if(sprite)Destroy(sprite);foreach(var sprite in attackRims.Values)if(sprite)Destroy(sprite);if(pickupGlow)Destroy(pickupGlow);if(pickupGlowTexture)Destroy(pickupGlowTexture);if(edgeSprite)Destroy(edgeSprite);if(edgeTexture)Destroy(edgeTexture);if(inventoryIcons!=null)foreach(var icon in inventoryIcons)if(icon)Destroy(icon);if(inventoryAtlas)Destroy(inventoryAtlas);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
+        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);foreach(var frames in slashFrames.Values){foreach(var sprite in frames.body)if(sprite)Destroy(sprite);foreach(var sprite in frames.edge)if(sprite)Destroy(sprite);foreach(var sprite in frames.core)if(sprite)Destroy(sprite);}if(pickupGlow)Destroy(pickupGlow);if(pickupGlowTexture)Destroy(pickupGlowTexture);if(edgeSprite)Destroy(edgeSprite);if(edgeTexture)Destroy(edgeTexture);if(inventoryIcons!=null)foreach(var icon in inventoryIcons)if(icon)Destroy(icon);if(inventoryAtlas)Destroy(inventoryAtlas);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
     }
 }
