@@ -13,6 +13,9 @@ namespace Eclipse
         SpriteRenderer exitGate;
         readonly List<SpriteRenderer> driftingDust=new List<SpriteRenderer>();
         readonly List<Vector2> dustOrigins=new List<Vector2>();
+        readonly List<SpriteRenderer> fogLayers=new List<SpriteRenderer>();
+        readonly List<Vector2> fogOrigins=new List<Vector2>();
+        Color roomDetailColor;
         Camera view;
         Transform focus, darkness, edgeShade, skyLayer;
         Vector2 skyOrigin;
@@ -45,6 +48,7 @@ namespace Eclipse
         {
             Color dusk=room==1?new Color(.41f,.12f,.22f):room==2?new Color(.23f,.21f,.33f):room==3?new Color(.13f,.29f,.32f):new Color(.32f,.17f,.34f);
             Color stone=room==1?new Color(.17f,.075f,.12f):room==2?new Color(.15f,.13f,.22f):room==3?new Color(.10f,.19f,.22f):new Color(.19f,.12f,.24f);
+            roomDetailColor=Color.Lerp(dusk,Color.white,.24f);
             var backdrop=MakeMask(512,(u,v)=>{
                 float glow=Mathf.Exp(-((u-.28f)*(u-.28f)*2.8f+(v-.35f)*(v-.35f)*1.7f));
                 float mist=.06f*Mathf.Sin(v*24+Mathf.Sin(u*9)*1.7f);
@@ -91,36 +95,47 @@ namespace Eclipse
             {
                 Slab(texture,0,520,175,575,stone,"High west ledge");
                 Slab(texture,215,645,430,665,stone,"Broken terrace");
-                Slab(texture,480,530,695,585,stone,"Upper arcade");
+                Ramp(texture,430,645,650,530,24,stone,"Broken rising causeway");
+                Slab(texture,650,530,725,585,stone,"Upper arcade");
                 Slab(texture,760,625,955,660,stone,"Suspended causeway");
-                Slab(texture,1030,500,1240,555,stone,"Watch balcony");
+                Ramp(texture,955,625,1100,500,45,stone,"Watchtower ascent");
+                Slab(texture,1100,500,1240,555,stone,"Watch balcony");
                 Slab(texture,1305,615,1540,653,stone,"Eastern landing");
             }
             else if(room==2)
             {
                 Slab(texture,220,590,425,620,stone,"Shrine west balcony");
-                Slab(texture,510,480,705,535,stone,"Broken sanctuary");
+                Ramp(texture,425,590,640,480,28,stone,"Processional ramp");
+                Slab(texture,640,480,705,535,stone,"Broken sanctuary");
                 Slab(texture,777,594,975,620,stone,"Memory altar");
                 Slab(texture,1040,475,1210,530,stone,"High shrine ledge");
+                Ramp(texture,1210,475,1330,430,42,stone,"Warden bridge");
                 Slab(texture,1330,430,1560,485,stone,"Warden gallery");
             }
             else if(room==3)
             {
                 Slab(texture,180,590,385,620,stone,"Flooded ledge");
-                Slab(texture,455,470,670,525,stone,"Aqueduct bridge");
+                Ramp(texture,385,590,590,470,36,stone,"Aqueduct ascent");
+                Slab(texture,590,470,670,525,stone,"Aqueduct bridge");
                 Slab(texture,740,585,945,620,stone,"Cistern landing");
                 Slab(texture,1020,485,1215,540,stone,"Upper cistern");
-                Slab(texture,1280,365,1485,420,stone,"Crystal balcony");
+                Ramp(texture,1215,485,1350,365,38,stone,"Crystal ascent");
+                Slab(texture,1350,365,1485,420,stone,"Crystal balcony");
                 Slab(texture,1300,585,1545,620,stone,"Exit terrace");
             }
             else
             {
                 Slab(texture,150,580,370,620,stone,"Archive landing");
-                Slab(texture,440,460,640,515,stone,"Broken shelves");
+                Ramp(texture,370,580,565,460,42,stone,"Archive ascending gallery");
+                Slab(texture,565,460,640,515,stone,"Broken shelves");
                 Slab(texture,715,340,930,395,stone,"High archive");
                 Slab(texture,990,470,1190,525,stone,"Memory balcony");
-                Slab(texture,1260,585,1490,620,stone,"Silent terrace");
+                Ramp(texture,1190,470,1390,585,40,stone,"Collapsed reading hall");
+                Slab(texture,1390,585,1490,620,stone,"Silent terrace");
             }
+            BuildDecor(room,ground);
+            var fog=MakeMask(128,(u,v)=>{float a=Mathf.Pow(Mathf.Clamp01(1-Mathf.Abs(v)),3)*Mathf.Clamp01(1-Mathf.Abs(u));a*=.45f+.55f*Mathf.PerlinNoise(u*3+7,v*2+5);return new Color(roomDetailColor.r,roomDetailColor.g,roomDetailColor.b,a*.38f);});
+            for(int i=0;i<4;i++){Vector2 p=Pixel(300+i*390,720-i%2*260);fogOrigins.Add(p);fogLayers.Add(Draw("Drifting atmospheric mist",fog,p,new Vector2(16,3.5f),-12));}
             var lamp=MakeMask(128,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
                 return new Color(.90f,.45f,.52f,Mathf.Pow(Mathf.Clamp01(1-r),2)*.65f);
@@ -140,10 +155,33 @@ namespace Eclipse
             var motes=MakeMask(32,(u,v)=>{float r=Mathf.Sqrt(u*u+v*v);return new Color(.85f,.72f,.94f,Mathf.Pow(Mathf.Clamp01(1-r),2));});
             var random=new System.Random(room*193);for(int i=0;i<40;i++){Vector2 p=Pixel((float)random.NextDouble()*1672,(float)random.NextDouble()*800);float size=.045f+(float)random.NextDouble()*.12f;dustOrigins.Add(p);driftingDust.Add(Draw("Floating dust",motes,p,new Vector2(size,size),-3));}
         }
+        void BuildDecor(int room,float ground)
+        {
+            var t=LoadLayer("EclipseRuinsDecor");if(!t||t.width!=1024||t.height!=512)return;
+            var props=new Sprite[8];for(int i=0;i<8;i++){props[i]=Sprite.Create(t,new Rect(i%4*256,(1-i/4)*256,256,256),new Vector2(.5f,16f/256f),256,0,SpriteMeshType.FullRect);ownedSprites.Add(props[i]);}
+            // All of these details are backgrounds, with no invisible collision.
+            if(room==1){Decor(props[0],540,ground,4.5f,4.5f);Decor(props[6],195,ground,2.2f,1.75f);Decor(props[1],890,ground,3.4f,4.8f);Decor(props[4],305,645,3.1f,1.55f);Decor(props[7],665,530,2.5f,3.1f);}
+            else if(room==2){Decor(props[1],335,ground,3.4f,4.5f);Decor(props[0],690,ground,4.3f,4.3f);Decor(props[4],860,594,3.1f,1.4f);Decor(props[6],1220,ground,2.4f,1.9f);Decor(props[7],1390,430,2.6f,3f);}
+            else if(room==3){Decor(props[2],260,ground,2.8f,2.8f);Decor(props[2],850,ground,3.2f,3.2f);Decor(props[1],1130,ground,3.1f,4.5f);Decor(props[4],855,585,3.2f,1.4f);Decor(props[2],1390,585,1.9f,2.0f);}
+            else{Decor(props[3],230,ground,4.5f,4.8f);Decor(props[3],890,ground,4.0f,4.4f);Decor(props[4],820,340,3f,1.3f);Decor(props[6],1460,ground,2.2f,1.8f);Decor(props[7],1100,470,2.2f,2.8f);}
+            for(int i=0;i<3;i++)Decor(props[5],260+i*475,ground-100,1.7f,2.3f);
+        }
+        void Decor(Sprite sprite,float x,float y,float width,float height)
+        {
+            Draw("Painted environment prop",sprite,Pixel(x,y),new Vector2(width,height),-7);
+        }
+        void Ramp(Sprite texture,float x1,float y1,float x2,float y2,float depth,Color stone,string label)
+        {
+            float top=Mathf.Min(y1,y2),bottom=Mathf.Max(y1,y2)+depth;
+            Sprite surface=MakeMask(192,(u,v)=>{float x=(u+1)*.5f,y=bottom-(v+1)*.5f*(bottom-top);float edge=Mathf.Lerp(y1,y2,x);if(y<edge||y>edge+depth)return Color.clear;float strip=(y-edge)/depth;Color c=texture.texture.GetPixelBilinear(x,1-strip);if(strip<.12f)c=Color.Lerp(c,roomDetailColor,.65f);return c;});
+            Vector2 a=Pixel(x1,top),b=Pixel(x2,bottom);Draw(label,surface,(a+b)*.5f,new Vector2(b.x-a.x,a.y-b.y),-5);
+            Solid(label+" collider",new Vector2(x1,y1),new Vector2(x2,y2),new Vector2(x2,y2+depth),new Vector2(x1,y1+depth));
+        }
         void Slab(Sprite texture,float x1,float top,float x2,float bottom,Color stone,string label)
         {
             Vector2 a=Pixel(x1,top),b=Pixel(x2,bottom);
             Draw(label,texture,(a+b)*.5f,new Vector2(b.x-a.x,a.y-b.y),-5);
+            if(bottom-top<100){var rim=Draw(label+" carved cornice",texture,Pixel((x1+x2)*.5f,top+4),new Vector2(b.x-a.x,.15f),-4);rim.color=Color.Lerp(Color.white,roomDetailColor,.42f);}
             Solid(label+" collider",new Vector2(x1,top),new Vector2(x2,top),new Vector2(x2,bottom),new Vector2(x1,bottom));
         }
         Texture2D LoadLayer(string name)
@@ -227,6 +265,7 @@ namespace Eclipse
         }
         void LateUpdate(){
             if(view && skyLayer) skyLayer.position=new Vector3(skyOrigin.x+view.transform.position.x*.24f,skyOrigin.y+(view.transform.position.y-skyOrigin.y)*.20f,0);
+            for(int i=0;i<fogLayers.Count;i++){var sr=fogLayers[i];if(sr)sr.transform.position=fogOrigins[i]+new Vector2(Mathf.Sin(Time.time*.17f+i)*2.1f,Mathf.Sin(Time.time*.23f+i)*.35f);}
             for(int i=0;i<driftingDust.Count;i++){var sr=driftingDust[i];if(!sr)continue;float t=Time.time*.48f+i*1.7f;sr.transform.position=dustOrigins[i]+new Vector2(Mathf.Sin(t)*.48f,Mathf.Cos(t*.7f)*.30f);sr.color=new Color(1,1,1,.38f+.22f*Mathf.Sin(t));}
             if(rewardStar&&rewardStar.enabled)
             {
