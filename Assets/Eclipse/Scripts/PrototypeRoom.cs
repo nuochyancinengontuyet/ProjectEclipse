@@ -51,7 +51,7 @@ namespace Eclipse
             actor.transform.localScale = Vector3.one;
             sr.enabled = false;
             var box = actor.AddComponent<BoxCollider2D>();
-            box.size = new Vector2(0.48f, 1.05f);
+            box.size = new Vector2(0.48f, 1.64f);
             var frictionless = new PhysicsMaterial2D("Noa - low friction") {friction=0,bounciness=0};
             box.sharedMaterial=frictionless;
             var body = actor.AddComponent<Rigidbody2D>();
@@ -212,11 +212,11 @@ namespace Eclipse
             if(!player || (menu && menu.Visible))return;
             var title = new GUIStyle(GUI.skin.label) { fontSize = 20 };
             title.normal.textColor = Rose;
-            GUI.Label(new Rect(24, 18, 550, 30),roomNumber==1?"E C L I P S E   /   CRIMSON FOREST":"E C L I P S E   /   RUINED SHRINE",title);
+            EclipseGlyphText.Draw(new Rect(24,18,700,34),roomNumber==1?"E C L I P S E   /   CRIMSON FOREST":"E C L I P S E   /   RUINED SHRINE",24,Rose);
             var text=new GUIStyle(GUI.skin.label){fontSize=13};
             text.normal.textColor=Color.white;
-            GUI.Label(new Rect(24,50,850,26),"A/D: move   Space x2: jump   Shift: dash   E: interact   J / click: attack   1 / 2: weapon",text);
-            GUI.Label(new Rect(24,76,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):"MOON SEAL  /  Explore the shrine",text);
+            EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"A/D Move   SPACE x2 Jump   SHIFT Dash   E Interact   J Attack   K Heavy   L Skill   1/2 Weapon",17,Color.white,false);
+            EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):"MOON SEAL  /  Explore the shrine",16,Color.white);
             if(combat)
             {
                 var original=GUI.color;
@@ -229,10 +229,11 @@ namespace Eclipse
                     GUI.DrawTexture(new Rect(x+2,110,17,8),Texture2D.whiteTexture);
                 }
                 GUI.color=original;
-                GUI.Label(new Rect(260,101,240,26),combat.Health+" / 10",text);
-                GUI.Label(new Rect(24,126,500,26),"WEAPON  /  "+(combat.Weapon==EclipseWeapon.None?"Unarmed":combat.Weapon==EclipseWeapon.Knife?"Knife (1)":"Throwing star (2)"),text);
+                EclipseGlyphText.Draw(new Rect(260,101,240,26),combat.Health+" / 10",17,Color.white);
+                EclipseGlyphText.Draw(new Rect(24,126,500,26),"WEAPON  /  "+(combat.Weapon==EclipseWeapon.None?"Unarmed":combat.Weapon==EclipseWeapon.Knife?"Knife (1)":"Throwing star (2)"),17,Color.white);
+                EclipseGlyphText.Draw(new Rect(24,153,600,26),"L SKILL / "+(combat.SkillRemaining>0?combat.SkillRemaining.ToString("0.0")+"s":"READY"),16,Rose);
             }
-            if(jumpFlash>0)GUI.Label(new Rect(24,151,350,25),"AIR STEP",title);
+            if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,180,350,25),"AIR STEP",19,Rose);
             string prompt="";
             if(roomNumber==1)
             {
@@ -248,9 +249,9 @@ namespace Eclipse
             }
             var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};
             center.normal.textColor=Rose;
-            if(prompt.Length>0)GUI.Label(new Rect(0,Screen.height-78,Screen.width,35),prompt,center);
-            if(combat && combat.NoticeTime>0)GUI.Label(new Rect(0,Screen.height*.32f,Screen.width,40),combat.Notice,center);
-            if(noticeTime>0)GUI.Label(new Rect(0,Screen.height*.25f,Screen.width,40),notice,center);
+            if(prompt.Length>0)EclipseGlyphText.Draw(new Rect(0,Screen.height-78,Screen.width,35),prompt,18,Rose,true,TextAnchor.MiddleCenter);
+            if(combat && combat.NoticeTime>0)EclipseGlyphText.Draw(new Rect(0,Screen.height*.32f,Screen.width,40),combat.Notice,18,Rose,true,TextAnchor.MiddleCenter);
+            if(noticeTime>0)EclipseGlyphText.Draw(new Rect(0,Screen.height*.25f,Screen.width,40),notice,18,Rose,true,TextAnchor.MiddleCenter);
             if(transitioning)
             {
                 float alpha=transitionTime<.24f?transitionTime/.24f:1-(transitionTime-.24f)/.24f;

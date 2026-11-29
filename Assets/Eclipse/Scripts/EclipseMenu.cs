@@ -176,7 +176,7 @@ namespace Eclipse
             }
             var rect=new Rect(Mathf.Round(uiX+r.x*uiScale),Mathf.Round(uiY+r.y*uiScale),
                 Mathf.Round(r.width*uiScale),Mathf.Round(r.height*uiScale));
-            GUI.Label(rect,value,style);
+            if(overrideFont || !EclipseGlyphText.Draw(rect,value,Mathf.Max(1,size*uiScale),color,bold,align))GUI.Label(rect,value,style);
             GUI.matrix=old;
         }
         void OnGUI()
@@ -343,8 +343,8 @@ namespace Eclipse
             {volume=Mathf.Clamp01((e.mousePosition.x-track.x)/track.width);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();e.Use();}
             y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
             Text(new Rect(220,y,800,42),"CONTROLS",20,Paper);
-            Text(new Rect(220,y+47,900,40),"A / D   Move     SPACE   Jump x2     SHIFT   Dash     J / LMB   Attack",18,Paper,false);
-            Text(new Rect(220,y+87,900,40),"E   Interact     1 / 2   Weapon     ESC   Pause     R   Respawn",18,Paper,false);
+            Text(new Rect(220,y+47,900,40),"A / D   Move     SPACE   Jump x2     SHIFT   Dash     J / LMB   Attack    K   Heavy",18,Paper,false);
+            Text(new Rect(220,y+87,900,40),"E   Interact     1 / 2   Weapon     ESC   Pause     R   Respawn    L   Skill",18,Paper,false);
         }
         void Choice(Rect r,string name,bool selected,System.Action action)
         {

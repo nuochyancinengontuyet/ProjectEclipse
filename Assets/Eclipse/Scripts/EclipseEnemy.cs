@@ -86,14 +86,14 @@ namespace Eclipse
             visual.sprite=attacking||recovery>.52f?combat.EnemyAttack:combat.EnemyIdle;
             visual.color=flash>0?new Color(1,.48f,.6f):attacking?new Color(1,.76f,.76f):Color.white;
         }
-        public bool Hit(float away)
+        public bool Hit(float away,int damage=1)
         {
             if(!Alive)return false;
-            Health--;for(int i=0;i<3;i++)bars[i].enabled=i<Health;
+            Health=Mathf.Max(0,Health-damage);for(int i=0;i<3;i++)bars[i].enabled=i<Health;
             combat.EnemyHitSound();
             if(Health==0){body.simulated=false;Destroy(gameObject);return true;}
             attacking=false;windup=0;recovery=.3f;stun=.19f;flash=.15f;
-            body.linearVelocity=new Vector2(away*5.2f,2.4f);
+            body.linearVelocity=new Vector2(away*(damage>1?7f:5.2f),damage>1?3.4f:2.4f);
             return true;
         }
     }

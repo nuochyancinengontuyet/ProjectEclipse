@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 namespace Eclipse
 {
     public enum EclipseWeapon { None, Knife, Star }
+    public enum EclipseAttackKind { Normal, Heavy, Skill }
 
     // Persistent player health and inventory. Room transitions do not refill health.
     public sealed class EclipseCombat : MonoBehaviour
@@ -25,7 +26,9 @@ namespace Eclipse
         Sprite[] art;
         AudioSource audioSource;
         AudioClip slash,throwSound,hit,pickup,warning;
-        float cooldown,invulnerability,attackTime,attackDuration;
+        float cooldown,invulnerability,attackTime,attackDuration,knifeSkill,starSkill;
+        public EclipseAttackKind AttackKind {get;private set;}
+        public float SkillRemaining=>Weapon==EclipseWeapon.Knife?knifeSkill:starSkill;
         bool pendingHit;
         public EclipseWeapon ActiveWeapon {get;private set;}
         public float AttackFacing {get;private set;}
@@ -98,6 +101,7 @@ namespace Eclipse
         void Update()
         {
             float dt=Time.deltaTime;
+            knifeSkill=Mathf.Max(0,knifeSkill-dt);starSkill=Mathf.Max(0,starSkill-dt);
             cooldown=Mathf.Max(0,cooldown-dt);invulnerability=Mathf.Max(0,invulnerability-dt);NoticeTime=Mathf.Max(0,NoticeTime-dt);
             if(!player)return;
             if(lastRespawn!=player.RespawnSequence)
@@ -112,8 +116,9 @@ namespace Eclipse
                 if(pendingHit&&AttackProgress>=.34f)
                 {
                     pendingHit=false;
-                    if(ActiveWeapon==EclipseWeapon.Knife){Play(slash,.65f);arena.Melee(AttackFacing);}
-                    else{Play(throwSound,.65f);arena.Throw(AttackFacing);}
+                    int damage=AttackKind==EclipseAttackKind.Heavy?2:1;
+                    if(ActiveWeapon==EclipseWeapon.Knife){Play(slash,AttackKind==EclipseAttackKind.Normal ? .65f:.9f);arena.Melee(AttackFacing,damage,AttackKind);}
+                    else{Play(throwSound,.75f);arena.Throw(AttackFacing,damage,AttackKind);}
                 }
                 return;
             }
@@ -123,13 +128,19 @@ namespace Eclipse
                 if(k.digit1Key.wasPressedThisFrame&&HasKnife)Weapon=EclipseWeapon.Knife;
                 if(k.digit2Key.wasPressedThisFrame&&HasStar)Weapon=EclipseWeapon.Star;
             }
-            bool attack=(k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame);
+            bool skill=k!=null&&k.lKey.wasPressedThisFrame;
+            bool heavy=k!=null&&k.kKey.wasPressedThisFrame;
+            bool attack=skill||heavy||(k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame);
             if(!attack||cooldown>0||player.Dashing||player.KnockedBack)return;
             if(Weapon==EclipseWeapon.None){Show("Find a weapon first.");cooldown=.35f;return;}
+            if(skill&&SkillRemaining>0){Show("Skill recovering.");return;}
+            AttackKind=skill?EclipseAttackKind.Skill:heavy?EclipseAttackKind.Heavy:EclipseAttackKind.Normal;
             ActiveWeapon=Weapon;AttackFacing=player.Facing;
-            attackDuration=ActiveWeapon==EclipseWeapon.Knife ? .27f:.36f;
+            if(skill){if(Weapon==EclipseWeapon.Knife)knifeSkill=5f;else starSkill=6f;
+                Show(Weapon==EclipseWeapon.Knife?"CRIMSON WHIRL":"ROSE CONSTELLATION");}
+            attackDuration=skill ? .55f:heavy ? .46f:ActiveWeapon==EclipseWeapon.Knife ? .27f:.36f;
             attackTime=attackDuration;pendingHit=true;
-            cooldown=ActiveWeapon==EclipseWeapon.Knife ? .34f:.48f;
+            cooldown=skill ? .75f:heavy ? .65f:ActiveWeapon==EclipseWeapon.Knife ? .34f:.48f;
         }
         public bool Damage(float direction)
         {

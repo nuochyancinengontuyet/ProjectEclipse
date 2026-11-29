@@ -47,7 +47,7 @@ namespace Eclipse
             player=GetComponent<EclipsePlayer>();body=GetComponent<Rigidbody2D>();combat=GetComponent<EclipseCombat>();
             var artwork=new GameObject("Noa - hand drawn sprite animation");
             artwork.transform.SetParent(transform,false);
-            artwork.transform.localPosition=new Vector3(0,-.90f,0);
+            artwork.transform.localPosition=new Vector3(0,-GetComponent<BoxCollider2D>().size.y*.5f+.025f,0);
             visual=artwork.AddComponent<SpriteRenderer>();
             visual.sprite=poses[0];visual.sortingOrder=8;
             if(shared)visual.sharedMaterial=shared;

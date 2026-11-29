@@ -7,7 +7,7 @@ namespace Eclipse
     public sealed class EclipseArena : MonoBehaviour
     {
         sealed class Pickup { public SpriteRenderer sr; public Vector2 origin;public EclipseWeapon weapon; }
-        sealed class Projectile { public SpriteRenderer sr; public float direction,life,trailClock; }
+        sealed class Projectile { public SpriteRenderer sr; public Vector2 velocity; public int damage; public float radius,life,trailClock; }
         sealed class Slash { public SpriteRenderer sr; public float direction,life; }
         readonly List<Pickup> pickups=new List<Pickup>();
         readonly List<Projectile> projectiles=new List<Projectile>();
@@ -83,28 +83,58 @@ namespace Eclipse
             g.transform.position=new Vector3(x,floor+.42f,0);
             var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right);enemies.Add(e);
         }
-        public void Melee(float direction)
+        public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal)
         {
             Vector2 origin=combat.transform.position;
             var r=Art("Knife arc",arcSprite,origin+new Vector2(direction*.48f,.05f),3.2f,12);
             for(int i=0;i<3;i++)Echo(arcSprite,origin+new Vector2(direction*(.36f-i*.12f),.05f),3.2f-i*.22f,direction*(i*19-18),direction<0,.17f+i*.035f);
             r.flipX=direction<0;slashes.Add(new Slash{sr=r,direction=direction,life=.15f});
-            EclipseEnemy best=null;float bestDistance=2.0f;
+            EclipseEnemy best=null;float bestDistance=kind==EclipseAttackKind.Heavy?2.65f:2f;
+            bool spin=kind==EclipseAttackKind.Skill;
+            if(spin)
+            {
+                for(int i=0;i<8;i++)Echo(arcSprite,origin,4.6f,i*45,false,.32f);
+            }
+            else if(kind==EclipseAttackKind.Heavy)
+                for(int i=0;i<4;i++)Echo(arcSprite,origin+Vector2.right*direction*.6f,4.1f,direction*(i*18-27),direction<0,.28f);
             foreach(var enemy in enemies)
             {
                 if(!enemy||!enemy.Alive)continue;
                 Vector2 delta=(Vector2)enemy.transform.position-origin;
-                if(delta.x*direction<-.12f||Mathf.Abs(delta.y)>1.12f||Mathf.Abs(delta.x)>bestDistance)continue;
+                if(Mathf.Abs(delta.y)>1.45f)continue;
+                if(spin){if(delta.magnitude<=2.85f&&!Physics2D.Linecast(origin,enemy.transform.position,1<<0))enemy.Hit(delta.x>=0?1:-1,2);continue;}
+                if(delta.x*direction<-.12f||Mathf.Abs(delta.x)>bestDistance)continue;
                 if(Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;
                 best=enemy;bestDistance=Mathf.Abs(delta.x);
             }
-            if(best)best.Hit(direction);
+            if(best)best.Hit(direction,damage);
         }
-        public void Throw(float direction)
+        public void Throw(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal)
         {
-            Vector2 p=(Vector2)combat.transform.position+new Vector2(direction*.62f,.05f);
-            var r=Art("Flying rose star",combat.StarSprite,p,.48f,12);
-            projectiles.Add(new Projectile{sr=r,direction=direction,life=.75f});
+            var box=combat.GetComponent<BoxCollider2D>();
+            Vector2 p=new Vector2(combat.transform.position.x+direction*.36f,box.bounds.min.y+.52f);
+            Vector2 aim=Vector2.right*direction;
+            float best=10f;
+            foreach(var enemy in enemies)
+            {
+                if(!enemy||!enemy.Alive)continue;
+                Vector2 delta=(Vector2)enemy.GetComponent<BoxCollider2D>().bounds.center-p;
+                if(delta.x*direction<=0||Mathf.Abs(delta.y)>2.1f||delta.magnitude>=best)continue;
+                if(Physics2D.Linecast(p,p+delta,1<<0))continue;
+                best=delta.magnitude;aim=delta.normalized;
+            }
+            if(kind==EclipseAttackKind.Skill)
+            {
+                SpawnStar(p,aim,1,.55f,.14f);
+                SpawnStar(p,Quaternion.Euler(0,0,12)*aim,1,.48f,.14f);
+                SpawnStar(p,Quaternion.Euler(0,0,-12)*aim,1,.48f,.14f);
+            }
+            else SpawnStar(p,aim,damage,kind==EclipseAttackKind.Heavy ? .82f:.48f,kind==EclipseAttackKind.Heavy ? .25f:.16f);
+        }
+        void SpawnStar(Vector2 p,Vector2 aim,int damage,float size,float radius)
+        {
+            var r=Art("Flying rose star",combat.StarSprite,p,size,12);
+            projectiles.Add(new Projectile{sr=r,velocity=aim.normalized*14f,damage=damage,radius=radius,life=.85f});
         }
         void Update()
         {
@@ -136,13 +166,14 @@ namespace Eclipse
             for(int i=projectiles.Count-1;i>=0;i--)
             {
                 var p=projectiles[i];p.life-=dt;
-                Vector2 origin=p.sr.transform.position;Vector2 dir=Vector2.right*p.direction;
+                Vector2 origin=p.sr.transform.position;Vector2 dir=p.velocity.normalized;
                 p.trailClock-=dt;
                 if(p.trailClock<=0&&dt>0){p.trailClock=.026f;Echo(combat.StarSprite,origin,.48f,p.sr.transform.eulerAngles.z,false,.16f);}
-                float distance=14f*dt;
+                float distance=p.velocity.magnitude*dt;
+                float direction=Mathf.Sign(p.velocity.x);
                 bool struck=false;float nearest=distance+.01f;EclipseEnemy victim=null;
                 // Swept circle avoids tunneling; terrain also stops projectiles.
-                var hits=Physics2D.CircleCastAll(origin,.10f,dir,distance);
+                var hits=Physics2D.CircleCastAll(origin,p.radius,dir,distance);
                 foreach(var h in hits)
                 {
                     if(!h.collider||h.collider.gameObject==combat.gameObject)continue;
@@ -151,9 +182,9 @@ namespace Eclipse
                     if(!enemy&&h.collider.gameObject.layer!=0)continue;
                     if(h.distance<nearest){nearest=h.distance;victim=enemy;struck=true;}
                 }
-                if(struck&&victim)victim.Hit(p.direction);
+                if(struck&&victim)victim.Hit(direction,p.damage);
                 if(struck||p.life<=0){Destroy(p.sr.gameObject);projectiles.RemoveAt(i);continue;}
-                p.sr.transform.position=origin+dir*distance;p.sr.transform.Rotate(0,0,-p.direction*950*dt);
+                p.sr.transform.position=origin+dir*distance;p.sr.transform.Rotate(0,0,-direction*950*dt);
             }
         }
         void OnDestroy(){if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
