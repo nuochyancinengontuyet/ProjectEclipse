@@ -102,6 +102,12 @@ namespace Eclipse
             var r=g.AddComponent<SpriteRenderer>();r.sprite=sprite;r.sortingOrder=order;
             if(combat.Material)r.sharedMaterial=combat.Material;return r;
         }
+        public Sprite WeaponIcon(EclipseWeapon weapon)
+        {
+            if(weapon==EclipseWeapon.Knife)return combat.KnifeSprite;
+            if(weapon==EclipseWeapon.Star)return combat.StarSprite;
+            return weaponIcons.TryGetValue(weapon,out var sprite)?sprite:null;
+        }
         void AddPickup(EclipseWeapon weapon,float x,float y)
         {
             if(combat.Owns(weapon))return;

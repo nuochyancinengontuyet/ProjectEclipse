@@ -13,10 +13,16 @@ namespace Eclipse
             public RawImage image;
             public GameObject imageObject,fallbackObject;
             public UnityEngine.UI.Text fallback;
+            public Texture2D latin;
+            public string latinValue;
+            public bool latinBold;
         }
         static EclipseCanvasUi menu,hud;
         static Font font;
         static bool fontReady;
+        static Color32[] latinPixels;
+        static readonly int[][] advances={{15,19,22,40,31,46,37,13,19,19,24,40,15,17,15,16,31,31,31,31,31,31,31,31,31,31,16,16,40,40,40,25,48,33,33,34,37,30,28,37,36,14,14,31,27,41,36,38,29,38,33,30,29,35,33,47,33,29,33,19,16,19,40,24,24,29,30,26,30,30,17,30,30,13,13,28,13,47,30,29,30,30,20,25,19,30,28,39,28,28,25,31,16,31,40},
+            {17,22,25,40,33,48,42,15,22,22,25,40,18,20,18,18,33,33,33,33,33,33,33,33,33,33,19,19,40,40,40,28,48,37,37,35,40,33,33,39,40,18,18,37,31,48,40,41,35,41,37,35,33,39,37,53,37,35,35,22,18,22,40,24,24,32,34,28,34,33,21,34,34,16,16,32,16,50,34,33,34,34,24,29,23,34,31,44,31,31,28,34,18,34,40}};
         readonly List<Slot> slots=new List<Slot>();
         Canvas canvas;
         int used;
@@ -94,9 +100,40 @@ namespace Eclipse
             if(!s.image){s.imageObject=Child(s,"Image");s.image=s.imageObject.AddComponent<RawImage>();}
             s.image.enabled=true;s.image.texture=tex;s.image.color=color;s.image.uvRect=uv;s.image.raycastTarget=false;
         }
+        static bool LatinReady(string text)
+        {
+            foreach(char c in text)if(c<32||c>126)return false;
+            if(latinPixels!=null)return true;
+            var asset=Resources.Load<TextAsset>("Eclipse/EclipseLatinAtlas");if(!asset)return false;
+            var tex=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            if(!ImageConversion.LoadImage(tex,asset.bytes,false)||tex.width!=1024||tex.height!=768){Destroy(tex);return false;}
+            latinPixels=tex.GetPixels32();Destroy(tex);return true;
+        }
+        static Texture2D RasterLatin(string value,bool bold)
+        {
+            int style=bold?1:0,width=12;foreach(char c in value)width+=advances[style][c-32];
+            var pixels=new Color32[width*64];int pen=6;
+            foreach(char c in value){int index=c-32,sx=index%16*64,sy=(11-index/16-style*6)*64;
+                for(int y=0;y<64;y++)for(int x=0;x<64;x++){int dx=pen+x-5;if(dx<0||dx>=width)continue;byte alpha=latinPixels[(sy+y)*1024+sx+x].a;int at=y*width+dx;if(alpha>pixels[at].a)pixels[at]=new Color32(255,255,255,alpha);}
+                pen+=advances[style][index];}
+            var tex=new Texture2D(width,64,TextureFormat.RGBA32,false);tex.SetPixels32(pixels);tex.Apply();tex.filterMode=FilterMode.Bilinear;tex.wrapMode=TextureWrapMode.Clamp;return tex;
+        }
+        void LatinText(Rect r,string value,float size,Color color,bool bold,TextAnchor alignment)
+        {
+            float width=12;foreach(char c in value)width+=advances[bold?1:0][c-32];
+            float scale=Mathf.Min(size/48f,r.width/width,r.height/64f);float w=width*scale,h=64*scale;
+            int ax=(int)alignment%3,ay=(int)alignment/3;
+            var box=new Rect(r.x+(r.width-w)*ax*.5f,r.y+(r.height-h)*ay*.5f,w,h);
+            var s=Next(box);if(s.fallback)s.fallback.enabled=false;
+            if(!s.latin||s.latinValue!=value||s.latinBold!=bold){if(s.latin)Destroy(s.latin);s.latin=RasterLatin(value,bold);s.latinValue=value;s.latinBold=bold;}
+            if(!s.image){s.imageObject=Child(s,"Raster text");s.image=s.imageObject.AddComponent<RawImage>();}
+            s.image.enabled=true;s.image.texture=s.latin;s.image.color=color;s.image.uvRect=new Rect(0,0,1,1);s.image.raycastTarget=false;
+        }
+        void OnDestroy(){foreach(var s in slots)if(s.latin)Destroy(s.latin);}
         public void Text(Rect r,string value,float size,Color color,bool bold,TextAnchor alignment,Font alternate=null)
         {
             if(string.IsNullOrEmpty(value)||r.width<1||r.height<1)return;
+            if(!alternate&&LatinReady(value)){LatinText(r,value,size,color,bold,alignment);return;}
             PrepareFont();
             var s=Next(r);
             if(s.image)s.image.enabled=false;

@@ -256,6 +256,27 @@ namespace Eclipse
             Shape("Platform edge", new Vector2(x, y + height / 2), new Vector2(width, 0.035f), new Color(.37f,.09f,.17f), 1);
         }
 
+        void DrawEquipmentBar()
+        {
+            if(!combat||!arena||Event.current.type!=EventType.Repaint)return;
+            var ui=EclipseCanvasUi.Hud;var white=Texture2D.whiteTexture;
+            float scale=Mathf.Clamp(Screen.height/720f,.75f,1.5f);float slot=73*scale,gap=7*scale;
+            float width=slot*5+gap*4,x=(Screen.width-width)*.5f,y=Screen.height-slot-16*scale;
+            ui.Image(new Rect(x-9*scale,y-9*scale,width+18*scale,slot+18*scale),white,new Color(.025f,.025f,.065f,.87f),ScaleMode.StretchToFill);
+            for(int i=0;i<5;i++){
+                var weapon=(EclipseWeapon)(i+1);bool unlocked=combat.Owns(weapon),selected=combat.Weapon==weapon;
+                Rect r=new Rect(x+i*(slot+gap),y,slot,slot);
+                ui.Image(r,white,selected?Rose:new Color(.36f,.37f,.49f,.7f),ScaleMode.StretchToFill);
+                float edge=selected?3*scale:1.5f*scale;
+                ui.Image(new Rect(r.x+edge,r.y+edge,r.width-2*edge,r.height-2*edge),white,selected?new Color(.20f,.10f,.20f,.98f):new Color(.065f,.075f,.13f,.98f),ScaleMode.StretchToFill);
+                var icon=arena.WeaponIcon(weapon);
+                if(icon){Rect uv=icon.rect;uv=new Rect(uv.x/icon.texture.width,uv.y/icon.texture.height,uv.width/icon.texture.width,uv.height/icon.texture.height);ui.Image(new Rect(r.x+17*scale,r.y+10*scale,39*scale,39*scale),icon.texture,unlocked?Color.white:new Color(.65f,.65f,.75f,.22f),ScaleMode.StretchToFill,uv);}
+                ui.Text(new Rect(r.x+4*scale,r.y+3*scale,18*scale,18*scale),(i+1).ToString(),13*scale,selected?Rose:Color.white,true,TextAnchor.MiddleLeft);
+                string label=weapon==EclipseWeapon.Star?"STAR":weapon.ToString().ToUpperInvariant();if(weapon==EclipseWeapon.Knife)label="SWORD";
+                ui.Text(new Rect(r.x+2*scale,r.y+49*scale,r.width-4*scale,15*scale),label,11*scale,unlocked?Color.white:new Color(.66f,.68f,.76f),true,TextAnchor.MiddleCenter);
+                if(!unlocked)ui.Text(new Rect(r.x+3*scale,r.y+25*scale,r.width-6*scale,15*scale),"LOCKED",10*scale,new Color(.91f,.64f,.72f),true,TextAnchor.MiddleCenter);
+            }
+        }
         void OnGUI()
         {
             if(!player || (menu && menu.Visible)){if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Hud.Hide();return;}
@@ -288,7 +309,7 @@ namespace Eclipse
             if(combat&&combat.HasScythe)EclipseGlyphText.Draw(new Rect(24,207,500,26),"ECLIPSE ENERGY / "+combat.EclipseEnergy+"%",16,Rose);
             if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,234,350,25),"AIR STEP",19,Rose);
             if(roomNumber==2&&arena&&arena.BossHealth>0&&Mathf.Abs(player.transform.position.x-9.6f)<8f)
-                EclipseGlyphText.Draw(new Rect(0,Screen.height-115,Screen.width,32),"THE ECLIPSE WARDEN  /  "+arena.BossHealth+" / "+arena.BossMaxHealth,19,Rose,true,TextAnchor.MiddleCenter);
+                EclipseGlyphText.Draw(new Rect(0,Screen.height-200*Mathf.Clamp(Screen.height/720f,.75f,1.5f),Screen.width,32),"THE ECLIPSE WARDEN  /  "+arena.BossHealth+" / "+arena.BossMaxHealth,19,Rose,true,TextAnchor.MiddleCenter);
             string prompt="";
             if(roomNumber==1)
             {
@@ -318,9 +339,10 @@ namespace Eclipse
             }
             var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};
             center.normal.textColor=Rose;
-            if(prompt.Length>0)EclipseGlyphText.Draw(new Rect(0,Screen.height-78,Screen.width,35),prompt,18,Rose,true,TextAnchor.MiddleCenter);
+            if(prompt.Length>0)EclipseGlyphText.Draw(new Rect(0,Screen.height-116*Mathf.Clamp(Screen.height/720f,.75f,1.5f),Screen.width,35),prompt,18,Rose,true,TextAnchor.MiddleCenter);
             if(combat && combat.NoticeTime>0)EclipseGlyphText.Draw(new Rect(0,Screen.height*.32f,Screen.width,40),combat.Notice,18,Rose,true,TextAnchor.MiddleCenter);
             if(noticeTime>0)EclipseGlyphText.Draw(new Rect(0,Screen.height*.25f,Screen.width,40),notice,18,Rose,true,TextAnchor.MiddleCenter);
+            DrawEquipmentBar();
             if(transitioning)
             {
                 float alpha=transitionTime<.24f?transitionTime/.24f:1-(transitionTime-.24f)/.24f;
