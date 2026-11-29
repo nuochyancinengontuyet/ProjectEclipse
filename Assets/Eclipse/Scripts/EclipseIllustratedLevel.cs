@@ -120,16 +120,27 @@ namespace Eclipse
         }
         public void Focus(Transform actor){focus=actor;UpdateMasks();}
         public static Vector2 Pixel(float x,float y)=>new Vector2((x/1672f-.5f)*Width,Floor+(775-y)*Height/941f);
-        bool chestShown;
-        public void ShowOpenChest()
+        SpriteRenderer chestRenderer, rewardStar;
+        Sprite chestClosed,chestOpen,starSprite;
+        float starAge;
+        public void ShowChest(bool opened,bool claimed)
         {
-            if(chestShown)return;
-            var t=LoadLayer("OpenedChest");
-            if(!t)return;
-            var s=Sprite.Create(t,new Rect(0,0,t.width,t.height),new Vector2(.5f,0),t.width/2.05f);
-            ownedSprites.Add(s);
-            Draw("Opened treasure chest",s,Pixel(316,775),Vector2.one,-17);
-            chestShown=true;
+            if(!chestRenderer)
+            {
+                var t=LoadLayer("BlackChestReward");
+                if(!t||t.width!=768||t.height!=256){Debug.LogWarning("Black chest artwork missing.");return;}
+                chestClosed=Sprite.Create(t,new Rect(0,0,256,256),new Vector2(.5f,16f/256f),90f,0,SpriteMeshType.FullRect);
+                chestOpen=Sprite.Create(t,new Rect(256,0,256,256),new Vector2(.5f,16f/256f),90f,0,SpriteMeshType.FullRect);
+                starSprite=Sprite.Create(t,new Rect(512,0,256,256),new Vector2(.5f,.5f),256f,0,SpriteMeshType.FullRect);
+                ownedSprites.Add(chestClosed);ownedSprites.Add(chestOpen);ownedSprites.Add(starSprite);
+                chestRenderer=Draw("Black wooden treasure chest",chestClosed,Pixel(316,778),Vector2.one,-16);
+                rewardStar=Draw("Character exchange star",starSprite,Pixel(316,775)+Vector2.up*1.3f,Vector2.one,16);
+                rewardStar.enabled=false;
+            }
+            chestRenderer.sprite=opened?chestOpen:chestClosed;
+            bool reveal=opened&&!claimed;
+            if(reveal&&!rewardStar.enabled)starAge=0;
+            rewardStar.enabled=reveal;
         }
         void Solid(string label,params Vector2[] pixels)
         {
@@ -164,6 +175,15 @@ namespace Eclipse
         }
         void LateUpdate(){
             if(view && skyLayer) skyLayer.position=new Vector3(skyOrigin.x+view.transform.position.x*.66f,skyOrigin.y+(view.transform.position.y-skyOrigin.y)*.55f,0);
+            if(rewardStar&&rewardStar.enabled)
+            {
+                starAge+=Time.deltaTime;
+                float rise=Mathf.SmoothStep(0,1,Mathf.Clamp01(starAge/.65f));
+                rewardStar.transform.position=Pixel(316,775)+Vector2.up*(1.35f+rise*1.0f+Mathf.Sin(starAge*3)*.10f);
+                float size=.80f+.12f*Mathf.Sin(starAge*4);
+                rewardStar.transform.localScale=new Vector3(size,size,1);
+                rewardStar.color=new Color(1,1,1,Mathf.Clamp01(starAge*4));
+            }
             UpdateMasks();
         }
         void UpdateMasks()

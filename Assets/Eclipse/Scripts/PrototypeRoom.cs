@@ -15,7 +15,8 @@ namespace Eclipse
         EclipseIllustratedLevel level;
         GameObject roomRoot;
         int roomNumber=1, pendingRoom;
-        bool chestOpened, transitioning, switched;
+        bool chestOpened, chestStarClaimed, transitioning, switched;
+        public int CharacterStars {get;private set;}
         float transitionTime;
         string notice="";
         float noticeTime;
@@ -88,6 +89,8 @@ namespace Eclipse
             PlayerPrefs.SetInt("Eclipse.Save",1);
             PlayerPrefs.SetInt("Eclipse.Room",roomNumber);
             PlayerPrefs.SetInt("Eclipse.Chest",chestOpened?1:0);
+            PlayerPrefs.SetInt("Eclipse.ChestStarClaimed",chestStarClaimed?1:0);
+            PlayerPrefs.SetInt("Eclipse.CharacterStars",CharacterStars);
             PlayerPrefs.SetInt("Eclipse.Knife",combat.HasKnife?1:0);
             PlayerPrefs.SetInt("Eclipse.Star",combat.HasStar?1:0);
             PlayerPrefs.SetInt("Eclipse.Weapon",(int)combat.Weapon);
@@ -98,6 +101,8 @@ namespace Eclipse
         {
             int number=resume?Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Room",1),1,2):1;
             chestOpened=resume&&PlayerPrefs.GetInt("Eclipse.Chest",0)==1;
+            chestStarClaimed=resume&&PlayerPrefs.GetInt("Eclipse.ChestStarClaimed",0)==1;
+            CharacterStars=resume?Mathf.Max(0,PlayerPrefs.GetInt("Eclipse.CharacterStars",0)):0;
             combat.RestoreInventory(resume&&PlayerPrefs.GetInt("Eclipse.Knife",0)==1,
                 resume&&PlayerPrefs.GetInt("Eclipse.Star",0)==1,
                 resume?(EclipseWeapon)PlayerPrefs.GetInt("Eclipse.Weapon",0):EclipseWeapon.None,
@@ -116,7 +121,7 @@ namespace Eclipse
             roomRoot.transform.SetParent(transform,false);
             level=roomRoot.AddComponent<EclipseIllustratedLevel>();
             level.Build(view,material,number);
-            if(number==1&&chestOpened)level.ShowOpenChest();
+            if(number==1)level.ShowChest(chestOpened,chestStarClaimed);
             if(combat)BuildArena();
         }
         void BuildArena()
@@ -165,7 +170,12 @@ namespace Eclipse
             {
                 if(Near(316,775)&&!chestOpened)
                 {
-                    chestOpened=true;level.ShowOpenChest();SaveProgress();Notify("Moon Seal acquired. The gate is unlocked.");
+                    chestOpened=true;level.ShowChest(true,chestStarClaimed);SaveProgress();Notify("A character star appeared. Press E to collect.");
+                }
+                else if(Near(316,775)&&chestOpened&&!chestStarClaimed)
+                {
+                    chestStarClaimed=true;CharacterStars++;level.ShowChest(true,true);SaveProgress();
+                    Notify("Character Star +1. Saved for character exchange.");
                 }
                 else if(Near(1350,775,1.8f))
                 {
@@ -233,11 +243,12 @@ namespace Eclipse
                 EclipseGlyphText.Draw(new Rect(24,126,500,26),"WEAPON  /  "+(combat.Weapon==EclipseWeapon.None?"Unarmed":combat.Weapon==EclipseWeapon.Knife?"Knife (1)":"Throwing star (2)"),17,Color.white);
                 EclipseGlyphText.Draw(new Rect(24,153,600,26),"L SKILL / "+(combat.SkillRemaining>0?combat.SkillRemaining.ToString("0.0")+"s":"READY"),16,Rose);
             }
+            EclipseGlyphText.Draw(new Rect(Screen.width-240,18,220,34),"STARS  /  "+CharacterStars,20,Rose,true,TextAnchor.MiddleRight);
             if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,180,350,25),"AIR STEP",19,Rose);
             string prompt="";
             if(roomNumber==1)
             {
-                if(Near(316,775))prompt=chestOpened?"Chest opened":"[ E ] Open chest";
+                if(Near(316,775))prompt=!chestOpened?"[ E ] Open black chest":!chestStarClaimed?"[ E ] Collect Character Star":"Chest empty";
                 else if(Near(1350,775,1.8f))prompt=chestOpened?"[ E ] Enter Ruined Shrine":"[ E ] Locked gate";
                 else if(chestOpened&&player.transform.position.x<-13.2f&&player.transform.position.y<0)
                     prompt="Jump beside the left branch tip, then jump again at the apex.";
