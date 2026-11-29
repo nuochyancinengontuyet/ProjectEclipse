@@ -30,6 +30,19 @@ namespace Eclipse
         public EclipseAttackKind AttackKind {get;private set;}
         public float SkillRemaining=>Weapon==EclipseWeapon.Knife?knifeSkill:starSkill;
         bool pendingHit;
+        EclipseAttackKind bufferedAttack;
+        float attackBuffer, hitStop;
+        public int ImpactSequence {get;private set;}
+        public float ImpactStrength {get;private set;}
+        public void Impact(float strength)
+        {
+            ImpactSequence++;ImpactStrength=strength;
+            if(!player||!player.enabled||Time.timeScale<=0)return;
+            hitStop=Mathf.Max(hitStop,Mathf.Lerp(.035f,.075f,strength));
+            Time.timeScale=.12f;
+        }
+        void ClearHitStop(){if(hitStop>0&&Mathf.Approximately(Time.timeScale,.12f))Time.timeScale=1f;hitStop=0;}
+        public void DungeonNotice(string message){Show(message);}
         public EclipseWeapon ActiveWeapon {get;private set;}
         public float AttackFacing {get;private set;}
         public bool Attacking=>attackTime>0;
@@ -81,9 +94,9 @@ namespace Eclipse
             HasKnife=knife;HasStar=star;
             Weapon=Owns(selected)?selected:knife?EclipseWeapon.Knife:star?EclipseWeapon.Star:EclipseWeapon.None;
             Health=Mathf.Clamp(hp,1,MaxHealth); cooldown=0;invulnerability=0;NoticeTime=0;CancelAttack();
-            lastRespawn=player.RespawnSequence;
+            lastRespawn=player.RespawnSequence;attackBuffer=0;knifeSkill=starSkill=0;ClearHitStop();
         }
-        public void SetArena(EclipseArena value){arena=value;cooldown=0;CancelAttack();}
+        public void SetArena(EclipseArena value){arena=value;cooldown=0;attackBuffer=0;ClearHitStop();CancelAttack();}
         void CancelAttack(){attackTime=0;pendingHit=false;}
         public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star&&HasStar;
         public void Collect(EclipseWeapon weapon)
@@ -100,15 +113,20 @@ namespace Eclipse
         void Show(string message){Notice=message;NoticeTime=2.5f;}
         void Update()
         {
+            if(hitStop>0){hitStop-=Time.unscaledDeltaTime;if(hitStop<=0){if(Mathf.Approximately(Time.timeScale,.12f))Time.timeScale=1;hitStop=0;}}
+            if(!player||!player.enabled||!arena)return;
             float dt=Time.deltaTime;
+            attackBuffer=Mathf.Max(0,attackBuffer- dt);
+            var k=Keyboard.current;var m=Mouse.current;
+            if(k!=null&&k.lKey.wasPressedThisFrame){bufferedAttack=EclipseAttackKind.Skill;attackBuffer=.15f;}
+            else if(k!=null&&k.kKey.wasPressedThisFrame){bufferedAttack=EclipseAttackKind.Heavy;attackBuffer=.15f;}
+            else if((k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame)){bufferedAttack=EclipseAttackKind.Normal;attackBuffer=.15f;}
             knifeSkill=Mathf.Max(0,knifeSkill-dt);starSkill=Mathf.Max(0,starSkill-dt);
             cooldown=Mathf.Max(0,cooldown-dt);invulnerability=Mathf.Max(0,invulnerability-dt);NoticeTime=Mathf.Max(0,NoticeTime-dt);
-            if(!player)return;
             if(lastRespawn!=player.RespawnSequence)
             {
-                lastRespawn=player.RespawnSequence;Health=MaxHealth;invulnerability=1.15f;
+                lastRespawn=player.RespawnSequence;Health=MaxHealth;invulnerability=1.15f;attackBuffer=0;CancelAttack();
             }
-            if(!player.enabled||!arena)return;
             if(player.Dashing||player.KnockedBack)CancelAttack();
             if(Attacking)
             {
@@ -122,16 +140,15 @@ namespace Eclipse
                 }
                 return;
             }
-            var k=Keyboard.current;var m=Mouse.current;
             if(k!=null)
             {
                 if(k.digit1Key.wasPressedThisFrame&&HasKnife)Weapon=EclipseWeapon.Knife;
                 if(k.digit2Key.wasPressedThisFrame&&HasStar)Weapon=EclipseWeapon.Star;
             }
-            bool skill=k!=null&&k.lKey.wasPressedThisFrame;
-            bool heavy=k!=null&&k.kKey.wasPressedThisFrame;
-            bool attack=skill||heavy||(k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame);
-            if(!attack||cooldown>0||player.Dashing||player.KnockedBack)return;
+            if(attackBuffer<=0||cooldown>0||player.Dashing||player.KnockedBack)return;
+            bool skill=bufferedAttack==EclipseAttackKind.Skill;
+            bool heavy=bufferedAttack==EclipseAttackKind.Heavy;
+            attackBuffer=0;
             if(Weapon==EclipseWeapon.None){Show("Find a weapon first.");cooldown=.35f;return;}
             if(skill&&SkillRemaining>0){Show("Skill recovering.");return;}
             AttackKind=skill?EclipseAttackKind.Skill:heavy?EclipseAttackKind.Heavy:EclipseAttackKind.Normal;
@@ -146,7 +163,7 @@ namespace Eclipse
         {
             if(invulnerability>0||!player||!player.enabled)return false;
             Health=Mathf.Max(0,Health-1);DamageSequence++;invulnerability=.9f;
-            CancelAttack();Play(hit,.85f);player.ApplyKnockback(direction);
+            attackBuffer=0;CancelAttack();Play(hit,.85f);player.ApplyKnockback(direction);Impact(.65f);
             if(Health==0)
             {
                 player.RespawnAfterDeath();Health=MaxHealth;invulnerability=1.35f;
@@ -156,6 +173,7 @@ namespace Eclipse
         }
         void OnDestroy()
         {
+            ClearHitStop();
             if(art!=null)foreach(var s in art)if(s)Destroy(s);
             if(sheet)Destroy(sheet);
             foreach(var c in new[]{slash,throwSound,hit,pickup,warning})if(c)Destroy(c);

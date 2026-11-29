@@ -18,7 +18,11 @@ namespace Eclipse
         Texture2D arcTexture;
         readonly List<EclipseEnemy> enemies=new List<EclipseEnemy>();
         EclipseCombat combat;
-        public void Build(EclipseCombat owner,int room)
+        EclipseEnemy boss;
+        public bool BossDefeated=>boss&&boss.Defeated;
+        public int BossHealth=>boss?boss.Health:0;
+        public int BossMaxHealth=>boss?boss.MaxHealth:0;
+        public void Build(EclipseCombat owner,int room,bool bossCleared=false)
         {
             combat=owner;
             MakeArc();
@@ -27,7 +31,7 @@ namespace Eclipse
                 AddPickup(EclipseWeapon.Knife,-12.1f,EclipseIllustratedLevel.Floor+.55f);
                 AddPickup(EclipseWeapon.Star,7.1f,EclipseIllustratedLevel.Floor+.55f);
                 AddEnemy(-5.4f,EclipseIllustratedLevel.Floor,-7.1f,-4.1f);
-                AddEnemy(10.5f,EclipseIllustratedLevel.Floor,8.3f,12.7f);
+                AddEnemy(10.5f,EclipseIllustratedLevel.Floor,8.3f,12.7f,1);
             }
             else
             {
@@ -35,7 +39,7 @@ namespace Eclipse
                 AddPickup(EclipseWeapon.Star,-10.5f,floor+.55f);
                 AddPickup(EclipseWeapon.Knife,-8.7f,floor+.55f);
                 AddEnemy(-3.5f,floor,-6.4f,-1.1f);
-                AddEnemy(9.6f,floor,7.1f,12.5f);
+                if(!bossCleared)boss=AddEnemy(9.6f,floor,5.5f,13.5f,2);
             }
         }
         void MakeArc()
@@ -77,11 +81,11 @@ namespace Eclipse
             var r=Art(weapon.ToString()+" pickup",weapon==EclipseWeapon.Knife?combat.KnifeSprite:combat.StarSprite,pos,.92f,11);
             pickups.Add(new Pickup{sr=r,origin=pos,weapon=weapon});
         }
-        void AddEnemy(float x,float floor,float left,float right)
+        EclipseEnemy AddEnemy(float x,float floor,float left,float right,int variant=0)
         {
-            var g=new GameObject("Masked forest spirit (3 HP)");g.transform.SetParent(transform,false);
-            g.transform.position=new Vector3(x,floor+.42f,0);
-            var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right);enemies.Add(e);
+            var g=new GameObject(variant==2?"The Eclipse Warden":variant==1?"Shrine hunter":"Masked forest spirit");g.transform.SetParent(transform,false);
+            g.transform.position=new Vector3(x,floor+(variant==2 ? .72f:.42f),0);
+            var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right,variant);enemies.Add(e);return e;
         }
         public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal)
         {
@@ -140,6 +144,7 @@ namespace Eclipse
         {
             if(!combat||!combat.GetComponent<EclipsePlayer>().enabled)return;
             float dt=Time.deltaTime;
+            if(dt<=0)return;
             for(int i=trails.Count-1;i>=0;i--)
             {
                 var t=trails[i];t.life-=dt;

@@ -16,7 +16,7 @@ namespace Eclipse
         EclipsePlayer player;
         EclipseCombat combat;
         Rigidbody2D body;
-        float runClock, landingTime, echoClock;
+        float runClock, landingTime, echoClock, poseStretch;
         int lastLanding;
 
         public bool Build(Material shared)
@@ -81,7 +81,9 @@ namespace Eclipse
             visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):Color.white;
             float squash=landingTime>0 && player.Grounded ?
                 (.12f+.09f*player.LandingStrength)*Mathf.Pow(landingTime/.13f,2):0;
-            visual.transform.localScale=new Vector3(VisualScale*(1+squash*.4f),VisualScale*(1-squash),1);
+            float targetStretch=player.Dashing?-.10f:!player.Grounded?Mathf.Clamp(velocity.y*.009f,-.08f,.10f):0;
+            poseStretch=Mathf.MoveTowards(poseStretch,targetStretch,dt*1.8f);
+            visual.transform.localScale=new Vector3(VisualScale*(1+squash*.4f-poseStretch*.4f),VisualScale*(1-squash+poseStretch),1);
             landingTime=Mathf.Max(0,landingTime-dt);
             echoClock-=dt;
             if((player.Dashing||(attacking&&combat.AttackProgress>.23f))&&echoClock<=0&&dt>0)

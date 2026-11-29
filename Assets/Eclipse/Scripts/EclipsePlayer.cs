@@ -11,6 +11,8 @@ namespace Eclipse
         BoxCollider2D box;
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
         bool dashQueued, airDashUsed, airJumpUsed;
+        float dashBuffer;
+        bool jumpHeld;
         float jumpLock, knockbackTime;
         public bool KnockedBack=>knockbackTime>0;
         public int RespawnSequence { get; private set; }
@@ -40,8 +42,9 @@ namespace Eclipse
             axis = ((k.dKey.isPressed || k.rightArrowKey.isPressed) ? 1 : 0)
                  - ((k.aKey.isPressed || k.leftArrowKey.isPressed) ? 1 : 0);
             if (axis != 0 && !Dashing) facing = Mathf.Sign(axis);
+            jumpHeld=k.spaceKey.isPressed;
             if (k.spaceKey.wasPressedThisFrame) jumpBuffer = 0.13f;
-            if (k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame) dashQueued = true;
+            if (k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame) { dashQueued = true; dashBuffer=.12f; }
             if (k.rKey.wasPressedThisFrame || body.position.y < -12) RespawnAfterDeath();
         }
 
@@ -64,13 +67,14 @@ namespace Eclipse
                 knockbackTime=Mathf.Max(0,knockbackTime-dt);
                 body.gravityScale=3;dashQueued=false;jumpBuffer=0;return;
             }
-            if (dashQueued && cooldown <= 0 && !airDashUsed)
+            dashBuffer=Mathf.Max(0,dashBuffer-dt);
+            if (dashQueued && dashBuffer>0 && cooldown <= 0 && !airDashUsed)
             {
                 dashTime = 0.15f;
                 cooldown = 0.35f;
-                airDashUsed = true;
+                airDashUsed = true;dashQueued=false;dashBuffer=0;
             }
-            dashQueued = false;
+            if(dashBuffer<=0)dashQueued=false;
             if (Dashing)
             {
                 body.gravityScale = 0;
@@ -82,7 +86,8 @@ namespace Eclipse
             Vector2 v = body.linearVelocity;
             // Keep the rise familiar, but make descent more decisive.
             body.gravityScale = v.y < -0.05f && !grounded ? 5.4f : 3f;
-            v.x = Mathf.MoveTowards(v.x, speed * axis, (axis == 0 ? 125f : 100f) * dt);
+            v.x = Mathf.MoveTowards(v.x, speed * axis, (grounded ? (axis == 0 ? 125f : 100f) : 72f) * dt);
+            if(!jumpHeld && v.y>5f && jumpLock<=0 && !grounded) v.y=Mathf.MoveTowards(v.y,5f,38f*dt);
             if (jumpBuffer > 0 && (coyote > 0 || (!grounded && !airJumpUsed)))
             {
                 bool second = coyote <= 0;
@@ -140,7 +145,7 @@ namespace Eclipse
             body.gravityScale = 3;
             dashTime = cooldown = jumpBuffer = coyote = 0;
             airDashUsed = dashQueued = airJumpUsed = false;
-            jumpLock=knockbackTime=0; Grounded=false;
+            jumpLock=knockbackTime=dashBuffer=0; Grounded=false;
             incomingFallSpeed = 0;
         }
     }

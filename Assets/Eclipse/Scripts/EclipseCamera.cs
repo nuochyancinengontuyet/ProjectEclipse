@@ -6,7 +6,8 @@ namespace Eclipse
         public Transform target;
         Vector3 velocity, followPosition;
         EclipsePlayer player;
-        int lastLanding;
+        int lastLanding,lastImpact;
+        EclipseCombat combat;
         float shakeTime, shakeStrength;
         bool snap = true;
         public void SnapNextFrame(){snap=true;velocity=Vector3.zero;shakeTime=0;}
@@ -15,7 +16,7 @@ namespace Eclipse
             if (!target) return;
             if (!player)
             {
-                player = target.GetComponent<EclipsePlayer>();
+                player = target.GetComponent<EclipsePlayer>();combat=target.GetComponent<EclipseCombat>();
                 followPosition = transform.position;
             }
             if (player && lastLanding != player.LandingSequence)
@@ -24,11 +25,12 @@ namespace Eclipse
                 shakeTime = .12f;
                 shakeStrength = Mathf.Lerp(.035f,.12f,player.LandingStrength);
             }
+            if(combat&&lastImpact!=combat.ImpactSequence){lastImpact=combat.ImpactSequence;shakeTime=.12f;shakeStrength=Mathf.Lerp(.035f,.15f,combat.ImpactStrength);}
             var cam = GetComponent<Camera>();
             float halfW = cam.orthographicSize * cam.aspect;
             float halfH = cam.orthographicSize;
             float halfRoom = EclipseIllustratedLevel.Width * .5f + .8f;
-            float x = halfW >= halfRoom ? 0 : Mathf.Clamp(target.position.x + .65f, -halfRoom + halfW, halfRoom - halfW);
+            float x = halfW >= halfRoom ? 0 : Mathf.Clamp(target.position.x + (player ? player.Facing*.65f : .65f), -halfRoom + halfW, halfRoom - halfW);
             float lo = EclipseIllustratedLevel.Floor - EclipseIllustratedLevel.Height * (166f/941f) + halfH;
             float hi = EclipseIllustratedLevel.Floor + EclipseIllustratedLevel.Height * (775f/941f) - halfH;
             float y = lo > hi ? .14f : Mathf.Clamp(target.position.y + 1.05f, lo, hi);
@@ -37,7 +39,7 @@ namespace Eclipse
             else followPosition = Vector3.SmoothDamp(followPosition, destination, ref velocity, 0.16f);
             float offset = shakeTime > 0 ? -Mathf.Cos((.12f-shakeTime)*65f)*shakeStrength*(shakeTime/.12f) : 0;
             transform.position = followPosition + Vector3.up * offset;
-            shakeTime = Mathf.Max(0,shakeTime-Time.deltaTime);
+            shakeTime = Mathf.Max(0,shakeTime-Time.unscaledDeltaTime);
         }
     }
 }

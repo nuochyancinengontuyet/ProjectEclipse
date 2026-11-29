@@ -13,6 +13,9 @@ namespace Eclipse
         Camera view;
         EclipseCamera follow;
         EclipseIllustratedLevel level;
+        EclipseArena arena;
+        bool wardenCleared, memoryClaimed, memoryRevealed;
+        float lanternTime, lanternCooldown;
         GameObject roomRoot;
         int roomNumber=1, pendingRoom;
         bool chestOpened, chestStarClaimed, transitioning, switched;
@@ -91,6 +94,8 @@ namespace Eclipse
             PlayerPrefs.SetInt("Eclipse.Chest",chestOpened?1:0);
             PlayerPrefs.SetInt("Eclipse.ChestStarClaimed",chestStarClaimed?1:0);
             PlayerPrefs.SetInt("Eclipse.CharacterStars",CharacterStars);
+            PlayerPrefs.SetInt("Eclipse.WardenCleared",wardenCleared?1:0);
+            PlayerPrefs.SetInt("Eclipse.MemoryClaimed",memoryClaimed?1:0);
             PlayerPrefs.SetInt("Eclipse.Knife",combat.HasKnife?1:0);
             PlayerPrefs.SetInt("Eclipse.Star",combat.HasStar?1:0);
             PlayerPrefs.SetInt("Eclipse.Weapon",(int)combat.Weapon);
@@ -103,6 +108,9 @@ namespace Eclipse
             chestOpened=resume&&PlayerPrefs.GetInt("Eclipse.Chest",0)==1;
             chestStarClaimed=resume&&PlayerPrefs.GetInt("Eclipse.ChestStarClaimed",0)==1;
             CharacterStars=resume?Mathf.Max(0,PlayerPrefs.GetInt("Eclipse.CharacterStars",0)):0;
+            wardenCleared=resume&&PlayerPrefs.GetInt("Eclipse.WardenCleared",0)==1;
+            memoryClaimed=resume&&PlayerPrefs.GetInt("Eclipse.MemoryClaimed",0)==1;
+            lanternTime=lanternCooldown=0;
             combat.RestoreInventory(resume&&PlayerPrefs.GetInt("Eclipse.Knife",0)==1,
                 resume&&PlayerPrefs.GetInt("Eclipse.Star",0)==1,
                 resume?(EclipseWeapon)PlayerPrefs.GetInt("Eclipse.Weapon",0):EclipseWeapon.None,
@@ -116,7 +124,7 @@ namespace Eclipse
 
         void BuildRoom(int number)
         {
-            roomNumber=number;
+            roomNumber=number;memoryRevealed=false;lanternTime=0;
             roomRoot=new GameObject(number==1?"01 - Crimson Forest":"02 - Ruined Shrine");
             roomRoot.transform.SetParent(transform,false);
             level=roomRoot.AddComponent<EclipseIllustratedLevel>();
@@ -126,8 +134,8 @@ namespace Eclipse
         }
         void BuildArena()
         {
-            var arena=roomRoot.AddComponent<EclipseArena>();
-            arena.Build(combat,roomNumber);
+            arena=roomRoot.AddComponent<EclipseArena>();
+            arena.Build(combat,roomNumber,wardenCleared);
             combat.SetArena(arena);
         }
         bool Near(float pixelX,float pixelY,float dx=1.35f,float dy=1.60f)
@@ -165,7 +173,16 @@ namespace Eclipse
                 }
                 return;
             }
-            var k=Keyboard.current;if(k==null||!k.eKey.wasPressedThisFrame)return;
+            if(arena&&arena.BossDefeated&&!wardenCleared){wardenCleared=true;CharacterStars++;SaveProgress();Notify("Warden defeated / Character Star +1");}
+            lanternTime=Mathf.Max(0,lanternTime-Time.deltaTime);lanternCooldown=Mathf.Max(0,lanternCooldown-Time.deltaTime);
+            var k=Keyboard.current;
+            if(k!=null&&k.fKey.wasPressedThisFrame&&lanternCooldown<=0)
+            {
+                lanternTime=4f;lanternCooldown=7f;Notify("LANTERN / Hidden memories respond to light.");
+            }
+            if(roomNumber==2&&!memoryClaimed&&lanternTime>0&&Near(855,594,3f,3f))memoryRevealed=true;
+            level.SetLantern(lanternTime>0,roomNumber==2&&memoryRevealed&&!memoryClaimed);
+            if(k==null||!k.eKey.wasPressedThisFrame)return;
             if(roomNumber==1)
             {
                 if(Near(316,775)&&!chestOpened)
@@ -186,7 +203,8 @@ namespace Eclipse
             else
             {
                 if(Near(85,727,1.65f))BeginTransition(1);
-                else if(Near(1575,727,1.7f))Notify("The next shrine passage is sealed for now.");
+                else if(memoryRevealed&&!memoryClaimed&&Near(855,594)){memoryClaimed=true;CharacterStars++;level.SetLantern(lanternTime>0,false);SaveProgress();Notify("Hidden memory recovered / Character Star +1");}
+                else if(Near(1575,727,1.7f))Notify(wardenCleared?"The Warden's seal is broken. Next region in development.":"Defeat the Eclipse Warden first.");
             }
         }
         void BeginTransition(int next)
@@ -245,7 +263,10 @@ namespace Eclipse
                 EclipseGlyphText.Draw(new Rect(24,153,600,26),"L SKILL / "+(combat.SkillRemaining>0?combat.SkillRemaining.ToString("0.0")+"s":"READY"),16,Rose);
             }
             EclipseGlyphText.Draw(new Rect(Screen.width-240,18,220,34),"STARS  /  "+CharacterStars,20,Rose,true,TextAnchor.MiddleRight);
-            if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,180,350,25),"AIR STEP",19,Rose);
+            EclipseGlyphText.Draw(new Rect(24,180,500,26),"F LANTERN / "+(lanternTime>0?"ACTIVE "+lanternTime.ToString("0.0")+"s":lanternCooldown>0?lanternCooldown.ToString("0.0")+"s":"READY"),16,Rose);
+            if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,207,350,25),"AIR STEP",19,Rose);
+            if(roomNumber==2&&arena&&arena.BossHealth>0&&Mathf.Abs(player.transform.position.x-9.6f)<8f)
+                EclipseGlyphText.Draw(new Rect(0,Screen.height-115,Screen.width,32),"THE ECLIPSE WARDEN  /  "+arena.BossHealth+" / "+arena.BossMaxHealth,19,Rose,true,TextAnchor.MiddleCenter);
             string prompt="";
             if(roomNumber==1)
             {
@@ -257,6 +278,8 @@ namespace Eclipse
             else
             {
                 if(Near(85,727,1.65f))prompt="[ E ] Return to Crimson Forest";
+                else if(memoryRevealed&&!memoryClaimed&&Near(855,594))prompt="[ E ] Recover hidden memory";
+                else if(!memoryClaimed&&!memoryRevealed&&Near(855,594,3f,3f))prompt="[ F ] Illuminate the shrine";
                 else if(Near(1575,727,1.7f))prompt="[ E ] Inspect sealed passage";
             }
             var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};

@@ -137,6 +137,19 @@ namespace Eclipse
         SpriteRenderer chestRenderer, rewardStar;
         Sprite chestClosed,chestOpen,starSprite;
         float starAge;
+        bool lanternActive;
+        float lanternBlend;
+        SpriteRenderer memoryMarker;
+        public void SetLantern(bool active,bool reveal)
+        {
+            lanternActive=active;
+            if(reveal&&!memoryMarker)
+            {
+                var sprite=MakeMask(64,(u,v)=>{float r=Mathf.Abs(u)+Mathf.Abs(v);return new Color(.67f,.86f,1f,Mathf.Clamp01((.85f-r)*3f));});
+                memoryMarker=Draw("Hidden memory crystal",sprite,Pixel(855,594)+Vector2.up*.55f,new Vector2(.55f,.75f),16);
+            }
+            if(memoryMarker)memoryMarker.enabled=reveal;
+        }
         public void ShowChest(bool opened,bool claimed)
         {
             if(!chestRenderer)
@@ -198,6 +211,8 @@ namespace Eclipse
                 rewardStar.transform.localScale=new Vector3(size,size,1);
                 rewardStar.color=new Color(1,1,1,Mathf.Clamp01(starAge*4));
             }
+            lanternBlend=Mathf.MoveTowards(lanternBlend,lanternActive?1f:0f,Time.deltaTime*4f);
+            if(memoryMarker&&memoryMarker.enabled)memoryMarker.transform.position=Pixel(855,594)+Vector2.up*(.55f+.09f*Mathf.Sin(Time.time*3f));
             UpdateMasks();
         }
         void UpdateMasks()
@@ -206,7 +221,8 @@ namespace Eclipse
             darkness.position=new Vector3(focus.position.x,focus.position.y+.30f,0);
             float h=view.orthographicSize*2;
             float w=h*view.aspect;
-            darkness.localScale=new Vector3(Mathf.Max(18,w*2.0f),Mathf.Max(15,h*2.0f),1);
+            float expansion=Mathf.Lerp(1f,1.85f,lanternBlend);
+            darkness.localScale=new Vector3(Mathf.Max(18,w*2.0f)*expansion,Mathf.Max(15,h*2.0f)*expansion,1);
             edgeShade.position=new Vector3(view.transform.position.x,view.transform.position.y,0);
             edgeShade.localScale=new Vector3(w*1.01f,h*1.01f,1);
         }
