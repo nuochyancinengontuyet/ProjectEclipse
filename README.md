@@ -2,7 +2,7 @@
 
 Original 2D psychological Metroidvania, built in Unity 6.6 (6000.6.11f1), URP 2D.
 
-## v0.1 — Movement prototype
+## v0.2 — Gothic character prototype
 
 1. In GitHub Desktop, Fetch origin and Pull origin.
 2. Open the project in Unity and wait for scripts to compile.
@@ -16,7 +16,7 @@ Original 2D psychological Metroidvania, built in Unity 6.6 (6000.6.11f1), URP 2D
 | Shift | Dash (one per airborne period) |
 | R | Reset position |
 
-The original SampleScene is untouched. The menu creates a separate prototype scene locally. The room is built at Play time using temporary abstract art. This iteration focuses on movement, jump buffering, coyote time, dash and camera following, not final visuals or combat.
+The original SampleScene is untouched. The menu creates a separate prototype scene locally. The room is built at Play time. v0.2 introduces Noa, an original illustrated gothic prototype with procedural idle, run, air and dash poses, hair/cape motion, dash echoes and a layered parallax sky. These are draft visuals, not finished frame-by-frame animation. Movement remains unchanged.
 
 ## Next
-Character design, original visual direction, animation, combat and interconnected rooms.
+Refine art and animation, menu UI, combat and interconnected rooms.

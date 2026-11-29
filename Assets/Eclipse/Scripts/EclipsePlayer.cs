@@ -13,6 +13,8 @@ namespace Eclipse
         bool dashQueued, airDashUsed;
         Vector2 spawn;
         public bool Dashing => dashTime > 0;
+        public float Facing => facing;
+        public bool Grounded { get; private set; }
 
         void Awake()
         {
@@ -41,6 +43,7 @@ namespace Eclipse
             bool grounded = body.linearVelocity.y <= 0.05f && Physics2D.BoxCast(
                 new Vector2(b.center.x, b.min.y + 0.06f),
                 new Vector2(b.size.x * 0.85f, 0.08f), 0, Vector2.down, 0.12f, 1 << 0);
+            Grounded = grounded;
             coyote = grounded ? 0.12f : Mathf.Max(0, coyote - dt);
             if (grounded && !Dashing) airDashUsed = false;
             cooldown = Mathf.Max(0, cooldown - dt);
