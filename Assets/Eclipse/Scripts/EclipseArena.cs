@@ -18,6 +18,8 @@ namespace Eclipse
         readonly List<Spark> sparks=new List<Spark>();
         Sprite arcSprite,arrowSprite,edgeSprite,pickupGlow;
         Texture2D pickupGlowTexture;
+        readonly Dictionary<int,Sprite> attackShapes=new Dictionary<int,Sprite>();
+        readonly Dictionary<Sprite,Sprite> attackRims=new Dictionary<Sprite,Sprite>();
         readonly RaycastHit2D[] projectileHits=new RaycastHit2D[32];
         ContactFilter2D projectileFilter;
         Texture2D inventoryAtlas;
@@ -37,6 +39,7 @@ namespace Eclipse
         {
             combat=owner;
             MakeArc();MakeLanternIcon();LoadInventoryIcons();MakePickupGlow();
+            foreach(int id in new[]{0,1,2,3,4,5,10,11,12,13,14,20,21,22,23,24,25,26})AttackShape(id);
             projectileFilter=new ContactFilter2D();projectileFilter.SetLayerMask((1<<0)|(1<<2));projectileFilter.useTriggers=false;
             MakeWeaponIcon(EclipseWeapon.Axe);MakeWeaponIcon(EclipseWeapon.Bow);MakeWeaponIcon(EclipseWeapon.Scythe);MakeArrow();
             if(room==1)
@@ -82,9 +85,9 @@ namespace Eclipse
         Color WeaponTint(){var w=combat.ActiveWeapon;return w==EclipseWeapon.Axe?new Color(1,.52f,.14f):w==EclipseWeapon.Scythe?new Color(.65f,.28f,1):w==EclipseWeapon.Bow?new Color(.22f,.75f,1):w==EclipseWeapon.Star?new Color(1,.36f,.68f):new Color(1,.13f,.28f);}
         void AddEdge(SpriteRenderer sr)
         {
-            if(sr.sprite!=arcSprite||!edgeSprite)return;
+            Sprite edge;if(sr.sprite==arcSprite)edge=edgeSprite;else if(!attackRims.TryGetValue(sr.sprite,out edge))return;if(!edge)return;
             var g=new GameObject("Subtle slash rim");g.transform.SetParent(sr.transform,false);
-            var rim=g.AddComponent<SpriteRenderer>();rim.sprite=edgeSprite;rim.flipX=sr.flipX;
+            var rim=g.AddComponent<SpriteRenderer>();rim.sprite=edge;rim.flipX=sr.flipX;
             rim.sortingLayerID=sr.sortingLayerID;rim.sortingOrder=sr.sortingOrder+1;
             rim.sharedMaterial=sr.sharedMaterial;SetEdgeOpacity(sr,rim);
         }
@@ -134,6 +137,66 @@ namespace Eclipse
             float edge=Mathf.Clamp01(1-Mathf.Abs(u-(center+half*.70f))/.012f)*taper*opacity;
             rim=Mathf.Max(rim,edge);
         }
+        // Each pose has its own authored shape, not a rotated copy of one crescent.
+        struct Stroke {public Vector2[] points;public float width,opacity;}
+        static Stroke Line(float width,float opacity,params float[] xy)
+        {
+            var pts=new Vector2[xy.Length/2];for(int i=0;i<pts.Length;i++)pts[i]=new Vector2(xy[i*2],xy[i*2+1]);
+            return new Stroke{points=pts,width=width,opacity=opacity};
+        }
+        Stroke[] Pattern(int id)
+        {
+            switch(id)
+            {
+                case 0:return new[]{Line(.105f,1,-.12f,.90f,.30f,.52f,.48f,.05f,.32f,-.48f,-.02f,-.92f),Line(.035f,.72f,.05f,.80f,.42f,.46f,.57f,-.18f,.28f,-.75f)};
+                case 1:return new[]{Line(.095f,1,-.82f,.20f,-.26f,.32f,.36f,.20f,.91f,-.08f),Line(.037f,.7f,-.66f,.03f,-.08f,.07f,.73f,-.23f)};
+                case 2:return new[]{Line(.10f,1,.92f,.34f,.31f,.02f,-.28f,-.10f,-.85f,-.03f),Line(.042f,.72f,.80f,.08f,.18f,-.19f,-.65f,-.24f)};
+                case 3:return new[]{Line(.11f,1,-.88f,-.65f,-.32f,-.28f,.20f,.16f,.92f,.76f),Line(.038f,.8f,-.78f,-.84f,.02f,-.15f,.80f,.52f),Line(.024f,.6f,-.36f,-.44f,.42f,.29f,.96f,.48f)};
+                case 4:return new[]{Line(.17f,1,-.20f,.92f,.38f,.46f,.48f,-.08f,.19f,-.84f),Line(.055f,.65f,.06f,.76f,.57f,.10f,.43f,-.69f)};
+                case 5:return new[]{Line(.10f,1,-.90f,-.12f,-.48f,.48f,.14f,.65f,.78f,.26f,.94f,-.20f),Line(.08f,.8f,.87f,-.18f,.35f,-.61f,-.38f,-.56f,-.88f,-.18f)};
+                case 10:return new[]{Line(.18f,1,-.22f,.93f,.40f,.49f,.56f,-.18f,.32f,-.88f),Line(.064f,.65f,.02f,.78f,.61f,.29f,.56f,-.67f)};
+                case 11:return new[]{Line(.16f,1,-.91f,.09f,-.37f,.32f,.38f,.28f,.94f,-.18f),Line(.055f,.75f,-.63f,-.16f,.12f,-.08f,.86f,-.36f)};
+                case 12:return new[]{Line(.15f,1,-.61f,-.77f,-.13f,-.40f,.35f,.01f,.63f,.54f,.40f,.91f),Line(.045f,.7f,-.46f,-.83f,.20f,-.35f,.75f,.36f)};
+                case 13:return new[]{Line(.21f,1,-.12f,.93f,.49f,.49f,.56f,-.21f,.17f,-.88f),Line(.07f,.85f,-.64f,-.82f,-.10f,-.69f,.42f,-.79f,.94f,-.59f),Line(.04f,.7f,-.42f,-.94f,.12f,-.86f,.80f,-.94f)};
+                case 14:return new[]{Line(.15f,1,-.94f,-.55f,-.52f,-.40f,-.22f,-.52f,.02f,-.06f,.30f,-.43f,.62f,-.23f,.95f,-.34f),Line(.055f,.8f,-.86f,-.76f,-.27f,-.65f,.36f,-.72f,.95f,-.58f)};
+                case 20:return new[]{Line(.11f,1,-.91f,.36f,-.16f,.46f,.49f,.18f,.92f,-.40f),Line(.03f,.72f,-.66f,.13f,.24f,.17f,.82f,-.57f)};
+                case 21:return new[]{Line(.10f,1,-.65f,-.87f,-.09f,-.58f,.48f,-.10f,.77f,.55f,.51f,.91f),Line(.037f,.75f,-.43f,-.85f,.38f,-.42f,.86f,.39f)};
+                case 22:return new[]{Line(.14f,1,-.48f,.93f,.14f,.72f,.59f,.29f,.51f,-.47f,.02f,-.90f),Line(.043f,.7f,.01f,.79f,.75f,.17f,.48f,-.70f)};
+                case 23:return new[]{Line(.11f,1,.93f,.62f,.47f,.14f,-.22f,-.19f,-.90f,-.13f),Line(.04f,.7f,.71f,.32f,.04f,-.17f,-.73f,-.43f)};
+                case 24:return new[]{Line(.13f,1,-.95f,-.40f,-.26f,-.24f,.43f,.14f,.97f,.48f),Line(.055f,.84f,-.84f,-.66f,.03f,-.36f,.92f,.16f),Line(.04f,.72f,-.68f,-.08f,.14f,.31f,.88f,.72f)};
+                case 25:return new[]{Line(.19f,1,-.90f,.20f,-.34f,.72f,.41f,.74f,.92f,.18f,.59f,-.65f),Line(.06f,.75f,-.67f,.03f,-.15f,.46f,.58f,.34f,.78f,-.45f)};
+                default:return new[]{Line(.15f,1,-.94f,.03f,-.60f,.63f,.03f,.85f,.67f,.58f,.94f,-.04f),Line(.12f,.85f,.94f,-.04f,.56f,-.66f,-.08f,-.82f,-.72f,-.48f,-.94f,.03f),Line(.035f,.65f,-.55f,-.60f,.48f,.60f),Line(.035f,.65f,-.58f,.54f,.54f,-.55f)};
+            }
+        }
+        Sprite AttackShape(int id)
+        {
+            if(attackShapes.TryGetValue(id,out var cached))return cached;
+            const int n=128;var body=new Color32[n*n];var rim=new Color32[n*n];var strokes=Pattern(id);
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+            {
+                Vector2 p=new Vector2((x+.5f)/n*2-1,(y+.5f)/n*2-1);float a=0,e=0;
+                foreach(var stroke in strokes)for(int j=0;j<stroke.points.Length-1;j++)
+                {
+                    Vector2 start=stroke.points[j],d=stroke.points[j+1]-start;float t=Mathf.Clamp01(Vector2.Dot(p-start,d)/d.sqrMagnitude);
+                    float progress=(j+t)/(stroke.points.Length-1);float taper=Mathf.Pow(Mathf.Max(0,Mathf.Sin(progress*Mathf.PI)),.80f);
+                    float width=stroke.width*taper*(.72f+.28f*Mathf.Repeat(progress*7f,1f));
+                    float distance=Vector2.Distance(p,start+d*t);
+                    a=Mathf.Max(a,Mathf.Clamp01((width-distance)/.015f)*stroke.opacity);
+                    e=Mathf.Max(e,Mathf.Clamp01(1-Mathf.Abs(distance-width*.80f)/.013f)*taper*stroke.opacity);
+                }
+                body[y*n+x]=new Color(1,1,1,a);rim[y*n+x]=new Color(1,1,1,e);
+            }
+            var bt=new Texture2D(n,n,TextureFormat.RGBA32,false);bt.SetPixels32(body);bt.Apply();bt.filterMode=FilterMode.Bilinear;iconTextures.Add(bt);
+            var et=new Texture2D(n,n,TextureFormat.RGBA32,false);et.SetPixels32(rim);et.Apply();et.filterMode=FilterMode.Bilinear;iconTextures.Add(et);
+            var sprite=Sprite.Create(bt,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
+            var edge=Sprite.Create(et,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
+            attackShapes[id]=sprite;attackRims[sprite]=edge;return sprite;
+        }
+        void PoseEffect(int id,Vector2 origin,float facing,float size,float duration,Color tint)
+        {
+            var sprite=AttackShape(id);var sr=Art("Pose-specific slash "+id,sprite,origin,size,12);sr.flipX=facing<0;sr.color=tint;AddEdge(sr);
+            trails.Add(new Trail{sr=sr,life=duration,duration=duration});
+        }
         void Echo(Sprite sprite,Vector2 position,float size,float angle,bool flip,float duration)
         {
             var r=Art("Crimson attack trail",sprite,position,size,10);
@@ -182,21 +245,12 @@ namespace Eclipse
         public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0,bool visualOnly=false)
         {
             Vector2 origin=combat.transform.position;
-            var r=Art("Knife arc",arcSprite,origin+new Vector2(direction*.48f,.05f),3.2f,12);AddEdge(r);
-            for(int i=0;i<3;i++)Echo(arcSprite,origin+new Vector2(direction*(.36f-i*.12f),.05f),3.2f-i*.22f,direction*(i*19-18),direction<0,.17f+i*.035f);
-            float angle=combo==0?65:combo==1?8:combo==2?-8:-42;
-            float sweep=combo==0?150:combo==1?-100:combo==2?110:145;
-            r.flipX=direction<0;FadeEdge(r);slashes.Add(new Slash{sr=r,direction=direction,life=.15f,angle=angle,sweep=sweep});
-            if(kind==EclipseAttackKind.Normal&&combo==3)for(int i=0;i<3;i++)Echo(arcSprite,origin+Vector2.right*direction*.58f,3.6f,direction*(i*40-40),direction<0,.24f);
+            int style=kind==EclipseAttackKind.Heavy?4:kind==EclipseAttackKind.Skill?5:Mathf.Clamp(combo,0,3);
+            float size=kind==EclipseAttackKind.Skill?5f:kind==EclipseAttackKind.Heavy?3.9f:combo==3?4.5f:3.3f;
+            PoseEffect(style,origin+Vector2.right*direction*(kind==EclipseAttackKind.Skill?0:.75f),direction,size,.21f,WeaponTint());
             Burst(origin+Vector2.right*direction*.65f,direction,kind==EclipseAttackKind.Normal?5:10,false);
             EclipseEnemy best=null;float bestDistance=kind==EclipseAttackKind.Heavy?2.65f:kind==EclipseAttackKind.Normal&&combo==3?2.35f:2f;
             bool spin=kind==EclipseAttackKind.Skill;
-            if(spin)
-            {
-                for(int i=0;i<8;i++)Echo(arcSprite,origin,4.6f,i*45,false,.32f);
-            }
-            else if(kind==EclipseAttackKind.Heavy)
-                for(int i=0;i<4;i++)Echo(arcSprite,origin+Vector2.right*direction*.6f,4.1f,direction*(i*18-27),direction<0,.28f);
             if(visualOnly)return;
             foreach(var enemy in enemies)
             {
@@ -227,13 +281,11 @@ namespace Eclipse
             bool scythe=weapon==EclipseWeapon.Scythe;
             float range=scythe?(skill?5f:heavy?3.4f:2.7f):(skill?4.1f:heavy?2.8f:2.2f);
             int damage=skill?(scythe?4:3):heavy?3:scythe?(combo==4?3:1):2;
-            int arcs=skill?8:heavy?5:3;
             Color tint=scythe?new Color(.67f,.23f,1,.8f):new Color(1,.56f,.19f,.8f);
-            for(int i=0;i<arcs;i++){
-                var sr=Art("Weapon crescent",arcSprite,origin+Vector2.right*facing*.5f,range*1.7f,12);sr.flipX=facing<0;sr.transform.rotation=Quaternion.Euler(0,0,skill?i*45:facing*((i-1)*25+combo*12));sr.color=tint;AddEdge(sr);trails.Add(new Trail{sr=sr,life=.24f+i*.025f,duration=.24f+i*.025f});
-            }
+            int style=scythe?(skill?26:heavy?25:20+Mathf.Clamp(combo,0,4)):(skill?14:heavy?13:10+Mathf.Clamp(combo,0,2));
+            PoseEffect(style,origin+Vector2.right*facing*(skill?0:.65f),facing,range*1.55f,skill ? .33f:.24f,tint);
             Burst(origin+Vector2.right*facing*.8f,facing,skill?24:12,false);
-            if(weapon==EclipseWeapon.Axe&&skill){Vector2 point=origin+Vector2.right*facing*1.15f;var wave=Art("Rift shockwave",arcSprite,point,1.9f,12);wave.flipX=facing<0;wave.color=new Color(1,.65f,.23f,.85f);AddEdge(wave);projectiles.Add(new Projectile{sr=wave,velocity=Vector2.right*facing*9f,damage=2,radius=.40f,life=.55f,arrow=true});}
+            if(weapon==EclipseWeapon.Axe&&skill){Vector2 point=origin+Vector2.right*facing*1.15f;var wave=Art("Rift shockwave",AttackShape(14),point,1.9f,12);wave.flipX=facing<0;wave.color=new Color(1,.65f,.23f,.85f);AddEdge(wave);projectiles.Add(new Projectile{sr=wave,velocity=Vector2.right*facing*9f,damage=2,radius=.40f,life=.55f,arrow=true});}
             foreach(var enemy in enemies){if(!enemy||!enemy.Alive)continue;Vector2 d=(Vector2)enemy.transform.position-origin;if(Mathf.Abs(d.y)>1.65f||d.magnitude>range||(!skill&&d.x*facing<-.15f)||Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;if(enemy.Hit(d.x>=0?1:-1,damage)){Burst(enemy.transform.position,facing,16,true);combat.GainEnergy(5);}}
         }
         public void FinisherSweep(Vector2 from,Vector2 to,float facing,HashSet<EclipseEnemy> hit)
@@ -351,6 +403,6 @@ namespace Eclipse
                 p.sr.transform.position=origin+dir*distance;if(!p.arrow)p.sr.transform.Rotate(0,0,-direction*950*dt);
             }
         }
-        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);if(pickupGlow)Destroy(pickupGlow);if(pickupGlowTexture)Destroy(pickupGlowTexture);if(edgeSprite)Destroy(edgeSprite);if(edgeTexture)Destroy(edgeTexture);if(inventoryIcons!=null)foreach(var icon in inventoryIcons)if(icon)Destroy(icon);if(inventoryAtlas)Destroy(inventoryAtlas);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
+        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);foreach(var sprite in attackShapes.Values)if(sprite)Destroy(sprite);foreach(var sprite in attackRims.Values)if(sprite)Destroy(sprite);if(pickupGlow)Destroy(pickupGlow);if(pickupGlowTexture)Destroy(pickupGlowTexture);if(edgeSprite)Destroy(edgeSprite);if(edgeTexture)Destroy(edgeTexture);if(inventoryIcons!=null)foreach(var icon in inventoryIcons)if(icon)Destroy(icon);if(inventoryAtlas)Destroy(inventoryAtlas);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
     }
 }
