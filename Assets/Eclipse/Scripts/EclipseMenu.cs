@@ -388,7 +388,7 @@ namespace Eclipse
             Text(new Rect(220,y,800,42),"CONTROLS",25,Paper);
             Text(new Rect(220,y+47,880,40),"A/D  Move     SPACE  Jump x2     SHIFT  Dash",23,Paper,false);
             Text(new Rect(220,y+87,880,40),"J / LMB  Attack     K  Heavy     L  Skill",23,Paper,false);
-            Text(new Rect(220,y+127,900,40),"E  Interact     1-5  Weapon     ESC  Pause     R  Respawn",22,Paper,false);
+            Text(new Rect(220,y+127,900,40),"E Interact    1-5 Weapon    F / 6 Lantern    ESC Pause    R Respawn",22,Paper,false);
         }
         // Submenu controls stay calm: a single sliding selection indicator and no glitch.
         int ChoicePair(Rect r,string left,string right,float selection)

@@ -10,7 +10,8 @@ namespace Eclipse
         public const float Floor=-2.5f;
         public static Vector2 EntryPixel(int room)=>new Vector2(85,room==1?775:727);
         public static Vector2 ExitPixel(int room)=>room==1?new Vector2(1135,500):room==2?new Vector2(1445,430):room==3?new Vector2(1380,365):new Vector2(1090,470);
-        SpriteRenderer exitGate;
+        SpriteRenderer exitGate,exitArch,entryArch;
+        float gateReveal, chestReveal;
         readonly List<SpriteRenderer> driftingDust=new List<SpriteRenderer>();
         readonly List<Vector2> dustOrigins=new List<Vector2>();
         readonly List<SpriteRenderer> fogLayers=new List<SpriteRenderer>();
@@ -146,11 +147,13 @@ namespace Eclipse
                 float x=Mathf.Abs(u),y=(v+1)*.5f;
                 float d=y<.65f?x:Mathf.Sqrt(x*x+Mathf.Pow((y-.65f)*2.8f,2));
                 float a=Mathf.Clamp01(1-Mathf.Abs(d-.78f)*14);
-                return new Color(.77f,.43f,.57f,a*.8f);
+                float inner=d<.72f?1f:0f;float ornament=Mathf.Abs(Mathf.Repeat(y*7,1)-.5f)<.04f ? .10f:0;
+                float shine=Mathf.Clamp01(1-x)*Mathf.Sin(y*Mathf.PI);return new Color(.24f+shine*.38f,.12f+shine*.12f,.32f+shine*.30f,Mathf.Clamp01(a*.8f+inner*(.62f+ornament)));
             });
             Vector2 entry=EntryPixel(room),exit=ExitPixel(room);
             Draw("Entry gate",gate,Pixel(entry.x,entry.y-80),new Vector2(1.75f,3),-8);
             exitGate=Draw("Hidden exit gate",gate,Pixel(exit.x,exit.y-80),new Vector2(1.75f,3),-8);
+            var gateAtlas=LoadLayer("EclipseRuinsDecor");if(gateAtlas&&gateAtlas.width==1024&&gateAtlas.height==512){var arch=Sprite.Create(gateAtlas,new Rect(0,256,256,256),new Vector2(.5f,16f/256f),256,0,SpriteMeshType.FullRect);ownedSprites.Add(arch);entryArch=Draw("Entrance carved arch",arch,Pixel(entry.x,entry.y),new Vector2(3.4f,3.9f),-7);exitArch=Draw("Hidden carved arch",arch,Pixel(exit.x,exit.y),new Vector2(3.4f,3.9f),-7);exitArch.enabled=false;}
             exitGate.enabled=false;
             var motes=MakeMask(32,(u,v)=>{float r=Mathf.Sqrt(u*u+v*v);return new Color(.85f,.72f,.94f,Mathf.Pow(Mathf.Clamp01(1-r),2));});
             var random=new System.Random(room*193);for(int i=0;i<40;i++){Vector2 p=Pixel((float)random.NextDouble()*1672,(float)random.NextDouble()*800);float size=.045f+(float)random.NextDouble()*.12f;dustOrigins.Add(p);driftingDust.Add(Draw("Floating dust",motes,p,new Vector2(size,size),-3));}
@@ -228,6 +231,7 @@ namespace Eclipse
                 rewardStar.enabled=false;
             }
             chestRenderer.sprite=opened?chestOpen:chestClosed;
+            chestRenderer.enabled=chestReveal>.01f;
             bool reveal=opened&&!claimed;
             if(reveal&&!rewardStar.enabled)starAge=0;
             rewardStar.enabled=reveal;
@@ -274,7 +278,7 @@ namespace Eclipse
                 rewardStar.transform.position=Pixel(316,775)+Vector2.up*( .60f+rise*.65f+Mathf.Sin(starAge*3)*.10f);
                 float size=.46f+.06f*Mathf.Sin(starAge*4);
                 rewardStar.transform.localScale=new Vector3(size,size,1);
-                rewardStar.color=new Color(1,1,1,Mathf.Clamp01(starAge*4));
+                rewardStar.color=new Color(1,1,1,Mathf.Clamp01(starAge*4)*chestReveal);
             }
             lanternBlend=Mathf.MoveTowards(lanternBlend,lanternActive?1f:0f,Time.deltaTime*4f);
             if(memoryMarker&&memoryMarker.enabled)memoryMarker.transform.position=MemoryPoint+Vector2.up*(.55f+.09f*Mathf.Sin(Time.time*3f));
@@ -283,7 +287,8 @@ namespace Eclipse
         void UpdateMasks()
         {
             if(!view||!focus)return;
-            if(exitGate)exitGate.enabled=Vector2.Distance(focus.position,exitGate.transform.position)<5.0f;
+            if(exitGate){float target=Vector2.Distance(focus.position,exitGate.transform.position)<4.0f?1:0;gateReveal=Mathf.MoveTowards(gateReveal,target,Time.deltaTime*3f);exitGate.enabled=gateReveal>.01f;exitGate.color=new Color(1,1,1,gateReveal);if(exitArch){exitArch.enabled=exitGate.enabled;exitArch.color=exitGate.color;}}
+            if(chestRenderer){float target=Vector2.Distance(focus.position,chestRenderer.transform.position)<2.8f?1:0;chestReveal=Mathf.MoveTowards(chestReveal,target,Time.deltaTime*4f);chestRenderer.enabled=chestReveal>.01f;chestRenderer.color=new Color(1,1,1,chestReveal);}
             darkness.position=new Vector3(focus.position.x,focus.position.y+.30f,0);
             float h=view.orthographicSize*2;
             float w=h*view.aspect;

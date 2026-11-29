@@ -68,6 +68,15 @@ namespace Eclipse
             texture.filterMode=FilterMode.Bilinear;texture.wrapMode=TextureWrapMode.Clamp;
             var frames=new Sprite[rows*4];for(int i=0;i<frames.Length;i++)frames[i]=Sprite.Create(texture,new Rect((i%4)*256,(rows-1-i/4)*256,256,256),new Vector2(.5f,16f/256f),150f,0,SpriteMeshType.FullRect);return frames;
         }
+        // Pixel anchors measured at the center of the bow in each release pose (frame 3).
+        public Vector2 BowReleasePoint(EclipseAttackKind kind,int combo,float facing)
+        {
+            int row=kind==EclipseAttackKind.Heavy?3:kind==EclipseAttackKind.Skill?4:Mathf.Clamp(combo,0,2);
+            Vector2[] anchors={new Vector2(167,146),new Vector2(153,138),new Vector2(153,98),new Vector2(153,106),new Vector2(143,86)};
+            Vector2 pixel=anchors[row];Vector3 local=new Vector3((pixel.x-128)/150f*Mathf.Sign(facing),(240-pixel.y)/150f,0);
+            if(visual)return visual.transform.TransformPoint(local);
+            return transform.position+new Vector3(facing*.55f,.48f,0);
+        }
         void LateUpdate()
         {
             if(!visual||!player||!body)return;

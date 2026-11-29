@@ -17,6 +17,7 @@ namespace Eclipse
         sealed class Spark { public SpriteRenderer sr;public Vector2 velocity; public float life,maxLife; }
         readonly List<Spark> sparks=new List<Spark>();
         Sprite arcSprite,arrowSprite,glowSprite;
+        public Sprite LanternIcon {get;private set;}
         Texture2D glowTexture;
         Material additive;
         sealed class Glow {public SpriteRenderer sr;public float life,maxLife,size;public Color tint;}
@@ -33,7 +34,7 @@ namespace Eclipse
         public void Build(EclipseCombat owner,int room,bool bossCleared=false)
         {
             combat=owner;
-            MakeArc();MakeGlow();
+            MakeArc();MakeGlow();MakeLanternIcon();
             MakeWeaponIcon(EclipseWeapon.Axe);MakeWeaponIcon(EclipseWeapon.Bow);MakeWeaponIcon(EclipseWeapon.Scythe);MakeArrow();
             if(room==1)
             {
@@ -63,6 +64,7 @@ namespace Eclipse
             }
         }
         void MakeArrow(){const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;bool core=Mathf.Abs(v)<.06f&&u>-.84f&&u<.83f;bool head=u>.40f&&u<.87f&&Mathf.Abs(v)<(.87f-u)*.47f;bool feather=u<-.48f&&u>-.83f&&Mathf.Abs(v)<.15f;float glow=Mathf.Clamp01(1-Mathf.Abs(v)*5)*Mathf.Clamp01(1-Mathf.Abs(u));p[y*n+x]=core||head||feather?new Color(.86f,.96f,1):new Color(.25f,.63f,1,glow*.32f);}t.SetPixels(p);t.Apply();iconTextures.Add(t);arrowSprite=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);}
+        void MakeLanternIcon(){const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;bool ring=Mathf.Abs(Mathf.Sqrt(u*u+(v-.66f)*(v-.66f))-.16f)<.04f;bool frame=Mathf.Abs(u)<.46f&&v>-.65f&&v<.40f;bool border=frame&&(Mathf.Abs(u)>.36f||v<-.52f||v>.32f);bool roof=v>.40f&&v<.55f&&Mathf.Abs(u)<(.64f-v)*2.3f;float glow=Mathf.Clamp01(1-Mathf.Sqrt(u*u+(v+.12f)*(v+.12f))*2);p[y*n+x]=ring||border||roof?new Color(.91f,.63f,.52f):frame?new Color(1,.52f,.32f,.25f+glow*.75f):Color.clear;}t.SetPixels(p);t.Apply();iconTextures.Add(t);LanternIcon=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);}
         void MakeWeaponIcon(EclipseWeapon weapon)
         {
             const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var pixels=new Color[n*n];
@@ -172,7 +174,8 @@ namespace Eclipse
             bool skill=kind==EclipseAttackKind.Skill,heavy=kind==EclipseAttackKind.Heavy;
             if(weapon==EclipseWeapon.Bow)
             {
-                Vector2 p=origin+Vector2.right*facing*.45f;
+                var artwork=combat.GetComponent<EclipseSpriteCharacter>();
+                Vector2 p=artwork?artwork.BowReleasePoint(kind,combo,facing):origin+new Vector2(facing*.55f,.48f);
                 Vector2 aim=Vector2.right*facing;float nearest=14f;
                 foreach(var enemy in enemies){if(!enemy||!enemy.Alive)continue;Vector2 d=(Vector2)enemy.transform.position-p;if(d.x*facing<=0||Mathf.Abs(d.y)>3||d.magnitude>=nearest||Physics2D.Linecast(p,p+d,1<<0))continue;nearest=d.magnitude;aim=d.normalized;}
                 if(skill){Vector2 center=p+aim*Mathf.Min(nearest,4.5f);for(int i=-2;i<=2;i++){Vector2 start=center+new Vector2(i*.65f,3.2f);if(!Physics2D.OverlapCircle(start,.12f,1<<0))SpawnStar(start,Vector2.down,1,.58f,.15f,19f,true);}}
@@ -306,6 +309,6 @@ namespace Eclipse
                 p.sr.transform.position=origin+dir*distance;if(!p.arrow)p.sr.transform.Rotate(0,0,-direction*950*dt);
             }
         }
-        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);if(additive)Destroy(additive);if(glowSprite)Destroy(glowSprite);if(glowTexture)Destroy(glowTexture);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
+        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);if(additive)Destroy(additive);if(glowSprite)Destroy(glowSprite);if(glowTexture)Destroy(glowTexture);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
     }
 }
