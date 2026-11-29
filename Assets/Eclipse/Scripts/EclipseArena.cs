@@ -90,30 +90,49 @@ namespace Eclipse
         }
         void SetEdgeOpacity(SpriteRenderer sr,SpriteRenderer rim)
         {
-            Color c=Color.Lerp(sr.color,Color.white,.32f);c.a=sr.color.a*.53f;rim.color=c;rim.flipX=sr.flipX;
+            Color c=Color.Lerp(sr.color,Color.white,.22f);c.a=sr.color.a*.46f;rim.color=c;rim.flipX=sr.flipX;
         }
         void FadeEdge(SpriteRenderer sr){if(sr.transform.childCount>0){var rim=sr.transform.GetChild(0).GetComponent<SpriteRenderer>();if(rim)SetEdgeOpacity(sr,rim);}}
+        // Original angular, tapered manga-style streaks, with a restrained edge highlight.
         void MakeArc()
         {
-            const int n=128;
+            const int n=256;
             edgeTexture=new Texture2D(n,n,TextureFormat.RGBA32,false);
-            var edges=new Color32[n*n];
             arcTexture=new Texture2D(n,n,TextureFormat.RGBA32,false);
-            var pixels=new Color32[n*n];
+            var edges=new Color32[n*n];var pixels=new Color32[n*n];
             for(int y=0;y<n;y++)for(int x=0;x<n;x++)
             {
                 float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;
-                float angle=Mathf.Atan2(v,u)*Mathf.Rad2Deg;
-                float radius=Mathf.Sqrt(u*u+v*v);
-                float taper=Mathf.Clamp01(1-Mathf.Abs(angle)/105f);
-                float width=.18f*taper+.025f;
-                float d=Mathf.Abs(radius-.78f);float alpha=Mathf.Clamp01(1-d/width)*taper;
-                float rim=Mathf.Abs(radius-(.78f+width*.64f));float edge=Mathf.Clamp01(1-rim/.020f)*taper;edges[y*n+x]=new Color(1,1,1,edge);
-                pixels[y*n+x]=new Color(1,1,1,alpha);
+                float body=0,rim=0;
+                // Main stroke: asymmetric curved blade with long pointed ends.
+                SlashBand(u,v,-.92f,.92f,.32f,.49f,.105f,1f,0f,ref body,ref rim);
+                // Separate short, jagged ribbons break up the silhouette.
+                SlashBand(u,v,-.57f,.90f,.12f,.47f,.060f,.79f,.14f,ref body,ref rim);
+                SlashBand(u,v,-.88f,.24f,.08f,.39f,.042f,.60f,-.06f,ref body,ref rim);
+                SlashBand(u,v,.08f,.97f,.53f,.34f,.037f,.66f,.08f,ref body,ref rim);
+                SlashBand(u,v,-.96f,-.06f,.34f,.30f,.028f,.55f,-.10f,ref body,ref rim);
+                pixels[y*n+x]=new Color(1,1,1,Mathf.Clamp01(body));
+                edges[y*n+x]=new Color(1,1,1,Mathf.Clamp01(rim));
             }
             arcTexture.SetPixels32(pixels);arcTexture.Apply();arcTexture.filterMode=FilterMode.Bilinear;
             arcSprite=Sprite.Create(arcTexture,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
-            edgeTexture.SetPixels32(edges);edgeTexture.Apply();edgeTexture.filterMode=FilterMode.Bilinear;edgeSprite=Sprite.Create(edgeTexture,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
+            edgeTexture.SetPixels32(edges);edgeTexture.Apply();edgeTexture.filterMode=FilterMode.Bilinear;
+            edgeSprite=Sprite.Create(edgeTexture,new Rect(0,0,n,n),new Vector2(.5f,.5f),n,0,SpriteMeshType.FullRect);
+        }
+        static void SlashBand(float u,float v,float low,float high,float baseX,float bend,float width,float opacity,float slant,ref float body,ref float rim)
+        {
+            float t=(v-low)/(high-low);if(t<=0||t>=1)return;
+            float taper=Mathf.Pow(Mathf.Sin(t*Mathf.PI),.78f);
+            // Intentional sharp notches; they are baked into the texture, not animated flicker.
+            float tooth=Mathf.Repeat(t*5.0f,1f);
+            float jag=Mathf.Lerp(.60f,1.18f,tooth);
+            float center=baseX+bend*taper+slant*(t-.5f);
+            float half=width*taper*jag;
+            float dist=Mathf.Abs(u-center);
+            float mask=Mathf.Clamp01((half-dist)/.012f)*opacity;
+            body=Mathf.Max(body,mask);
+            float edge=Mathf.Clamp01(1-Mathf.Abs(u-(center+half*.70f))/.012f)*taper*opacity;
+            rim=Mathf.Max(rim,edge);
         }
         void Echo(Sprite sprite,Vector2 position,float size,float angle,bool flip,float duration)
         {
