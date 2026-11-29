@@ -55,7 +55,7 @@ namespace Eclipse
             var ruin=MakeMask(256,(u,v)=>{
                 float x=(u+1)*.5f,y=(v+1)*.5f;
                 float cell=Mathf.Repeat(x*4,1)-.5f;
-                float arch=y<.57f?Mathf.Abs(cell)<.30f:Mathf.Sqrt(cell*cell+Mathf.Pow((y-.57f)*1.8f,2))<.30f;
+                bool arch=y<.57f?Mathf.Abs(cell)<.30f:Mathf.Sqrt(cell*cell+Mathf.Pow((y-.57f)*1.8f,2))<.30f;
                 float edge=Mathf.Sin(x*97)*.025f+Mathf.Sin(x*31)*.035f;
                 bool body=y<.86f+edge&&y>.02f&&!arch;
                 return new Color(.06f,.035f,.08f,body ? .9f:0);
