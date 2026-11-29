@@ -34,16 +34,7 @@ namespace Eclipse
             if(poster)
             {
                 greyPoster=CopyTint(poster);
-                softPoster=new Texture2D(128,72,TextureFormat.RGBA32,false);
-                var pixels=new Color[128*72];
-                for(int y=0;y<72;y++)for(int x=0;x<128;x++)
-                {
-                    Color c=Color.clear;
-                    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)
-                        c+=poster.GetPixelBilinear(Mathf.Clamp01((x+i)/127f),Mathf.Clamp01((y+j)/71f));
-                    pixels[y*128+x]=c/9f;
-                }
-                softPoster.SetPixels(pixels);softPoster.Apply();softPoster.filterMode=FilterMode.Bilinear;owned.Add(softPoster);
+                softPoster=BuildGlassTexture(poster);
             }
             strip=new Texture2D(128,1,TextureFormat.RGBA32,false);
             for(int x=0;x<128;x++)strip.SetPixel(x,0,new Color(1,1,1,.89f*Mathf.SmoothStep(1,0,x/127f)));
@@ -76,6 +67,53 @@ namespace Eclipse
             var t=new Texture2D(2,2,TextureFormat.RGBA32,false);
             if(!ImageConversion.LoadImage(t,bytes.bytes,false)){Destroy(t);return null;}
             t.filterMode=FilterMode.Bilinear;t.wrapMode=TextureWrapMode.Clamp;owned.Add(t);return t;
+        }
+        // A moderate separable blur, sampled only inside the glass panels.
+        Texture2D BuildGlassTexture(Texture2D source)
+        {
+            int w=Mathf.Min(960,source.width),h=Mathf.Max(1,Mathf.RoundToInt(w*(float)source.height/source.width));
+            var a=new Color[w*h];var b=new Color[w*h];
+            for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+                a[y*w+x]=source.GetPixelBilinear((x+.5f)/w,(y+.5f)/h);
+            int[] weights={1,4,6,4,1};
+            for(int pass=0;pass<2;pass++)
+            {
+                for(int y=0;y<h;y++)for(int x=0;x<w;x++)
+                {
+                    Color sum=Color.clear;
+                    for(int k=-2;k<=2;k++)
+                    {
+                        int sx=Mathf.Clamp(x+(pass==0?k*2:0),0,w-1);
+                        int sy=Mathf.Clamp(y+(pass==1?k*2:0),0,h-1);
+                        sum+=a[sy*w+sx]*weights[k+2];
+                    }
+                    b[y*w+x]=sum/16f;
+                }
+                var swap=a;a=b;b=swap;
+            }
+            var tex=new Texture2D(w,h,TextureFormat.RGBA32,false);
+            tex.SetPixels(a);tex.Apply();tex.filterMode=FilterMode.Bilinear;
+            tex.wrapMode=TextureWrapMode.Clamp;owned.Add(tex);return tex;
+        }
+        void Glass(Rect r)
+        {
+            if(Event.current.type!=EventType.Repaint)return;
+            if(softPoster)
+            {
+                // Match the same centered crop as the sharp 1280x720 background.
+                float aspect=(float)poster.width/poster.height, target=1280f/720;
+                float u=Mathf.Min(1,target/aspect),v=Mathf.Min(1,aspect/target);
+                var uv=new Rect((1-u)*.5f+r.x/1280*u,
+                    (1-v)*.5f+(1-r.yMax/720)*v,r.width/1280*u,r.height/720*v);
+                EclipseCanvasUi.Menu.Image(NativeRect(r),softPoster,Color.white,ScaleMode.StretchToFill,uv);
+            }
+            Fill(r,new Color(.055f,.045f,.10f,.60f));
+            Fill(new Rect(r.x,r.y,r.width,1),new Color(1,.8f,.83f,.58f));
+            Fill(new Rect(r.x,r.yMax-1,r.width,1),new Color(1,.55f,.65f,.29f));
+            Fill(new Rect(r.x,r.y,1,r.height),new Color(1,.7f,.8f,.34f));
+            Fill(new Rect(r.xMax-1,r.y,1,r.height),new Color(1,.7f,.8f,.34f));
+            Fill(new Rect(r.x,r.y,28,2),Salmon);
+            Fill(new Rect(r.xMax-28,r.yMax-2,28,2),Salmon);
         }
         Texture2D CopyTint(Texture2D source)
         {
@@ -194,8 +232,10 @@ namespace Eclipse
             }
             else
             {
-                Image(canvas,softPoster?softPoster:poster);
-                Fill(canvas,new Color(.24f,.025f,.10f,.83f));
+                Image(canvas,poster);
+                Fill(canvas,new Color(.045f,.025f,.08f,.12f));
+                Glass(page==Page.Memories?new Rect(205,170,870,465):new Rect(205,190,870,435));
+                Glass(new Rect(205,22,870,145));
                 SubHeader();
                 if(page==Page.Settings)Settings();
                 if(page==Page.Memories)Memories();
@@ -258,7 +298,7 @@ namespace Eclipse
                 Fill(new Rect(0,y,1280,5),new Color(Salmon.r,Salmon.g,Salmon.b,.7f));
             }
         }
-        bool MenuButton(Rect r,string label,bool enabled=true)
+        bool MenuButton(Rect r,string label,bool enabled=true,bool glass=false,bool selected=false)
         {
             bool hover=enabled&&wipe<0&&r.Contains(Event.current.mousePosition);
             if(hover&&hoveredKey!=label){hoveredKey=label;hoverStart=Time.unscaledTime;}
@@ -274,20 +314,26 @@ namespace Eclipse
                     Fill(new Rect(r.x+r.width*.52f-i,r.y-i,r.width*.32f+i*2,r.height+i*2),new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,a*.48f));
                 }
             }
-            Image(r,strip,ScaleMode.StretchToFill);
+            if(glass)
+            {
+                Fill(r,new Color(.8f,.65f,.85f,hover?.20f:selected?.16f:.07f));
+                Fill(new Rect(r.x,r.y,r.width,1),new Color(1,.8f,.85f,selected?.75f:.26f));
+                Fill(new Rect(r.x,r.y,2,r.height),selected?Salmon:new Color(1,.8f,.85f,.26f));
+            }
+            else Image(r,strip,ScaleMode.StretchToFill);
             Fill(new Rect(r.x,r.y+r.height-1,r.width*.89f,1),new Color(Paper.r,Paper.g,Paper.b,.38f));
             for(int i=0;i<3;i++)Fill(new Rect(r.x+8+i*11,r.y+5+i*11,r.width*.75f-i*18,1),new Color(Blue.r,Blue.g,Blue.b,.11f));
             Rect textRect=new Rect(r.x+20,r.y,r.width-20,r.height);
-            if(!hover)Text(textRect,label,27,enabled?Navy:new Color(.43f,.44f,.5f));
+            if(!hover)Text(textRect,label,glass?22:27,enabled?(glass?(selected?Salmon:Paper):Navy):new Color(.43f,.44f,.5f));
             else
             {
                 float age=t-hoverStart;
                 float burst=age<.23f?1:Mathf.Repeat(t,1.7f)<.09f ? .65f : .20f;
                 float dx=(1.0f+burst*3)*Mathf.Sin(t*83);
                 // Color-channel separation is beneath a stable, crisp primary label.
-                Text(new Rect(textRect.x-2-dx,textRect.y-1,textRect.width,textRect.height),label,23,new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,.84f));
-                Text(new Rect(textRect.x+2+dx,textRect.y+1,textRect.width,textRect.height),label,23,new Color(SignalRed.r,SignalRed.g,SignalRed.b,.86f));
-                Text(textRect,label,23,Navy);
+                Text(new Rect(textRect.x-2-dx,textRect.y-1,textRect.width,textRect.height),label,glass?22:23,new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,.84f));
+                Text(new Rect(textRect.x+2+dx,textRect.y+1,textRect.width,textRect.height),label,glass?22:23,new Color(SignalRed.r,SignalRed.g,SignalRed.b,.86f));
+                Text(textRect,label,glass?22:23,glass?Paper:Navy);
                 Fill(new Rect(r.x,r.y,3,r.height),SignalRed);
                 Fill(new Rect(r.x+4,r.y+r.height-2,r.width*.69f,2),SignalGreen);
                 float scan=Mathf.Repeat(age*1.45f,1);
@@ -302,7 +348,7 @@ namespace Eclipse
                 }
                 for(int i=0;i<4;i++)
                 {
-                    float x=r.x+r.width-40+i*13+Mathf.Sin(t*4+i)*9;
+                    float x=r.x+r.width-45+i*10+Mathf.Sin(t*4+i)*5;
                     float y=r.y+9+Mathf.Cos(t*3+i)*12;
                     Fill(new Rect(x,y,i==0?9:5,i==0?9:5),i%2==0?SignalRed:SignalGreen);
                 }
@@ -320,8 +366,7 @@ namespace Eclipse
             int n=Mathf.Min(a.Length,Mathf.FloorToInt((page==Page.Settings?Mathf.Repeat(pageAge,4):pageAge)*28));
             Text(new Rect(0,131,1280,34),a.Substring(0,n),20,Paper,false,TextAnchor.MiddleCenter);
             var r=new Rect(1090,32,145,42);
-            Text(r,"RETURN  /",22,r.Contains(Event.current.mousePosition)?Salmon:Paper,true,TextAnchor.MiddleRight);
-            if(wipe<0&&Hit(r))Go(Page.Home);
+            if(expanded==null&&MenuButton(r,"RETURN /",true,true))Go(Page.Home);
         }
         void Settings()
         {
@@ -332,9 +377,16 @@ namespace Eclipse
             y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
             Text(new Rect(220,y,350,42),"MASTER VOLUME",25,Paper);
             var track=new Rect(580,y+18,370,8);
-            Fill(track,new Color(.55f,.52f,.56f));
-            Fill(new Rect(track.x,track.y,track.width*volume,track.height),Paper);
-            Fill(new Rect(track.x+track.width*volume-8,track.y-6,16,20),Navy);
+            bool volumeHover=wipe<0&&new Rect(track.x-10,track.y-15,track.width+20,38).Contains(Event.current.mousePosition);
+            Fill(track,new Color(.75f,.70f,.78f,.38f));
+            Fill(new Rect(track.x,track.y,track.width*volume,track.height),volumeHover?SignalRed:Salmon);
+            float knob=track.x+track.width*volume;
+            if(volumeHover)
+            {
+                for(int i=6;i>0;i--)Fill(new Rect(knob-8-i,track.y-6-i,16+i*2,20+i*2),new Color(SignalGreen.r,SignalGreen.g,SignalGreen.b,.035f));
+                Fill(new Rect(track.x,track.y+track.height,track.width*volume,1),SignalGreen);
+            }
+            Fill(new Rect(knob-7,track.y-6,14,20),volumeHover?SignalGreen:Paper);
             Text(new Rect(971,y,100,42),Mathf.RoundToInt(volume*100)+"%",18,Paper);
             var e=Event.current;
             if(wipe<0&&new Rect(track.x-10,track.y-15,track.width+20,38).Contains(e.mousePosition)&&(e.type==EventType.MouseDown||e.type==EventType.MouseDrag)&&e.button==0)
@@ -347,9 +399,7 @@ namespace Eclipse
         }
         void Choice(Rect r,string name,bool selected,System.Action action)
         {
-            if(selected)Fill(new Rect(r.x,r.y+14,10,10),Paper);
-            Text(new Rect(r.x+20,r.y,r.width-20,r.height),name,24,r.Contains(Event.current.mousePosition)?Salmon:Paper);
-            if(wipe<0&&Hit(r))action();
+            if(MenuButton(r,name,true,true,selected))action();
         }
         Texture2D Gallery(string key)
         {
@@ -358,6 +408,13 @@ namespace Eclipse
         }
         void Memories()
         {
+            if(expanded!=null)
+            {
+                Fill(new Rect(0,0,1280,720),new Color(0,0,0,.86f));
+                Image(new Rect(100,75,1080,585),Gallery(expanded),ScaleMode.ScaleToFit);
+                if(MenuButton(new Rect(1060,25,180,38),"CLOSE / ESC",true,true)||Hit(new Rect(0,0,1280,720)))expanded=null;
+                return;
+            }
             Choice(new Rect(385,179,230,38),"Illustrations",tab==0,()=>{tab=0;galleryPage=0;});
             Choice(new Rect(665,179,230,38),"Field notes",tab==1,()=>{tab=1;galleryPage=0;});
             string[] keys=tab==0?new[]{"MenuPoster","CrimsonForestArtwork","CrimsonForestSky","CrimsonShrine","NoaAnimation","CombatSprites","CrowFlight","OpenedChest"}:
@@ -365,10 +422,17 @@ namespace Eclipse
             for(int i=0;i<6;i++)
             {
                 int index=galleryPage*6+i;var r=new Rect(235+(i%3)*275,235+(i/3)*161,260,145);
-                Fill(new Rect(r.x-2,r.y-2,r.width+4,r.height+4),Paper);Fill(r,Navy);
+                bool hover=index<keys.Length&&wipe<0&&r.Contains(Event.current.mousePosition);
+                Fill(new Rect(r.x-2,r.y-2,r.width+4,r.height+4),hover?Salmon:new Color(1,1,1,.34f));Fill(r,Navy);
                 if(index<keys.Length)
                 {
                     Image(r,Gallery(keys[index]),ScaleMode.ScaleToFit);
+                    if(hover)
+                    {
+                        Fill(r,new Color(SignalRed.r,SignalRed.g,SignalRed.b,.12f));
+                        Fill(new Rect(r.x,r.y+Mathf.Repeat(Time.unscaledTime*95,r.height-2),r.width,2),SignalGreen);
+                        Fill(new Rect(r.x,r.yMax-3,r.width,3),SignalRed);
+                    }
                     if(wipe<0&&Hit(r))expanded=keys[index];
                 }
                 else Text(r,"UNRECOVERED",15,Salmon,true,TextAnchor.MiddleCenter);
@@ -376,16 +440,8 @@ namespace Eclipse
             int pages=tab==0?2:1;
             Text(new Rect(0,582,1280,42),(galleryPage+1)+" / "+pages,20,Paper,true,TextAnchor.MiddleCenter);
             var prev=new Rect(520,582,60,42);var forward=new Rect(700,582,60,42);
-            Text(prev,"<",26,Salmon);Text(forward,">",26,Salmon);
-            if(wipe<0&&Hit(prev))galleryPage=Mathf.Max(0,galleryPage-1);
-            if(wipe<0&&Hit(forward))galleryPage=Mathf.Min(pages-1,galleryPage+1);
-            if(expanded!=null)
-            {
-                Fill(new Rect(0,0,1280,720),new Color(0,0,0,.92f));
-                Image(new Rect(100,55,1080,610),Gallery(expanded),ScaleMode.ScaleToFit);
-                if(Hit(new Rect(0,0,1280,720)))expanded=null;
-                Text(new Rect(1080,25,160,38),"CLOSE / ESC",18,Paper);
-            }
+            if(MenuButton(prev,"<",galleryPage>0,true))galleryPage--;
+            if(MenuButton(forward,">",galleryPage<pages-1,true))galleryPage++;
         }
         void Backers()
         {

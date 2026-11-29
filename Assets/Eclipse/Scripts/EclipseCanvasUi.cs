@@ -73,7 +73,7 @@ namespace Eclipse
             var rt=(RectTransform)go.transform;rt.anchorMin=Vector2.zero;rt.anchorMax=Vector2.one;
             rt.offsetMin=rt.offsetMax=Vector2.zero;return go;
         }
-        public void Image(Rect r,Texture tex,Color color,ScaleMode mode)
+        public void Image(Rect r,Texture tex,Color color,ScaleMode mode,Rect? customUv=null)
         {
             if(!tex||r.width<=0||r.height<=0)return;
             var uv=new Rect(0,0,1,1);
@@ -88,6 +88,7 @@ namespace Eclipse
                 if(a>b){float w=b/a;uv=new Rect((1-w)*.5f,0,w,1);}
                 else{float h=a/b;uv=new Rect(0,(1-h)*.5f,1,h);}
             }
+            if(customUv.HasValue)uv=customUv.Value;
             var s=Next(r);
             if(s.fallback)s.fallback.enabled=false;
             if(!s.image){s.imageObject=Child(s,"Image");s.image=s.imageObject.AddComponent<RawImage>();}
