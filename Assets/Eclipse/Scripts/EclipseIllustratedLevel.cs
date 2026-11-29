@@ -17,7 +17,26 @@ namespace Eclipse
         public void Build(Camera camera, Material shared)
         {
             view=camera; material=shared;
-            Texture2D illustration=Resources.Load<Texture2D>("Eclipse/CrimsonForest");
+            // Load the raw JPEG as a TextAsset: independent of Unity texture importer settings.
+            var bytes = Resources.Load<TextAsset>("Eclipse/CrimsonForestArtwork");
+            Texture2D illustration = null;
+            if (bytes)
+            {
+                illustration = new Texture2D(2,2,TextureFormat.RGBA32,false);
+                if (ImageConversion.LoadImage(illustration,bytes.bytes,false))
+                {
+                    illustration.filterMode = FilterMode.Bilinear;
+                    illustration.wrapMode = TextureWrapMode.Clamp;
+                    ownedTextures.Add(illustration);
+                }
+                else { Destroy(illustration); illustration=null; }
+            }
+            if (!illustration) illustration=Resources.Load<Texture2D>("Eclipse/CrimsonForest");
+            if (!illustration)
+            {
+                var importedSprite=Resources.Load<Sprite>("Eclipse/CrimsonForest");
+                if (importedSprite) illustration=importedSprite.texture;
+            }
             if(illustration)
             {
                 artSprite=Sprite.Create(illustration,new Rect(0,0,illustration.width,illustration.height),new Vector2(.5f,.5f),illustration.width/Width);
