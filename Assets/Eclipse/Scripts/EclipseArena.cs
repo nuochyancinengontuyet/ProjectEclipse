@@ -103,12 +103,12 @@ namespace Eclipse
             Vector2 origin=combat.transform.position;
             var r=Art("Knife arc",arcSprite,origin+new Vector2(direction*.48f,.05f),3.2f,12);
             for(int i=0;i<3;i++)Echo(arcSprite,origin+new Vector2(direction*(.36f-i*.12f),.05f),3.2f-i*.22f,direction*(i*19-18),direction<0,.17f+i*.035f);
-            float angle=combo==1?48:combo==2?-35:0;
-            float sweep=combo==1?-125:combo==2?155:95;
+            float angle=combo==0?65:combo==1?8:combo==2?-8:-42;
+            float sweep=combo==0?150:combo==1?-100:combo==2?110:145;
             r.flipX=direction<0;slashes.Add(new Slash{sr=r,direction=direction,life=.15f,angle=angle,sweep=sweep});
-            if(kind==EclipseAttackKind.Normal&&combo==2)for(int i=0;i<3;i++)Echo(arcSprite,origin+Vector2.right*direction*.58f,3.6f,direction*(i*40-40),direction<0,.24f);
+            if(kind==EclipseAttackKind.Normal&&combo==3)for(int i=0;i<3;i++)Echo(arcSprite,origin+Vector2.right*direction*.58f,3.6f,direction*(i*40-40),direction<0,.24f);
             Burst(origin+Vector2.right*direction*.65f,direction,kind==EclipseAttackKind.Normal?5:10,false);
-            EclipseEnemy best=null;float bestDistance=kind==EclipseAttackKind.Heavy?2.65f:kind==EclipseAttackKind.Normal&&combo==2?2.35f:2f;
+            EclipseEnemy best=null;float bestDistance=kind==EclipseAttackKind.Heavy?2.65f:kind==EclipseAttackKind.Normal&&combo==3?2.35f:2f;
             bool spin=kind==EclipseAttackKind.Skill;
             if(spin)
             {
@@ -149,7 +149,8 @@ namespace Eclipse
                 SpawnStar(p,Quaternion.Euler(0,0,-12)*aim,1,.48f,.14f);
             }
             else if(kind==EclipseAttackKind.Normal&&combo==1)SpawnStar(p,aim,damage,.54f,.18f,17f);
-            else if(kind==EclipseAttackKind.Normal&&combo==2){SpawnStar(p,aim,damage,.64f,.21f,14f);Echo(combat.StarSprite,p,.85f,45,false,.20f);}
+            else if(kind==EclipseAttackKind.Normal&&combo==2){SpawnStar(p,aim,damage,.48f,.16f,16f);SpawnStar(p+Vector2.up*.13f,Quaternion.Euler(0,0,direction*7)*aim,damage,.43f,.14f,13f);}
+            else if(kind==EclipseAttackKind.Normal&&combo==3){SpawnStar(p,aim,damage,.60f,.20f,15f);SpawnStar(p,Quaternion.Euler(0,0,18)*aim,damage,.40f,.13f,13f);SpawnStar(p,Quaternion.Euler(0,0,-18)*aim,damage,.40f,.13f,13f);Echo(combat.StarSprite,p,.9f,45,false,.24f);}
             else SpawnStar(p,aim,damage,kind==EclipseAttackKind.Heavy ? .82f:.48f,kind==EclipseAttackKind.Heavy ? .25f:.16f);
             Burst(p,direction,6,false);
         }

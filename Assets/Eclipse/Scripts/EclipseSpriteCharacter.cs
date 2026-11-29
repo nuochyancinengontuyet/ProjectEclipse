@@ -9,7 +9,8 @@ namespace Eclipse
         readonly List<Echo> echoes=new List<Echo>();
         readonly int[] runCycle={1,2,3,4};
         Texture2D sheet,attackSheet;
-        Sprite[] attacks;
+        Sprite[] attacks, swordCombo, starCombo;
+        Texture2D swordComboSheet, starComboSheet;
         public const float VisualScale=2f;
         Sprite[] poses;
         SpriteRenderer visual;
@@ -44,6 +45,8 @@ namespace Eclipse
                         new Rect((i%3)*256,(1-i/3)*256,256,256),new Vector2(.5f,16f/256f),150f,0,SpriteMeshType.FullRect);
                 }
             }
+            swordCombo=LoadCombo("NoaSwordCombo",out swordComboSheet);
+            starCombo=LoadCombo("NoaStarCombo",out starComboSheet);
             player=GetComponent<EclipsePlayer>();body=GetComponent<Rigidbody2D>();combat=GetComponent<EclipseCombat>();
             var artwork=new GameObject("Noa - hand drawn sprite animation");
             artwork.transform.SetParent(transform,false);
@@ -54,6 +57,14 @@ namespace Eclipse
             return true;
         }
 
+        Sprite[] LoadCombo(string name,out Texture2D texture)
+        {
+            texture=null;var asset=Resources.Load<TextAsset>("Eclipse/"+name);if(!asset)return null;
+            texture=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            if(!ImageConversion.LoadImage(texture,asset.bytes,false)||texture.width!=1024||texture.height!=1024){Destroy(texture);texture=null;return null;}
+            texture.filterMode=FilterMode.Bilinear;texture.wrapMode=TextureWrapMode.Clamp;
+            var frames=new Sprite[16];for(int i=0;i<16;i++)frames[i]=Sprite.Create(texture,new Rect((i%4)*256,(3-i/4)*256,256,256),new Vector2(.5f,16f/256f),150f,0,SpriteMeshType.FullRect);return frames;
+        }
         void LateUpdate()
         {
             if(!visual||!player||!body)return;
@@ -75,10 +86,14 @@ namespace Eclipse
                 next=runCycle[Mathf.FloorToInt(runClock*12f)%runCycle.Length];
             }
             else {next=0;runClock=0;}
-            bool attacking=combat&&combat.Attacking&&attacks!=null;
-            visual.sprite=attacking?attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,Mathf.FloorToInt(combat.AttackProgress*3))]:poses[next];
+            bool attacking=combat&&combat.Attacking;
+            var combo=attacking?(combat.ActiveWeapon==EclipseWeapon.Knife?swordCombo:starCombo):null;
+            bool unique=attacking&&combat.AttackKind==EclipseAttackKind.Normal&&combo!=null;
+            if(unique)visual.sprite=combo[combat.ComboStep*4+Mathf.Min(3,Mathf.FloorToInt(combat.AttackProgress*4))];
+            else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,Mathf.FloorToInt(combat.AttackProgress*3))];
+            else visual.sprite=poses[next];
             visual.flipX=(attacking?combat.AttackFacing:player.Facing)<0;
-            float attackTilt=attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
+            float attackTilt=!unique&&attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
             visual.transform.localRotation=Quaternion.Euler(0,0,attackTilt);
             visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):Color.white;
             float squash=landingTime>0 && player.Grounded ?
@@ -112,6 +127,9 @@ namespace Eclipse
             foreach(var echo in echoes)if(echo.renderer)Destroy(echo.renderer.gameObject);
             if(poses!=null)foreach(var pose in poses)if(pose)Destroy(pose);
             if(attacks!=null)foreach(var pose in attacks)if(pose)Destroy(pose);
+            if(swordCombo!=null)foreach(var sprite in swordCombo)if(sprite)Destroy(sprite);
+            if(starCombo!=null)foreach(var sprite in starCombo)if(sprite)Destroy(sprite);
+            if(swordComboSheet)Destroy(swordComboSheet);if(starComboSheet)Destroy(starComboSheet);
             if(attackSheet)Destroy(attackSheet);
             if(sheet)Destroy(sheet);
         }
