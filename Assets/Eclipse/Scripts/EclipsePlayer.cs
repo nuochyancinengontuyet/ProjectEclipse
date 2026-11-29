@@ -12,6 +12,10 @@ namespace Eclipse
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
         bool dashQueued, airDashUsed;
         Vector2 spawn;
+        float incomingFallSpeed;
+        public int LandingSequence { get; private set; }
+        public float LandingStrength { get; private set; }
+        public Vector2 LandingPoint { get; private set; }
         public bool Dashing => dashTime > 0;
         public float Facing => facing;
         public bool Grounded { get; private set; }
@@ -57,20 +61,39 @@ namespace Eclipse
             if (Dashing)
             {
                 body.gravityScale = 0;
+                incomingFallSpeed = 0;
                 body.linearVelocity = new Vector2(facing * dashSpeed, 0);
                 dashTime = Mathf.Max(0, dashTime - dt);
                 return;
             }
-            body.gravityScale = 3;
             Vector2 v = body.linearVelocity;
-            v.x = Mathf.MoveTowards(v.x, speed * axis, 70 * dt);
+            // Keep the rise familiar, but make descent more decisive.
+            body.gravityScale = v.y < -0.05f && !grounded ? 5.4f : 3f;
+            v.x = Mathf.MoveTowards(v.x, speed * axis, (axis == 0 ? 125f : 100f) * dt);
             if (jumpBuffer > 0 && coyote > 0)
             {
                 v.y = jumpSpeed;
                 coyote = jumpBuffer = 0;
             }
             jumpBuffer = Mathf.Max(0, jumpBuffer - dt);
+            v.y = Mathf.Max(v.y, -21f);
+            incomingFallSpeed = Mathf.Max(0, -v.y - Physics2D.gravity.y * body.gravityScale * dt);
             body.linearVelocity = v;
+        }
+
+        void OnCollisionEnter2D(Collision2D collision)
+        {
+            if (incomingFallSpeed < 3.5f || Dashing) return;
+            for (int i = 0; i < collision.contactCount; i++)
+            {
+                var contact = collision.GetContact(i);
+                if (contact.normal.y < 0.65f) continue;
+                LandingStrength = Mathf.InverseLerp(3.5f, 18f, incomingFallSpeed);
+                LandingPoint = contact.point;
+                LandingSequence++;
+                incomingFallSpeed = 0;
+                break;
+            }
         }
 
         void Respawn()
@@ -80,6 +103,7 @@ namespace Eclipse
             body.gravityScale = 3;
             dashTime = cooldown = jumpBuffer = coyote = 0;
             airDashUsed = dashQueued = false;
+            incomingFallSpeed = 0;
         }
     }
 }

@@ -72,6 +72,7 @@ namespace Eclipse
             body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             player = actor.AddComponent<EclipsePlayer>();
             actor.AddComponent<EclipseCharacterArt>().Build(material);
+            actor.AddComponent<EclipseLandingFX>().Setup(square, material);
             camera.gameObject.AddComponent<EclipseCamera>().target = actor.transform;
         }
 

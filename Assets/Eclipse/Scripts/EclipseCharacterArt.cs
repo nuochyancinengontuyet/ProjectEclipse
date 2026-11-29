@@ -12,7 +12,8 @@ namespace Eclipse
         Rigidbody2D body;
         EclipsePlayer player;
         Material material;
-        float trailClock, phase;
+        float trailClock, phase, landingTime;
+        int lastLanding;
         readonly List<SpriteRenderer> renderers = new List<SpriteRenderer>();
         readonly List<SpriteRenderer> ghosts = new List<SpriteRenderer>();
         readonly List<float> ghostLife = new List<float>();
@@ -118,10 +119,18 @@ namespace Eclipse
             float dt=Time.deltaTime;
             phase+=dt*(moving?13f:3f);
             float wave=Mathf.Sin(phase);
-            rig.localScale=new Vector3(player.Facing,1,1);
-            rig.localPosition=new Vector3(0,airborne?0:Mathf.Abs(wave)*(moving ? .035f : .012f),0);
+            if (lastLanding != player.LandingSequence)
+            {
+                lastLanding = player.LandingSequence;
+                landingTime = .13f;
+            }
+            // Snap to the impact pose, then release quickly; feet stay planted.
+            float squash = landingTime > 0 ? (.16f + .12f * player.LandingStrength) * Mathf.Pow(landingTime / .13f, 2) : 0;
+            landingTime = Mathf.Max(0, landingTime - dt);
+            rig.localScale=new Vector3(player.Facing*(1+squash*.48f),1-squash,1);
+            rig.localPosition=new Vector3(0,(airborne?0:Mathf.Abs(wave)*(moving ? .025f : .008f))-.53f*squash,0);
             rig.localRotation=Quaternion.Euler(0,0,-player.Facing*(player.Dashing?17:moving?5:0));
-            float stride=airborne?20: moving?wave*36:0;
+            float stride=squash>.06f?0:airborne?(v.y>0?24:10):moving?wave*36:0;
             Rotate(legA,-stride); Rotate(legB,stride);
             Rotate(armA,stride*.65f); Rotate(armB,-stride*.65f);
             Rotate(hair,Mathf.Sin(phase*.65f)*5+(moving?-12:0));
