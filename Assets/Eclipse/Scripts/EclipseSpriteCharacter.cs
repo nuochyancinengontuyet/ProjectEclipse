@@ -78,6 +78,8 @@ namespace Eclipse
             bool attacking=combat&&combat.Attacking&&attacks!=null;
             visual.sprite=attacking?attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,Mathf.FloorToInt(combat.AttackProgress*3))]:poses[next];
             visual.flipX=(attacking?combat.AttackFacing:player.Facing)<0;
+            float attackTilt=attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
+            visual.transform.localRotation=Quaternion.Euler(0,0,attackTilt);
             visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):Color.white;
             float squash=landingTime>0 && player.Grounded ?
                 (.12f+.09f*player.LandingStrength)*Mathf.Pow(landingTime/.13f,2):0;

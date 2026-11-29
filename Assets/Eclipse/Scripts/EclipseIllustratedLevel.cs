@@ -17,86 +17,10 @@ namespace Eclipse
         readonly List<Texture2D> ownedTextures=new List<Texture2D>();
         public void Build(Camera camera, Material shared, int room=1)
         {
-            view=camera; material=shared;
-            if(room==2)
-            {
-                var shrine=LoadLayer("CrimsonShrine");
-                if(shrine)
-                {
-                    var sprite=Sprite.Create(shrine,new Rect(0,0,shrine.width,shrine.height),new Vector2(.5f,.5f),shrine.width/Width);
-                    ownedSprites.Add(sprite);
-                    Draw("Ruined shrine illustration",sprite,Pixel(836,470.5f),Vector2.one,-20);
-                }
-                else Debug.LogError("CrimsonShrine artwork missing.");
-                Solid("Shrine floor",new Vector2(0,727),new Vector2(1672,727),new Vector2(1672,941),new Vector2(0,941));
-                Solid("Shrine step 1",new Vector2(777,594),new Vector2(975,594),new Vector2(975,633),new Vector2(777,633));
-                Solid("Shrine step 2",new Vector2(997,512),new Vector2(1203,512),new Vector2(1203,550),new Vector2(997,550));
-                Solid("Shrine step 3",new Vector2(1249,423),new Vector2(1473,423),new Vector2(1473,466),new Vector2(1249,466));
-            }
-            else
-            {
-            // Load the raw JPEG as a TextAsset: independent of Unity texture importer settings.
-            var bytes = Resources.Load<TextAsset>("Eclipse/CrimsonForestArtwork");
-            Texture2D illustration = null;
-            if (bytes)
-            {
-                illustration = new Texture2D(2,2,TextureFormat.RGBA32,false);
-                if (ImageConversion.LoadImage(illustration,bytes.bytes,false))
-                {
-                    illustration.filterMode = FilterMode.Bilinear;
-                    illustration.wrapMode = TextureWrapMode.Clamp;
-                    ownedTextures.Add(illustration);
-                }
-                else { Destroy(illustration); illustration=null; }
-            }
-            if (!illustration) illustration=Resources.Load<Texture2D>("Eclipse/CrimsonForest");
-            if (!illustration)
-            {
-                var importedSprite=Resources.Load<Sprite>("Eclipse/CrimsonForest");
-                if (importedSprite) illustration=importedSprite.texture;
-            }
-            if(illustration)
-            {
-                var alphaMask = LoadLayer("CrimsonForestMask");
-                var skyTexture = LoadLayer("CrimsonForestSky");
-                if (alphaMask && skyTexture && alphaMask.width == illustration.width && alphaMask.height == illustration.height)
-                {
-                    // Apply the authored mask to a new texture; never move the collision-aligned art.
-                    var colors = illustration.GetPixels32();
-                    // Restore the painted root behind the old baked-in chest before drawing the small interactive sprite.
-                    ErasePaintedChest(colors,illustration.width,illustration.height);
-                    var alpha = alphaMask.GetPixels32();
-                    for(int i=0;i<colors.Length;i++) colors[i].a=alpha[i].r;
-                    var foreground = new Texture2D(illustration.width,illustration.height,TextureFormat.RGBA32,false);
-                    foreground.SetPixels32(colors); foreground.Apply();
-                    foreground.filterMode=FilterMode.Bilinear; foreground.wrapMode=TextureWrapMode.Clamp;
-                    ownedTextures.Add(foreground); illustration=foreground;
-                    var skySprite=Sprite.Create(skyTexture,new Rect(0,0,skyTexture.width,skyTexture.height),new Vector2(.5f,.5f),skyTexture.width/Width);
-                    ownedSprites.Add(skySprite);
-                    skyOrigin=Pixel(836,470.5f);
-                    skyLayer=Draw("Distant sky and blood moon",skySprite,skyOrigin,new Vector2(1.35f,1.35f),-30).transform;
-                }
-                artSprite=Sprite.Create(illustration,new Rect(0,0,illustration.width,illustration.height),new Vector2(.5f,.5f),illustration.width/Width);
-                ownedSprites.Add(artSprite);
-                var art=Draw("Crimson forest illustration",artSprite,Pixel(836,470.5f),Vector2.one,-20);
-                art.transform.SetParent(transform,true);
-            }
-            else Debug.LogError("CrimsonForest artwork is missing from Resources/Eclipse.");
-
-            // Solid polygons trace both the upper and lower edges of each painted limb.
-            // No platform effectors: a jump from beneath must hit the underside.
-            Solid("Forest floor",new Vector2(0,775),new Vector2(1672,775),new Vector2(1672,941),new Vector2(0,941));
-            // The walkable lower limb and ramp form one solid polygon: no seam to snag at the join.
-            Solid("Lower limb and descending branch",new Vector2(43,513),new Vector2(105,521),new Vector2(258,520),new Vector2(329,520),
-                new Vector2(403,542),new Vector2(480,576),new Vector2(565,593),new Vector2(650,615),new Vector2(730,653),new Vector2(815,704),new Vector2(900,741),new Vector2(1000,767),new Vector2(1080,775),
-                new Vector2(900,790),new Vector2(815,745),new Vector2(730,698),new Vector2(650,656),new Vector2(565,630),new Vector2(480,614),new Vector2(403,583),new Vector2(329,552),new Vector2(258,548),new Vector2(105,544),new Vector2(65,530));
-            Solid("Middle branch",new Vector2(40,377),new Vector2(104,384),new Vector2(270,383),new Vector2(335,389),
-                new Vector2(335,414),new Vector2(270,410),new Vector2(104,407),new Vector2(64,393));
-            Solid("Upper branch",new Vector2(40,236),new Vector2(107,244),new Vector2(268,244),new Vector2(335,251),
-                new Vector2(335,278),new Vector2(268,269),new Vector2(107,267),new Vector2(63,250));
-            }
+            view=camera; material=shared;roomIndex=room;
+            BuildArchitecture(room);
             Wall(-Width*.5f); Wall(Width*.5f);
-            gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
+            if(room==1)gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
 
             var spot=MakeMask(256,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
@@ -111,17 +35,104 @@ namespace Eclipse
             });
             edgeShade=Draw("Black cinematic frame",frame,Vector2.zero,Vector2.one,26).transform;
         }
-        static void ErasePaintedChest(Color32[] pixels,int w,int h)
+        // Original modular ruins: the painted silhouettes and colliders share the same coordinates.
+        void BuildArchitecture(int room)
         {
-            if(w!=1672||h!=941)return;
-            var original=(Color32[])pixels.Clone();
-            for(int y=708;y<779;y++)for(int x=263;x<373;x++)
+            Color dusk=room==1?new Color(.41f,.12f,.22f):room==2?new Color(.23f,.21f,.33f):room==3?new Color(.13f,.29f,.32f):new Color(.32f,.17f,.34f);
+            Color stone=room==1?new Color(.17f,.075f,.12f):room==2?new Color(.15f,.13f,.22f):room==3?new Color(.10f,.19f,.22f):new Color(.19f,.12f,.24f);
+            var backdrop=MakeMask(512,(u,v)=>{
+                float glow=Mathf.Exp(-((u-.28f)*(u-.28f)*2.8f+(v-.35f)*(v-.35f)*1.7f));
+                float mist=.06f*Mathf.Sin(v*24+Mathf.Sin(u*9)*1.7f);
+                return Color.Lerp(new Color(.025f,.018f,.045f),dusk,Mathf.Clamp01(.16f+glow*.75f+mist));
+            });
+            Draw("Atmospheric gradient",backdrop,Pixel(836,470),new Vector2(Width,Height),-40);
+            var moon=MakeMask(128,(u,v)=>{
+                float r=Mathf.Sqrt(u*u+v*v);
+                float ring=Mathf.Clamp01(1-Mathf.Abs(r-.63f)*18f);
+                return new Color(dusk.r*1.6f+.15f,dusk.g+.15f,dusk.b+.18f,ring*.8f+Mathf.Clamp01(1-r)*.16f);
+            });
+            Draw("Distant eclipse halo",moon,Pixel(1030,240),new Vector2(8,8),-38);
+            var ruin=MakeMask(256,(u,v)=>{
+                float x=(u+1)*.5f,y=(v+1)*.5f;
+                float cell=Mathf.Repeat(x*4,1)-.5f;
+                float arch=y<.57f?Mathf.Abs(cell)<.30f:Mathf.Sqrt(cell*cell+Mathf.Pow((y-.57f)*1.8f,2))<.30f;
+                float edge=Mathf.Sin(x*97)*.025f+Mathf.Sin(x*31)*.035f;
+                bool body=y<.86f+edge&&y>.02f&&!arch;
+                return new Color(.06f,.035f,.08f,body ? .9f:0);
+            });
+            Draw("Distant ruined arcade",ruin,Pixel(836,475),new Vector2(34,13),-32);
+            Draw("Near ruined arcade",ruin,Pixel(730,670),new Vector2(28,9),-28).color=new Color(.64f,.65f,.83f,.70f);
+            var texture=MakeMask(256,(u,v)=>{
+                float x=(u+1)*.5f,y=(v+1)*.5f;
+                float row=Mathf.Floor(y*7), brick=Mathf.Repeat(x*12+(row%2)*.5f,1);
+                float mortar=Mathf.Min(Mathf.Min(brick,1-brick),Mathf.Min(Mathf.Repeat(y*7,1),1-Mathf.Repeat(y*7,1)));
+                float grain=Mathf.PerlinNoise(x*54,y*54);
+                Color c=Color.Lerp(stone*.72f,stone*1.34f,grain);
+                if(mortar<.035f)c*=.55f;
+                if(y>.91f)c=Color.Lerp(c,dusk*1.38f,(y-.91f)/.09f);
+                c.a=1;return c;
+            });
+            float ground=room==1?775:727;
+            // Real gaps in the lower route encourage jumps and connect to the upper terraces.
+            float gapA=room==1?710:room==2?435:680;
+            float gapB=room==1?1160:room==2?990:1410;
+            Slab(texture,0,ground,gapA,941,stone,"West foundation");
+            Slab(texture,gapA+65,ground,gapB,941,stone,"Central foundation");
+            Slab(texture,gapB+65,ground,1672,941,stone,"East foundation");
+            if(room==1)
             {
-                float f=Mathf.Clamp01(Mathf.Min(Mathf.Min(x-263,372-x),Mathf.Min(y-708,778-y))/6f);
-                int pos=(h-1-y)*w+x;
-                int sample=(h-1-y)*w+Mathf.Clamp(390+(x-263),0,w-1);
-                pixels[pos]=Color32.Lerp(original[pos],original[sample],f);
+                Slab(texture,0,520,175,575,stone,"High west ledge");
+                Slab(texture,215,645,430,665,stone,"Broken terrace");
+                Slab(texture,480,530,695,585,stone,"Upper arcade");
+                Slab(texture,760,625,955,660,stone,"Suspended causeway");
+                Slab(texture,1030,500,1240,555,stone,"Watch balcony");
+                Slab(texture,1305,615,1540,653,stone,"Eastern landing");
             }
+            else if(room==2)
+            {
+                Slab(texture,220,590,425,620,stone,"Shrine west balcony");
+                Slab(texture,510,480,705,535,stone,"Broken sanctuary");
+                Slab(texture,777,594,975,620,stone,"Memory altar");
+                Slab(texture,1040,475,1210,530,stone,"High shrine ledge");
+                Slab(texture,1330,430,1560,485,stone,"Warden gallery");
+            }
+            else if(room==3)
+            {
+                Slab(texture,180,590,385,620,stone,"Flooded ledge");
+                Slab(texture,455,470,670,525,stone,"Aqueduct bridge");
+                Slab(texture,740,585,945,620,stone,"Cistern landing");
+                Slab(texture,1020,485,1215,540,stone,"Upper cistern");
+                Slab(texture,1280,365,1485,420,stone,"Crystal balcony");
+                Slab(texture,1300,585,1545,620,stone,"Exit terrace");
+            }
+            else
+            {
+                Slab(texture,150,580,370,620,stone,"Archive landing");
+                Slab(texture,440,460,640,515,stone,"Broken shelves");
+                Slab(texture,715,340,930,395,stone,"High archive");
+                Slab(texture,990,470,1190,525,stone,"Memory balcony");
+                Slab(texture,1260,585,1490,620,stone,"Silent terrace");
+            }
+            var lamp=MakeMask(128,(u,v)=>{
+                float r=Mathf.Sqrt(u*u+v*v);
+                return new Color(.90f,.45f,.52f,Mathf.Pow(Mathf.Clamp01(1-r),2)*.65f);
+            });
+            for(int i=0;i<7;i++)Draw("Ambient lantern haze",lamp,Pixel(110+i*240,ground-90-(i%3)*65),new Vector2(2.4f,3.8f),-10);
+            // Door geometry is decorative; interactions remain on the ground-level route.
+            var gate=MakeMask(128,(u,v)=>{
+                float x=Mathf.Abs(u),y=(v+1)*.5f;
+                float d=y<.65f?x:Mathf.Sqrt(x*x+Mathf.Pow((y-.65f)*2.8f,2));
+                float a=Mathf.Clamp01(1-Mathf.Abs(d-.78f)*14);
+                return new Color(.77f,.43f,.57f,a*.8f);
+            });
+            Draw("West gate",gate,Pixel(room==1?80:85,ground-80),new Vector2(1.75f,3),-8);
+            Draw("East gate",gate,Pixel(room==1?1350:1575,ground-80),new Vector2(1.75f,3),-8);
+        }
+        void Slab(Sprite texture,float x1,float top,float x2,float bottom,Color stone,string label)
+        {
+            Vector2 a=Pixel(x1,top),b=Pixel(x2,bottom);
+            Draw(label,texture,(a+b)*.5f,new Vector2(b.x-a.x,a.y-b.y),-5);
+            Solid(label+" collider",new Vector2(x1,top),new Vector2(x2,top),new Vector2(x2,bottom),new Vector2(x1,bottom));
         }
         Texture2D LoadLayer(string name)
         {
@@ -139,6 +150,8 @@ namespace Eclipse
         float starAge;
         bool lanternActive;
         float lanternBlend;
+        int roomIndex;
+        Vector2 MemoryPoint=>roomIndex==4?Pixel(825,340):Pixel(855,594);
         SpriteRenderer memoryMarker;
         public void SetLantern(bool active,bool reveal)
         {
@@ -146,7 +159,7 @@ namespace Eclipse
             if(reveal&&!memoryMarker)
             {
                 var sprite=MakeMask(64,(u,v)=>{float r=Mathf.Abs(u)+Mathf.Abs(v);return new Color(.67f,.86f,1f,Mathf.Clamp01((.85f-r)*3f));});
-                memoryMarker=Draw("Hidden memory crystal",sprite,Pixel(855,594)+Vector2.up*.55f,new Vector2(.55f,.75f),16);
+                memoryMarker=Draw("Hidden memory crystal",sprite,MemoryPoint+Vector2.up*.55f,new Vector2(.55f,.75f),16);
             }
             if(memoryMarker)memoryMarker.enabled=reveal;
         }
@@ -160,7 +173,7 @@ namespace Eclipse
                 chestOpen=Sprite.Create(t,new Rect(256,0,256,256),new Vector2(.5f,16f/256f),90f,0,SpriteMeshType.FullRect);
                 starSprite=Sprite.Create(t,new Rect(512,0,256,256),new Vector2(.5f,.5f),256f,0,SpriteMeshType.FullRect);
                 ownedSprites.Add(chestClosed);ownedSprites.Add(chestOpen);ownedSprites.Add(starSprite);
-                chestRenderer=Draw("Black wooden treasure chest",chestClosed,Pixel(316,778),new Vector2(.26f,.26f),-16);
+                chestRenderer=Draw("Black wooden treasure chest",chestClosed,Pixel(316,778),new Vector2(.26f,.26f),2);
                 rewardStar=Draw("Character exchange star",starSprite,Pixel(316,775)+Vector2.up*.65f,Vector2.one,16);
                 rewardStar.enabled=false;
             }
@@ -212,7 +225,7 @@ namespace Eclipse
                 rewardStar.color=new Color(1,1,1,Mathf.Clamp01(starAge*4));
             }
             lanternBlend=Mathf.MoveTowards(lanternBlend,lanternActive?1f:0f,Time.deltaTime*4f);
-            if(memoryMarker&&memoryMarker.enabled)memoryMarker.transform.position=Pixel(855,594)+Vector2.up*(.55f+.09f*Mathf.Sin(Time.time*3f));
+            if(memoryMarker&&memoryMarker.enabled)memoryMarker.transform.position=MemoryPoint+Vector2.up*(.55f+.09f*Mathf.Sin(Time.time*3f));
             UpdateMasks();
         }
         void UpdateMasks()

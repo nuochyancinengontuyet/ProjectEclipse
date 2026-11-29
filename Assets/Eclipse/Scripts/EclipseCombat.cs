@@ -31,7 +31,8 @@ namespace Eclipse
         public float SkillRemaining=>Weapon==EclipseWeapon.Knife?knifeSkill:starSkill;
         bool pendingHit;
         EclipseAttackKind bufferedAttack;
-        float attackBuffer, hitStop;
+        float attackBuffer, hitStop, comboWindow;
+        public int ComboStep {get;private set;}
         public int ImpactSequence {get;private set;}
         public float ImpactStrength {get;private set;}
         public void Impact(float strength)
@@ -97,7 +98,7 @@ namespace Eclipse
             lastRespawn=player.RespawnSequence;attackBuffer=0;knifeSkill=starSkill=0;ClearHitStop();
         }
         public void SetArena(EclipseArena value){arena=value;cooldown=0;attackBuffer=0;ClearHitStop();CancelAttack();}
-        void CancelAttack(){attackTime=0;pendingHit=false;}
+        void CancelAttack(){attackTime=0;pendingHit=false;comboWindow=0;ComboStep=0;}
         public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star&&HasStar;
         public void Collect(EclipseWeapon weapon)
         {
@@ -116,11 +117,11 @@ namespace Eclipse
             if(hitStop>0){hitStop-=Time.unscaledDeltaTime;if(hitStop<=0){if(Mathf.Approximately(Time.timeScale,.12f))Time.timeScale=1;hitStop=0;}}
             if(!player||!player.enabled||!arena)return;
             float dt=Time.deltaTime;
-            attackBuffer=Mathf.Max(0,attackBuffer- dt);
+            attackBuffer=Mathf.Max(0,attackBuffer-dt);comboWindow=Mathf.Max(0,comboWindow-dt);
             var k=Keyboard.current;var m=Mouse.current;
-            if(k!=null&&k.lKey.wasPressedThisFrame){bufferedAttack=EclipseAttackKind.Skill;attackBuffer=.15f;}
-            else if(k!=null&&k.kKey.wasPressedThisFrame){bufferedAttack=EclipseAttackKind.Heavy;attackBuffer=.15f;}
-            else if((k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame)){bufferedAttack=EclipseAttackKind.Normal;attackBuffer=.15f;}
+            if(k!=null&&k.lKey.wasPressedThisFrame){bufferedAttack=EclipseAttackKind.Skill;attackBuffer=.24f;}
+            else if(k!=null&&k.kKey.wasPressedThisFrame){bufferedAttack=EclipseAttackKind.Heavy;attackBuffer=.24f;}
+            else if((k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame)){bufferedAttack=EclipseAttackKind.Normal;attackBuffer=.24f;}
             knifeSkill=Mathf.Max(0,knifeSkill-dt);starSkill=Mathf.Max(0,starSkill-dt);
             cooldown=Mathf.Max(0,cooldown-dt);invulnerability=Mathf.Max(0,invulnerability-dt);NoticeTime=Mathf.Max(0,NoticeTime-dt);
             if(lastRespawn!=player.RespawnSequence)
@@ -135,8 +136,8 @@ namespace Eclipse
                 {
                     pendingHit=false;
                     int damage=AttackKind==EclipseAttackKind.Heavy?2:1;
-                    if(ActiveWeapon==EclipseWeapon.Knife){Play(slash,AttackKind==EclipseAttackKind.Normal ? .65f:.9f);arena.Melee(AttackFacing,damage,AttackKind);}
-                    else{Play(throwSound,.75f);arena.Throw(AttackFacing,damage,AttackKind);}
+                    if(ActiveWeapon==EclipseWeapon.Knife){Play(slash,AttackKind==EclipseAttackKind.Normal ? .65f:.9f);arena.Melee(AttackFacing,damage,AttackKind,ComboStep);}
+                    else{Play(throwSound,.75f);arena.Throw(AttackFacing,damage,AttackKind,ComboStep);}
                 }
                 return;
             }
@@ -152,12 +153,14 @@ namespace Eclipse
             if(Weapon==EclipseWeapon.None){Show("Find a weapon first.");cooldown=.35f;return;}
             if(skill&&SkillRemaining>0){Show("Skill recovering.");return;}
             AttackKind=skill?EclipseAttackKind.Skill:heavy?EclipseAttackKind.Heavy:EclipseAttackKind.Normal;
+            if(AttackKind==EclipseAttackKind.Normal){ComboStep=comboWindow>0&&ActiveWeapon==Weapon?(ComboStep+1)%3:0;comboWindow=.95f;}else{ComboStep=0;comboWindow=0;}
             ActiveWeapon=Weapon;AttackFacing=player.Facing;
             if(skill){if(Weapon==EclipseWeapon.Knife)knifeSkill=5f;else starSkill=6f;
                 Show(Weapon==EclipseWeapon.Knife?"CRIMSON WHIRL":"ROSE CONSTELLATION");}
             attackDuration=skill ? .55f:heavy ? .46f:ActiveWeapon==EclipseWeapon.Knife ? .27f:.36f;
+            if(AttackKind==EclipseAttackKind.Normal)attackDuration+=ComboStep==2 ? .065f:ComboStep==1 ? -.035f:0;
             attackTime=attackDuration;pendingHit=true;
-            cooldown=skill ? .75f:heavy ? .65f:ActiveWeapon==EclipseWeapon.Knife ? .34f:.48f;
+            cooldown=skill ? .75f:heavy ? .65f:attackDuration+.045f;
         }
         public bool Damage(float direction)
         {

@@ -8,12 +8,14 @@ namespace Eclipse
     {
         sealed class Pickup { public SpriteRenderer sr; public Vector2 origin;public EclipseWeapon weapon; }
         sealed class Projectile { public SpriteRenderer sr; public Vector2 velocity; public int damage; public float radius,life,trailClock; }
-        sealed class Slash { public SpriteRenderer sr; public float direction,life; }
+        sealed class Slash { public SpriteRenderer sr; public float direction,life,angle,sweep; }
         readonly List<Pickup> pickups=new List<Pickup>();
         readonly List<Projectile> projectiles=new List<Projectile>();
         readonly List<Slash> slashes=new List<Slash>();
         sealed class Trail { public SpriteRenderer sr; public float life,duration; }
         readonly List<Trail> trails=new List<Trail>();
+        sealed class Spark { public SpriteRenderer sr;public Vector2 velocity; public float life,maxLife; }
+        readonly List<Spark> sparks=new List<Spark>();
         Sprite arcSprite;
         Texture2D arcTexture;
         readonly List<EclipseEnemy> enemies=new List<EclipseEnemy>();
@@ -33,13 +35,22 @@ namespace Eclipse
                 AddEnemy(-5.4f,EclipseIllustratedLevel.Floor,-7.1f,-4.1f);
                 AddEnemy(10.5f,EclipseIllustratedLevel.Floor,8.3f,12.7f,1);
             }
-            else
+            else if(room==2)
             {
                 float floor=EclipseIllustratedLevel.Pixel(0,727).y;
                 AddPickup(EclipseWeapon.Star,-10.5f,floor+.55f);
                 AddPickup(EclipseWeapon.Knife,-8.7f,floor+.55f);
                 AddEnemy(-3.5f,floor,-6.4f,-1.1f);
                 if(!bossCleared)boss=AddEnemy(9.6f,floor,5.5f,13.5f,2);
+            }
+            else
+            {
+                float floor=EclipseIllustratedLevel.Pixel(0,727).y;
+                AddPickup(EclipseWeapon.Knife,-12f,floor+.55f);AddPickup(EclipseWeapon.Star,-10f,floor+.55f);
+                AddEnemy(-5.5f,floor,-7.9f,-3.2f,1);
+                AddEnemy(5.4f,floor,3.3f,7.6f,room==4?1:0);
+                float upper=EclipseIllustratedLevel.Pixel(0,room==3?485:470).y;
+                AddEnemy(4.9f,upper,4f,6.3f,1);
             }
         }
         void MakeArc()
@@ -87,13 +98,17 @@ namespace Eclipse
             g.transform.position=new Vector3(x,floor+(variant==2 ? .72f:.42f),0);
             var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right,variant);enemies.Add(e);return e;
         }
-        public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal)
+        public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0)
         {
             Vector2 origin=combat.transform.position;
             var r=Art("Knife arc",arcSprite,origin+new Vector2(direction*.48f,.05f),3.2f,12);
             for(int i=0;i<3;i++)Echo(arcSprite,origin+new Vector2(direction*(.36f-i*.12f),.05f),3.2f-i*.22f,direction*(i*19-18),direction<0,.17f+i*.035f);
-            r.flipX=direction<0;slashes.Add(new Slash{sr=r,direction=direction,life=.15f});
-            EclipseEnemy best=null;float bestDistance=kind==EclipseAttackKind.Heavy?2.65f:2f;
+            float angle=combo==1?48:combo==2?-35:0;
+            float sweep=combo==1?-125:combo==2?155:95;
+            r.flipX=direction<0;slashes.Add(new Slash{sr=r,direction=direction,life=.15f,angle=angle,sweep=sweep});
+            if(kind==EclipseAttackKind.Normal&&combo==2)for(int i=0;i<3;i++)Echo(arcSprite,origin+Vector2.right*direction*.58f,3.6f,direction*(i*40-40),direction<0,.24f);
+            Burst(origin+Vector2.right*direction*.65f,direction,kind==EclipseAttackKind.Normal?5:10,false);
+            EclipseEnemy best=null;float bestDistance=kind==EclipseAttackKind.Heavy?2.65f:kind==EclipseAttackKind.Normal&&combo==2?2.35f:2f;
             bool spin=kind==EclipseAttackKind.Skill;
             if(spin)
             {
@@ -111,9 +126,9 @@ namespace Eclipse
                 if(Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;
                 best=enemy;bestDistance=Mathf.Abs(delta.x);
             }
-            if(best)best.Hit(direction,damage);
+            if(best&&best.Hit(direction,damage))Burst(best.transform.position,direction,damage>1?16:10,true);
         }
-        public void Throw(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal)
+        public void Throw(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0)
         {
             var box=combat.GetComponent<BoxCollider2D>();
             Vector2 p=new Vector2(combat.transform.position.x+direction*.36f,box.bounds.min.y+.52f);
@@ -133,18 +148,34 @@ namespace Eclipse
                 SpawnStar(p,Quaternion.Euler(0,0,12)*aim,1,.48f,.14f);
                 SpawnStar(p,Quaternion.Euler(0,0,-12)*aim,1,.48f,.14f);
             }
+            else if(kind==EclipseAttackKind.Normal&&combo==1)SpawnStar(p,aim,damage,.54f,.18f,17f);
+            else if(kind==EclipseAttackKind.Normal&&combo==2){SpawnStar(p,aim,damage,.64f,.21f,14f);Echo(combat.StarSprite,p,.85f,45,false,.20f);}
             else SpawnStar(p,aim,damage,kind==EclipseAttackKind.Heavy ? .82f:.48f,kind==EclipseAttackKind.Heavy ? .25f:.16f);
+            Burst(p,direction,6,false);
         }
-        void SpawnStar(Vector2 p,Vector2 aim,int damage,float size,float radius)
+        void SpawnStar(Vector2 p,Vector2 aim,int damage,float size,float radius,float speed=14f)
         {
             var r=Art("Flying rose star",combat.StarSprite,p,size,12);
-            projectiles.Add(new Projectile{sr=r,velocity=aim.normalized*14f,damage=damage,radius=radius,life=.85f});
+            projectiles.Add(new Projectile{sr=r,velocity=aim.normalized*speed,damage=damage,radius=radius,life=.85f});
+        }
+        void Burst(Vector2 point,float direction,int count,bool hit)
+        {
+            for(int i=0;i<count;i++)
+            {
+                float a=(i/(float)count)*Mathf.PI*2;
+                Vector2 v=new Vector2(Mathf.Cos(a)*3f+direction*2,Mathf.Sin(a)*3f);
+                var sr=Art("Attack spark",combat.Square,point,.07f+(i%3)*.025f,18);
+                sr.transform.localScale=new Vector3(.16f,.045f,1);sr.transform.rotation=Quaternion.Euler(0,0,Mathf.Atan2(v.y,v.x)*Mathf.Rad2Deg);
+                sr.color=hit?new Color(1,.78f,.66f):new Color(1,.25f,.38f);
+                float life=.16f+(i%4)*.045f;sparks.Add(new Spark{sr=sr,velocity=v,life=life,maxLife=life});
+            }
         }
         void Update()
         {
             if(!combat||!combat.GetComponent<EclipsePlayer>().enabled)return;
             float dt=Time.deltaTime;
             if(dt<=0)return;
+            for(int i=sparks.Count-1;i>=0;i--){var s=sparks[i];s.life-=dt;if(s.life<=0){Destroy(s.sr.gameObject);sparks.RemoveAt(i);continue;}s.velocity+=Vector2.down*dt*5;s.sr.transform.position+=(Vector3)(s.velocity*dt);var color=s.sr.color;color.a=s.life/s.maxLife;s.sr.color=color;}
             for(int i=trails.Count-1;i>=0;i--)
             {
                 var t=trails[i];t.life-=dt;
@@ -165,7 +196,7 @@ namespace Eclipse
                 var s=slashes[i];s.life-=dt;
                 if(s.life<=0){Destroy(s.sr.gameObject);slashes.RemoveAt(i);continue;}
                 s.sr.transform.position=combat.transform.position+new Vector3(s.direction*.48f,.05f,0);
-                s.sr.transform.rotation=Quaternion.Euler(0,0,s.direction*Mathf.Lerp(-65,65,s.life/.15f));
+                s.sr.transform.rotation=Quaternion.Euler(0,0,s.direction*(s.angle+Mathf.Lerp(-s.sweep*.5f,s.sweep*.5f,s.life/.15f)));
                 s.sr.color=new Color(1,.12f,.23f,s.life/.15f);
             }
             for(int i=projectiles.Count-1;i>=0;i--)
@@ -190,7 +221,7 @@ namespace Eclipse
                     if(!enemy&&h.collider.gameObject.layer!=0)continue;
                     if(h.distance<nearest){nearest=h.distance;victim=enemy;struck=true;}
                 }
-                if(struck&&victim)victim.Hit(direction,p.damage);
+                if(struck&&victim&&victim.Hit(direction,p.damage))Burst(origin+dir*nearest,direction,12,true);
                 if(struck||p.life<=0){Destroy(p.sr.gameObject);projectiles.RemoveAt(i);continue;}
                 p.sr.transform.position=origin+dir*distance;p.sr.transform.Rotate(0,0,-direction*950*dt);
             }
