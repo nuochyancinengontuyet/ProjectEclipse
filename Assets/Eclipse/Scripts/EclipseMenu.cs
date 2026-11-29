@@ -1,0 +1,346 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+using System.Collections.Generic;
+
+namespace Eclipse
+{
+    // Original poster-inspired front end. All animation uses unscaled time.
+    [DefaultExecutionOrder(-100)]
+    public sealed class EclipseMenu : MonoBehaviour
+    {
+        enum Page { Home, Settings, Memories, Backers }
+        static readonly Color Salmon=new Color32(255,117,130,255), Navy=new Color32(15,20,43,255),
+            Blue=new Color32(77,102,175,255), Paper=new Color32(249,245,243,255);
+        Page page, next;
+        PrototypeRoom room;
+        Texture2D poster, greyPoster, softPoster, strip, cursor;
+        readonly List<Texture2D> owned=new List<Texture2D>();
+        readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
+        float intro, pageAge, wipe=-1, volume;
+        bool starting, continuing, pausedGame, fullscreen;
+        bool started;
+        int tab, galleryPage;
+        string expanded;
+        Font titleFont;
+        public bool Visible {get;private set;}
+        public void Setup(PrototypeRoom owner)
+        {
+            room=owner;
+            poster=Load("MenuPoster");
+            if(poster)
+            {
+                greyPoster=CopyTint(poster);
+                softPoster=new Texture2D(128,72,TextureFormat.RGBA32,false);
+                var pixels=new Color[128*72];
+                for(int y=0;y<72;y++)for(int x=0;x<128;x++)
+                {
+                    Color c=Color.clear;
+                    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)
+                        c+=poster.GetPixelBilinear(Mathf.Clamp01((x+i)/127f),Mathf.Clamp01((y+j)/71f));
+                    pixels[y*128+x]=c/9f;
+                }
+                softPoster.SetPixels(pixels);softPoster.Apply();softPoster.filterMode=FilterMode.Bilinear;owned.Add(softPoster);
+            }
+            strip=new Texture2D(128,1,TextureFormat.RGBA32,false);
+            for(int x=0;x<128;x++)strip.SetPixel(x,0,new Color(1,1,1,.89f*Mathf.SmoothStep(1,0,x/127f)));
+            strip.Apply();strip.filterMode=FilterMode.Bilinear;owned.Add(strip);
+            cursor=new Texture2D(24,24,TextureFormat.RGBA32,false);
+            for(int y=0;y<24;y++)for(int x=0;x<24;x++)
+            {
+                int fromTop=23-y;
+                bool fill=fromTop<20&&x<=fromTop*.60f&&x<12;
+                bool tail=fromTop>11&&fromTop<22&&x>=4&&x<=7;
+                cursor.SetPixel(x,y,fill||tail?Salmon:Color.clear);
+            }
+            cursor.Apply();owned.Add(cursor);
+            foreach(var font in Font.GetOSInstalledFontNames())
+                if(font=="Microsoft YaHei"||font=="Yu Gothic"||font=="Meiryo")
+                {titleFont=Font.CreateDynamicFontFromOSFont(font,52);break;}
+            volume=PlayerPrefs.GetFloat("Eclipse.Volume",.8f);AudioListener.volume=volume;
+            fullscreen=Screen.fullScreen;
+            Open(false);
+        }
+        Texture2D Load(string name)
+        {
+            var bytes=Resources.Load<TextAsset>("Eclipse/"+name);if(!bytes)return null;
+            var t=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            if(!ImageConversion.LoadImage(t,bytes.bytes,false)){Destroy(t);return null;}
+            t.filterMode=FilterMode.Bilinear;t.wrapMode=TextureWrapMode.Clamp;owned.Add(t);return t;
+        }
+        Texture2D CopyTint(Texture2D source)
+        {
+            var t=new Texture2D(source.width,source.height,TextureFormat.RGBA32,false);
+            var px=source.GetPixels32();
+            for(int i=0;i<px.Length;i++)
+            {
+                var c=px[i];float v=(c.r*.25f+c.g*.55f+c.b*.20f)*.58f;
+                px[i]=new Color32((byte)v,(byte)v,(byte)v,255);
+            }
+            // Retain the eye accents in their original color during the desaturated opening.
+            int w=source.width,h=source.height;
+            for(int y=(int)(h*.72f);y<(int)(h*.86f);y++)for(int x=(int)(w*.65f);x<(int)(w*.75f);x++)
+            {
+                var c=source.GetPixel(x,y);
+                if(c.r>c.g*1.5f&&c.r>c.b*1.35f)px[y*w+x]=c;
+            }
+            t.SetPixels32(px);t.Apply();t.filterMode=FilterMode.Bilinear;owned.Add(t);return t;
+        }
+        void Open(bool pause)
+        {
+            pausedGame=pause;Visible=true;page=Page.Home;pageAge=0;intro=pause?2f:0;
+            room.SetMenuPaused(true);Cursor.visible=false;
+        }
+        void Update()
+        {
+            var k=Keyboard.current;
+            if(!Visible)
+            {
+                if(k!=null&&k.escapeKey.wasPressedThisFrame&&room.CanPause){room.SaveProgress();Open(true);}
+                return;
+            }
+            float dt=Time.unscaledDeltaTime;intro+=dt;pageAge+=dt;
+            if(k!=null&&k.escapeKey.wasPressedThisFrame&&wipe<0)
+            {
+                if(expanded!=null)expanded=null;
+                else if(page!=Page.Home)Go(Page.Home);
+                else if(pausedGame)BeginGame(false,true);
+            }
+            if(wipe<0)return;
+            wipe+=dt;
+            if(wipe>=.30f&&wipe-dt<.30f)
+            {
+                if(starting)
+                {
+                    if(!pausedGame||!continuing)room.StartFromMenu(continuing);
+                    else room.SetMenuPaused(false);
+                    started=true; room.SetMenuPaused(true);
+                }
+                else {page=next;pageAge=0;expanded=null;}
+            }
+            if(wipe>=.60f)
+            {
+                wipe=-1;
+                if(starting)
+                {
+                    starting=false;Visible=false;pausedGame=false;
+                    room.SetMenuPaused(false);Cursor.visible=true;
+                }
+            }
+        }
+        void Go(Page p){if(wipe>=0)return;next=p;starting=false;wipe=0;}
+        void BeginGame(bool resume,bool keepSession=false)
+        {
+            if(wipe>=0)return;
+            starting=true;continuing=resume||keepSession;
+            if(!keepSession)pausedGame=false;
+            wipe=0;
+        }
+        GUIStyle Label(int size,Color color,bool bold=true,TextAnchor align=TextAnchor.MiddleLeft)
+        {
+            var s=new GUIStyle(GUI.skin.label){fontSize=size,fontStyle=bold?FontStyle.Bold:FontStyle.Normal,alignment=align};
+            s.normal.textColor=color;return s;
+        }
+        void Fill(Rect r,Color c)
+        {
+            var old=GUI.color;GUI.color=c;GUI.DrawTexture(r,Texture2D.whiteTexture);GUI.color=old;
+        }
+        void Image(Rect r,Texture texture,ScaleMode mode=ScaleMode.ScaleAndCrop)
+        {if(texture)GUI.DrawTexture(r,texture,mode);}
+        bool Hit(Rect r)=>GUI.Button(r,GUIContent.none,GUIStyle.none);
+        void Text(Rect r,string s,int size,Color c,bool bold=true,TextAnchor align=TextAnchor.MiddleLeft)
+            =>GUI.Label(r,s,Label(size,c,bold,align));
+        void OnGUI()
+        {
+            if(!Visible)return;
+            Matrix4x4 old=GUI.matrix;
+            float scale=Mathf.Min(Screen.width/1280f,Screen.height/720f);
+            float ox=(Screen.width-1280*scale)*.5f,oy=(Screen.height-720*scale)*.5f;
+            Fill(new Rect(0,0,Screen.width,Screen.height),Navy);
+            GUI.matrix=Matrix4x4.TRS(new Vector3(ox,oy,0),Quaternion.identity,new Vector3(scale,scale,1));
+            var canvas=new Rect(0,0,1280,720);
+            GUI.BeginGroup(canvas);
+            Fill(canvas,Navy);
+            if(page==Page.Home)
+            {
+                Image(canvas,intro<.65f?greyPoster:poster);
+                if(intro>.65f)Home();
+            }
+            else
+            {
+                Image(canvas,softPoster?softPoster:poster);
+                Fill(canvas,new Color(.24f,.025f,.10f,.83f));
+                SubHeader();
+                if(page==Page.Settings)Settings();
+                if(page==Page.Memories)Memories();
+                if(page==Page.Backers)Backers();
+            }
+            if(wipe>=0)
+            {
+                float progress=wipe/.30f;
+                if(progress<1)
+                {
+                    float y=720*progress;
+                    Fill(new Rect(0,0,1280,y),Navy);Fill(new Rect(0,y-12,1280,12),Salmon);
+                }
+                else
+                {
+                    float reveal=720*Mathf.Clamp01(progress-1);
+                    Fill(new Rect(0,reveal,1280,720-reveal),Navy);Fill(new Rect(0,reveal,1280,8),Salmon);
+                }
+            }
+            var m=Event.current.mousePosition;
+            // The cursor is drawn last, above the transition and all menu controls.
+            Image(new Rect(m.x,m.y,24,24),cursor,ScaleMode.StretchToFill);
+            GUI.EndGroup();GUI.matrix=old;
+        }
+        void Home()
+        {
+            float t=Time.unscaledTime;
+            Fill(new Rect(48,80,4,116),Salmon);Fill(new Rect(48,80,44,4),Salmon);Fill(new Rect(48,192,44,4),Salmon);
+            Fill(new Rect(454,80,4,116),Salmon);Fill(new Rect(414,80,44,4),Salmon);Fill(new Rect(414,192,44,4),Salmon);
+            var logo=new Rect(68,100,390,68);
+            float jitter=intro<1.0f||Mathf.Repeat(t,4.2f)<.08f?Mathf.Sin(t*80)*3:0;
+            Text(new Rect(logo.x-3+jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Blue);
+            Text(new Rect(logo.x+3-jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Salmon);
+            Text(logo,"ECLIPSE",62,Paper);
+            if(titleFont)
+            {
+                var st=Label(30,Salmon);st.font=titleFont;
+                GUI.Label(new Rect(72,72,200,34),"月蝕",st);
+            }
+            Text(new Rect(73,172,400,28),"THE  /  CRIMSON  /  AFTERIMAGE",14,Salmon);
+            string[] labels={pausedGame?"Resume":"Begin journey","Continue","Settings","Fleeting Memories","Backers","Exit"};
+            for(int i=0;i<labels.Length;i++)
+            {
+                var r=new Rect(72,247+i*54,405,46);
+                bool enabled=i!=1||PlayerPrefs.GetInt("Eclipse.Save",0)==1;
+                if(MenuButton(r,labels[i],enabled))
+                {
+                    if(i==0)BeginGame(false,pausedGame);
+                    else if(i==1)BeginGame(true);
+                    else if(i==2)Go(Page.Settings);
+                    else if(i==3)Go(Page.Memories);
+                    else if(i==4)Go(Page.Backers);
+                    else Application.Quit();
+                }
+            }
+            Text(new Rect(74,642,460,30),"PROJECT ECLIPSE   /   DEVELOPMENT BUILD",12,Paper,false);
+            if(intro<1.0f)
+            {
+                float y=Mathf.Repeat(intro*1300,720);
+                Fill(new Rect(0,y,1280,5),new Color(Salmon.r,Salmon.g,Salmon.b,.7f));
+            }
+        }
+        bool MenuButton(Rect r,string label,bool enabled=true)
+        {
+            bool hover=enabled&&wipe<0&&r.Contains(Event.current.mousePosition);
+            Image(r,strip,ScaleMode.StretchToFill);
+            Fill(new Rect(r.x,r.y+r.height-1,r.width*.89f,1),new Color(Paper.r,Paper.g,Paper.b,.38f));
+            for(int i=0;i<3;i++)Fill(new Rect(r.x+8+i*11,r.y+5+i*11,r.width*.75f-i*18,1),new Color(Blue.r,Blue.g,Blue.b,.11f));
+            Color color=enabled?(hover?Salmon:Navy):new Color(.43f,.44f,.5f);
+            Text(new Rect(r.x+20,r.y,r.width-20,r.height),label,23,color);
+            if(hover)
+            {
+                float t=Time.unscaledTime;
+                float dx=Mathf.Sin(t*70)*2;
+                Text(new Rect(r.x+20+dx,r.y-1,r.width-20,r.height),label,23,new Color(Salmon.r,Salmon.g,Salmon.b,.35f));
+                for(int i=0;i<4;i++)
+                {
+                    float x=r.x+r.width-45+i*13+Mathf.Sin(t*3+i)*7,y=r.y+9+Mathf.Cos(t*4+i)*12;
+                    Fill(new Rect(x,y,i==0?9:5,i==0?9:5),i%2==0?Navy:Salmon);
+                }
+                Fill(new Rect(r.x+30,r.y+13+Mathf.Repeat(t*37,20),r.width*.37f,2),new Color(1,1,1,.6f));
+            }
+            return enabled&&wipe<0&&Hit(r);
+        }
+        void SubHeader()
+        {
+            string title=page==Page.Settings?"Settings":page==Page.Memories?"Fleeting Memories":"Backers";
+            Text(new Rect(0,54,1280,64),title.ToUpperInvariant(),39,Paper,true,TextAnchor.MiddleCenter);
+            Text(new Rect(0,25,1280,34),"[ ECLIPSE ARCHIVE ]",15,Salmon,true,TextAnchor.MiddleCenter);
+            float width=760*Mathf.SmoothStep(0,1,Mathf.Clamp01(pageAge/.4f));
+            Fill(new Rect(640-width*.5f,125,width,2),Salmon);
+            string a=page==Page.Settings?(Mathf.Repeat(pageAge,8)<4?"Make the world your own.":"Everything has its own rhythm."):page==Page.Memories?"Fragments from the crimson world.":"The people behind the moon.";
+            int n=Mathf.Min(a.Length,Mathf.FloorToInt((page==Page.Settings?Mathf.Repeat(pageAge,4):pageAge)*28));
+            Text(new Rect(0,131,1280,34),a.Substring(0,n),16,Paper,false,TextAnchor.MiddleCenter);
+            var r=new Rect(1090,32,145,42);
+            Text(r,"RETURN  /",22,r.Contains(Event.current.mousePosition)?Salmon:Paper,true,TextAnchor.MiddleRight);
+            if(wipe<0&&Hit(r))Go(Page.Home);
+        }
+        void Settings()
+        {
+            float y=215;
+            Text(new Rect(220,y,350,42),"DISPLAY MODE",20,Paper);
+            Choice(new Rect(570,y,210,42),"Windowed",!fullscreen,()=>{Screen.fullScreenMode=FullScreenMode.Windowed;fullscreen=false;});
+            Choice(new Rect(802,y,215,42),"Fullscreen",fullscreen,()=>{Screen.fullScreenMode=FullScreenMode.FullScreenWindow;fullscreen=true;});
+            y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
+            Text(new Rect(220,y,350,42),"MASTER VOLUME",20,Paper);
+            var track=new Rect(580,y+18,370,8);
+            Fill(track,new Color(.55f,.52f,.56f));
+            Fill(new Rect(track.x,track.y,track.width*volume,track.height),Paper);
+            Fill(new Rect(track.x+track.width*volume-8,track.y-6,16,20),Navy);
+            Text(new Rect(971,y,100,42),Mathf.RoundToInt(volume*100)+"%",18,Paper);
+            var e=Event.current;
+            if(wipe<0&&new Rect(track.x-10,track.y-15,track.width+20,38).Contains(e.mousePosition)&&(e.type==EventType.MouseDown||e.type==EventType.MouseDrag)&&e.button==0)
+            {volume=Mathf.Clamp01((e.mousePosition.x-track.x)/track.width);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();e.Use();}
+            y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
+            Text(new Rect(220,y,800,42),"CONTROLS",20,Paper);
+            Text(new Rect(220,y+47,900,40),"A / D   Move     SPACE   Jump x2     SHIFT   Dash     J / LMB   Attack",18,Paper,false);
+            Text(new Rect(220,y+87,900,40),"E   Interact     1 / 2   Weapon     ESC   Pause     R   Respawn",18,Paper,false);
+        }
+        void Choice(Rect r,string name,bool selected,System.Action action)
+        {
+            if(selected)Fill(new Rect(r.x,r.y+14,10,10),Paper);
+            Text(new Rect(r.x+20,r.y,r.width-20,r.height),name,19,r.Contains(Event.current.mousePosition)?Salmon:Paper);
+            if(wipe<0&&Hit(r))action();
+        }
+        Texture2D Gallery(string key)
+        {
+            if(!gallery.TryGetValue(key,out var t)){t=Load(key);gallery[key]=t;}
+            return t;
+        }
+        void Memories()
+        {
+            Choice(new Rect(385,179,230,38),"Illustrations",tab==0,()=>{tab=0;galleryPage=0;});
+            Choice(new Rect(665,179,230,38),"Field notes",tab==1,()=>{tab=1;galleryPage=0;});
+            string[] keys=tab==0?new[]{"MenuPoster","CrimsonForestArtwork","CrimsonForestSky","CrimsonShrine","NoaAnimation","CombatSprites","CrowFlight","OpenedChest"}:
+                new[]{"CrimsonForestArtwork","CrimsonShrine","CombatSprites","NoaAnimation","CrowFlight","OpenedChest"};
+            for(int i=0;i<6;i++)
+            {
+                int index=galleryPage*6+i;var r=new Rect(235+(i%3)*275,235+(i/3)*161,260,145);
+                Fill(new Rect(r.x-2,r.y-2,r.width+4,r.height+4),Paper);Fill(r,Navy);
+                if(index<keys.Length)
+                {
+                    Image(r,Gallery(keys[index]),ScaleMode.ScaleToFit);
+                    if(wipe<0&&Hit(r))expanded=keys[index];
+                }
+                else Text(r,"UNRECOVERED",15,Salmon,true,TextAnchor.MiddleCenter);
+            }
+            int pages=tab==0?2:1;
+            Text(new Rect(0,582,1280,42),(galleryPage+1)+" / "+pages,20,Paper,true,TextAnchor.MiddleCenter);
+            var prev=new Rect(520,582,60,42);var forward=new Rect(700,582,60,42);
+            Text(prev,"<",26,Salmon);Text(forward,">",26,Salmon);
+            if(wipe<0&&Hit(prev))galleryPage=Mathf.Max(0,galleryPage-1);
+            if(wipe<0&&Hit(forward))galleryPage=Mathf.Min(pages-1,galleryPage+1);
+            if(expanded!=null)
+            {
+                Fill(new Rect(0,0,1280,720),new Color(0,0,0,.92f));
+                Image(new Rect(100,55,1080,610),Gallery(expanded),ScaleMode.ScaleToFit);
+                if(Hit(new Rect(0,0,1280,720)))expanded=null;
+                Text(new Rect(1080,25,160,38),"CLOSE / ESC",18,Paper);
+            }
+        }
+        void Backers()
+        {
+            Text(new Rect(0,245,1280,60),"A world in the making.",32,Paper,true,TextAnchor.MiddleCenter);
+            Text(new Rect(0,330,1280,48),"Project Eclipse  /  Independent development",22,Salmon,true,TextAnchor.MiddleCenter);
+            Text(new Rect(0,390,1280,48),"No supporters listed yet.",18,Paper,false,TextAnchor.MiddleCenter);
+        }
+        void OnDestroy()
+        {
+            Cursor.visible=true;Time.timeScale=1f;
+            foreach(var t in owned)if(t)Destroy(t);
+            if(titleFont)Destroy(titleFont);
+        }
+    }
+}

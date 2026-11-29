@@ -9,6 +9,7 @@ namespace Eclipse
         Material material;
         EclipsePlayer player;
         EclipseCombat combat;
+        EclipseMenu menu;
         Camera view;
         EclipseCamera follow;
         EclipseIllustratedLevel level;
@@ -71,6 +72,41 @@ namespace Eclipse
             follow=camera.gameObject.AddComponent<EclipseCamera>();
             follow.target=actor.transform;
             level.Focus(actor.transform);
+            menu=gameObject.AddComponent<EclipseMenu>();
+            menu.Setup(this);
+        }
+
+        public bool CanPause => !transitioning;
+        public void SetMenuPaused(bool paused)
+        {
+            player.enabled=!paused;
+            Time.timeScale=paused?0:1;
+        }
+        public void SaveProgress()
+        {
+            if(!combat)return;
+            PlayerPrefs.SetInt("Eclipse.Save",1);
+            PlayerPrefs.SetInt("Eclipse.Room",roomNumber);
+            PlayerPrefs.SetInt("Eclipse.Chest",chestOpened?1:0);
+            PlayerPrefs.SetInt("Eclipse.Knife",combat.HasKnife?1:0);
+            PlayerPrefs.SetInt("Eclipse.Star",combat.HasStar?1:0);
+            PlayerPrefs.SetInt("Eclipse.Weapon",(int)combat.Weapon);
+            PlayerPrefs.SetInt("Eclipse.Health",combat.Health);
+            PlayerPrefs.Save();
+        }
+        public void StartFromMenu(bool resume)
+        {
+            int number=resume?Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Room",1),1,2):1;
+            chestOpened=resume&&PlayerPrefs.GetInt("Eclipse.Chest",0)==1;
+            combat.RestoreInventory(resume&&PlayerPrefs.GetInt("Eclipse.Knife",0)==1,
+                resume&&PlayerPrefs.GetInt("Eclipse.Star",0)==1,
+                resume?(EclipseWeapon)PlayerPrefs.GetInt("Eclipse.Weapon",0):EclipseWeapon.None,
+                resume?PlayerPrefs.GetInt("Eclipse.Health",10):10);
+            roomRoot.SetActive(false);Destroy(roomRoot);
+            BuildRoom(number);
+            Vector2 spawn=number==1?new Vector2(-13.6f,-1.9f):EclipseIllustratedLevel.Pixel(125,727)+Vector2.up*.61f;
+            player.SetCheckpoint(spawn);level.Focus(player.transform);follow.SnapNextFrame();
+            SetMenuPaused(false);SaveProgress();
         }
 
         void BuildRoom(int number)
@@ -98,7 +134,7 @@ namespace Eclipse
         void Notify(string text){notice=text;noticeTime=3.2f;}
         void Update()
         {
-            if(!player)return;
+            if(!player || (menu && menu.Visible))return;
             float dt=Time.unscaledDeltaTime;
             noticeTime=Mathf.Max(0,noticeTime-dt);
             jumpFlash=Mathf.Max(0,jumpFlash-dt);
@@ -116,6 +152,7 @@ namespace Eclipse
                     level.Focus(player.transform);
                     follow.SnapNextFrame();
                     Notify(pendingRoom==2?"Ruined Shrine":"Crimson Forest");
+                    SaveProgress();
                 }
                 if(transitionTime>=.48f)
                 {
@@ -128,7 +165,7 @@ namespace Eclipse
             {
                 if(Near(316,775)&&!chestOpened)
                 {
-                    chestOpened=true;level.ShowOpenChest();Notify("Moon Seal acquired. The gate is unlocked.");
+                    chestOpened=true;level.ShowOpenChest();SaveProgress();Notify("Moon Seal acquired. The gate is unlocked.");
                 }
                 else if(Near(1350,775,1.8f))
                 {
@@ -172,7 +209,7 @@ namespace Eclipse
 
         void OnGUI()
         {
-            if(!player)return;
+            if(!player || (menu && menu.Visible))return;
             var title = new GUIStyle(GUI.skin.label) { fontSize = 20 };
             title.normal.textColor = Rose;
             GUI.Label(new Rect(24, 18, 550, 30),roomNumber==1?"E C L I P S E   /   CRIMSON FOREST":"E C L I P S E   /   RUINED SHRINE",title);
@@ -223,8 +260,13 @@ namespace Eclipse
             }
         }
 
+        void OnApplicationQuit()
+        {
+            if(PlayerPrefs.GetInt("Eclipse.Save",0)==1 && (!menu || !menu.Visible))SaveProgress();
+        }
         void OnDestroy()
         {
+            Time.timeScale=1;
             if (square) Destroy(square);
             if (material) Destroy(material);
         }

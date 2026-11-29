@@ -68,6 +68,13 @@ namespace Eclipse
             }
             var clip=AudioClip.Create(name,data.Length,1,rate,false);clip.SetData(data,0);return clip;
         }
+        public void RestoreInventory(bool knife,bool star,EclipseWeapon selected,int hp)
+        {
+            HasKnife=knife;HasStar=star;
+            Weapon=Owns(selected)?selected:knife?EclipseWeapon.Knife:star?EclipseWeapon.Star:EclipseWeapon.None;
+            Health=Mathf.Clamp(hp,1,MaxHealth); cooldown=0;invulnerability=0;NoticeTime=0;
+            lastRespawn=player.RespawnSequence;
+        }
         public void SetArena(EclipseArena value){arena=value;cooldown=0;}
         public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star&&HasStar;
         public void Collect(EclipseWeapon weapon)
