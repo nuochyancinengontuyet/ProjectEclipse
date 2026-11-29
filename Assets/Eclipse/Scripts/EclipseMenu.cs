@@ -233,7 +233,6 @@ namespace Eclipse
             else
             {
                 Image(canvas,poster);
-                Fill(canvas,new Color(.045f,.025f,.08f,.12f));
                 Glass(page==Page.Memories?new Rect(205,170,870,465):new Rect(205,190,870,435));
                 Glass(new Rect(205,22,870,145));
                 SubHeader();
