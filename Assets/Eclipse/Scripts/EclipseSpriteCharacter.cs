@@ -94,6 +94,7 @@ namespace Eclipse
             }
             int next;
             if(player.Dashing)next=7;
+            else if(player.WallSliding)next=5;
             else if(!player.Grounded)next=velocity.y>.1f?5:6;
             else if(landingTime>.07f){next=0;runClock=0;}
             else if(moving)
@@ -112,11 +113,11 @@ namespace Eclipse
             else if(unique)visual.sprite=combo[row*4+Mathf.Min(3,Mathf.FloorToInt(combat.AttackProgress*4))];
             else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,Mathf.FloorToInt(combat.AttackProgress*3))];
             else visual.sprite=poses[next];
-            visual.flipX=(attacking?combat.AttackFacing:player.Facing)<0;
+            visual.flipX=(attacking?combat.AttackFacing:player.WallSliding?-player.WallDir:player.Facing)<0;
             if(heldLantern){heldLantern.enabled=combat&&combat.Weapon==EclipseWeapon.Lantern;float side=player.Facing;heldLantern.transform.localPosition=new Vector3(side*.48f,.02f+Mathf.Sin(Time.time*7)*.045f,0);heldLantern.transform.localScale=Vector3.one*.83f;heldLantern.flipX=side<0;}
             float attackTilt=!unique&&attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
             visual.transform.localRotation=Quaternion.Euler(0,0,attackTilt);
-            visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):Color.white;
+            visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):combat&&combat.Binding?Color.Lerp(Color.white,new Color(1f,.58f,.80f),.5f+.5f*Mathf.Sin(Time.time*26f)):Color.white;
             float squash=landingTime>0 && player.Grounded ?
                 (.12f+.09f*player.LandingStrength)*Mathf.Pow(landingTime/.13f,2):0;
             float targetStretch=player.Dashing?-.10f:!player.Grounded?Mathf.Clamp(velocity.y*.009f,-.08f,.10f):0;
