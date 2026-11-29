@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using TMPro;
 using System.Collections.Generic;
 
 namespace Eclipse
@@ -12,13 +11,11 @@ namespace Eclipse
         {
             public GameObject go;
             public RawImage image;
-            public GameObject imageObject,tmpObject,fallbackObject;
-            public TextMeshProUGUI tmp;
+            public GameObject imageObject,fallbackObject;
             public UnityEngine.UI.Text fallback;
         }
         static EclipseCanvasUi menu,hud;
         static Font font;
-        static TMP_FontAsset sdf;
         static bool fontReady;
         readonly List<Slot> slots=new List<Slot>();
         Canvas canvas;
@@ -47,12 +44,7 @@ namespace Eclipse
                 font=Font.CreateDynamicFontFromOSFont(family,32);break;
             }
             if(!font)font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            // TMP ships with UGUI 2.x. Missing essential resources must not blank the menu.
-            if(font&&(Shader.Find("TextMeshPro/Distance Field")||Shader.Find("TextMeshPro/Mobile/Distance Field")))
-            {
-                try{sdf=TMP_FontAsset.CreateFontAsset(font);}
-                catch(System.Exception e){Debug.LogWarning("Eclipse font fallback: "+e.Message);}
-            }
+
         }
         public void Begin(){used=0;canvas.enabled=true;}
         public void End(){for(int i=used;i<slots.Count;i++)slots[i].go.SetActive(false);}
@@ -97,7 +89,7 @@ namespace Eclipse
                 else{float h=a/b;uv=new Rect(0,(1-h)*.5f,1,h);}
             }
             var s=Next(r);
-            if(s.tmp)s.tmp.enabled=false;if(s.fallback)s.fallback.enabled=false;
+            if(s.fallback)s.fallback.enabled=false;
             if(!s.image){s.imageObject=Child(s,"Image");s.image=s.imageObject.AddComponent<RawImage>();}
             s.image.enabled=true;s.image.texture=tex;s.image.color=color;s.image.uvRect=uv;s.image.raycastTarget=false;
         }
@@ -107,28 +99,17 @@ namespace Eclipse
             PrepareFont();
             var s=Next(r);
             if(s.image)s.image.enabled=false;
-            if(sdf&&!alternate)
-            {
-                if(s.fallback)s.fallback.enabled=false;
-                if(!s.tmp){s.tmpObject=Child(s,"SDF text");s.tmp=s.tmpObject.AddComponent<TextMeshProUGUI>();}
-                var t=s.tmp;t.enabled=true;t.font=sdf;t.text=value;t.fontSize=size;t.fontStyle=bold?FontStyles.Bold:FontStyles.Normal;
-                t.color=color;t.raycastTarget=false;t.richText=false;t.textWrappingMode=TextWrappingModes.NoWrap;
-                t.overflowMode=TextOverflowModes.Overflow;
-                t.alignment=alignment==TextAnchor.MiddleCenter?TextAlignmentOptions.Center:alignment==TextAnchor.MiddleRight?TextAlignmentOptions.Right:TextAlignmentOptions.Left;
-                t.enableAutoSizing=false;
-                // Shrink only long labels that would otherwise extend past the available width.
-                var preferred=t.GetPreferredValues(value,0,0);
-                if(preferred.x>r.width)t.fontSize=Mathf.Max(8,size*r.width/preferred.x);
-            }
-            else
-            {
-                if(s.tmp)s.tmp.enabled=false;
-                if(!s.fallback){s.fallbackObject=Child(s,"Vector text fallback");s.fallback=s.fallbackObject.AddComponent<UnityEngine.UI.Text>();}
-                var t=s.fallback;t.enabled=true;t.font=alternate?alternate:font;t.text=value;
-                t.fontSize=Mathf.Max(1,Mathf.RoundToInt(size));t.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;
-                t.alignment=alignment;t.color=color;t.raycastTarget=false;t.supportRichText=false;t.horizontalOverflow=HorizontalWrapMode.Overflow;
-                t.verticalOverflow=VerticalWrapMode.Overflow;
-            }
+            // Use the same native Canvas font path that successfully displays the CJK title.
+            if(!s.fallback){s.fallbackObject=Child(s,"Native text");s.fallback=s.fallbackObject.AddComponent<UnityEngine.UI.Text>();}
+            var t=s.fallback;
+            t.enabled=true;t.font=alternate?alternate:font;t.text=value;
+            t.fontSize=Mathf.Max(1,Mathf.RoundToInt(size));t.fontStyle=bold?FontStyle.Bold:FontStyle.Normal;
+            t.alignment=alignment;t.color=color;t.raycastTarget=false;t.supportRichText=false;
+            t.horizontalOverflow=HorizontalWrapMode.Overflow;t.verticalOverflow=VerticalWrapMode.Overflow;
+            t.resizeTextForBestFit=false;
+            float preferred=t.preferredWidth;
+            if(preferred>r.width && preferred>0)t.fontSize=Mathf.Max(8,Mathf.FloorToInt(t.fontSize*r.width/preferred));
+
         }
     }
 }
