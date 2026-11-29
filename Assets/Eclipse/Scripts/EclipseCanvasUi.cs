@@ -112,7 +112,7 @@ namespace Eclipse
                 if(s.fallback)s.fallback.enabled=false;
                 if(!s.tmp){s.tmpObject=Child(s,"SDF text");s.tmp=s.tmpObject.AddComponent<TextMeshProUGUI>();}
                 var t=s.tmp;t.enabled=true;t.font=sdf;t.text=value;t.fontSize=size;t.fontStyle=bold?FontStyles.Bold:FontStyles.Normal;
-                t.color=color;t.raycastTarget=false;t.richText=false;t.enableWordWrapping=false;
+                t.color=color;t.raycastTarget=false;t.richText=false;t.textWrappingMode=TextWrappingModes.NoWrap;
                 t.overflowMode=TextOverflowModes.Overflow;
                 t.alignment=alignment==TextAnchor.MiddleCenter?TextAlignmentOptions.Center:alignment==TextAnchor.MiddleRight?TextAlignmentOptions.Right:TextAlignmentOptions.Left;
                 t.enableAutoSizing=false;
