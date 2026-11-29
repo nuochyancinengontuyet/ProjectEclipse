@@ -87,13 +87,20 @@ namespace Eclipse
                 px[i]=new Color32((byte)v,(byte)v,(byte)v,255);
             }
             // Retain the eye accents in their original color during the desaturated opening.
-            int w=source.width,h=source.height;
-            for(int y=(int)(h*.72f);y<(int)(h*.86f);y++)for(int x=(int)(w*.65f);x<(int)(w*.75f);x++)
-            {
-                var c=source.GetPixel(x,y);
-                if(c.r>c.g*1.5f&&c.r>c.b*1.35f)px[y*w+x]=c;
-            }
+            // Eye regions are normalized to the new poster (texture origin is bottom-left).
+            RestoreEyeColor(source,px,.616f,.652f,.607f,.653f);
+            RestoreEyeColor(source,px,.727f,.765f,.687f,.737f);
             t.SetPixels32(px);t.Apply();t.filterMode=FilterMode.Bilinear;owned.Add(t);return t;
+        }
+        static void RestoreEyeColor(Texture2D source,Color32[] px,float left,float right,float bottom,float top)
+        {
+            int w=source.width,h=source.height;
+            for(int y=(int)(h*bottom);y<(int)(h*top);y++)
+                for(int x=(int)(w*left);x<(int)(w*right);x++)
+                {
+                    Color c=source.GetPixel(x,y);
+                    if(c.r>c.g*1.3f&&c.r>c.b*1.2f)px[y*w+x]=c;
+                }
         }
         void Open(bool pause)
         {
