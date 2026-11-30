@@ -11,6 +11,7 @@ namespace Eclipse
         public static Vector2 EntryPixel(int room)=>new Vector2(85,room==1?775:727);
         // Keep the original map coordinates intact; the eastern expedition is a second full-sized section.
         public const float EndPixel=5850f;
+        public const float SkyTopPixel=-520f;
         public static float LeftBound=>Pixel(0,775).x;
         public static float RightBound=>Pixel(EndPixel,775).x;
         public static Vector2 CheckpointPixel(int room)=>new Vector2(2510,Route(room)[4,2]);
@@ -78,7 +79,7 @@ namespace Eclipse
                 float mist=.06f*Mathf.Sin(v*24+Mathf.Sin(u*9)*1.7f);
                 return Color.Lerp(new Color(.025f,.018f,.045f),dusk,Mathf.Clamp01(.16f+glow*.75f+mist));
             });
-            Draw("Atmospheric gradient",backdrop,Pixel(EndPixel*.5f,470),new Vector2(EndPixel/1672f*Width,Height),-40);
+            Draw("Atmospheric gradient",backdrop,Pixel(EndPixel*.5f,(941+SkyTopPixel)*.5f),new Vector2(EndPixel/1672f*Width,(941-SkyTopPixel)*Height/941f),-40);
             var painting=LoadLayer("EclipseRoomPaintings");
             if(painting&&painting.width%2==0&&painting.height%2==0){int w=painting.width/2,h=painting.height/2;var bg=Sprite.Create(painting,new Rect(((room-1)%2)*w,(1-(room-1)/2)*h,w,h),new Vector2(.5f,.5f),w);ownedSprites.Add(bg);skyOrigin=Pixel(EndPixel*.5f,470);skyLayer=Draw("Painted gothic room",bg,skyOrigin,new Vector2((RightBound-LeftBound)*1.38f,(RightBound-LeftBound)*1.38f*h/w),-39).transform;}
             var moon=MakeMask(128,(u,v)=>{
@@ -118,8 +119,8 @@ namespace Eclipse
             if(room==1)
             {
                 Slab(texture,0,520,175,575,stone,"High west ledge");
-                Slab(texture,215,645,430,665,stone,"Broken terrace");
-                Ramp(texture,430,645,650,530,24,stone,"Broken rising causeway");
+                Slab(texture,215,465,430,490,stone,"Broken terrace");
+                Ramp(texture,430,465,650,530,24,stone,"Broken rising causeway");
                 Slab(texture,650,530,725,585,stone,"Upper arcade");
                 Slab(texture,760,625,955,660,stone,"Suspended causeway");
                 Ramp(texture,955,625,1100,500,45,stone,"Watchtower ascent");
@@ -128,8 +129,8 @@ namespace Eclipse
             }
             else if(room==2)
             {
-                Slab(texture,220,590,425,620,stone,"Shrine west balcony");
-                Ramp(texture,425,590,640,480,28,stone,"Processional ramp");
+                Slab(texture,220,430,425,455,stone,"Shrine west balcony");
+                Ramp(texture,425,430,640,480,28,stone,"Processional ramp");
                 Slab(texture,640,480,705,535,stone,"Broken sanctuary");
                 Slab(texture,777,594,975,620,stone,"Memory altar");
                 Slab(texture,1040,475,1210,530,stone,"High shrine ledge");
@@ -138,8 +139,8 @@ namespace Eclipse
             }
             else if(room==3)
             {
-                Slab(texture,180,590,385,620,stone,"Flooded ledge");
-                Ramp(texture,385,590,590,470,36,stone,"Aqueduct ascent");
+                Slab(texture,180,420,385,445,stone,"Flooded ledge");
+                Ramp(texture,385,420,590,470,36,stone,"Aqueduct ascent");
                 Slab(texture,590,470,670,525,stone,"Aqueduct bridge");
                 Slab(texture,740,585,945,620,stone,"Cistern landing");
                 Slab(texture,1020,485,1215,540,stone,"Upper cistern");
@@ -149,8 +150,8 @@ namespace Eclipse
             }
             else
             {
-                Slab(texture,150,580,370,620,stone,"Archive landing");
-                Ramp(texture,370,580,565,460,42,stone,"Archive ascending gallery");
+                Slab(texture,150,410,370,435,stone,"Archive landing");
+                Ramp(texture,370,410,565,460,42,stone,"Archive ascending gallery");
                 Slab(texture,565,460,640,515,stone,"Broken shelves");
                 Slab(texture,715,340,930,395,stone,"High archive");
                 Slab(texture,990,470,1190,525,stone,"Memory balcony");
@@ -208,8 +209,8 @@ namespace Eclipse
                 }
             }
             // Optional ledges allow an alternate aerial route without changing the main path.
-            Slab(texture,1770,route[0,2]-142,1900,route[0,2]-102,stone,"Overlook");
-            Slab(texture,2030,route[1,2]-120,2150,route[1,2]-80,stone,"Upper bypass");
+            Slab(texture,1770,route[0,2]-300,1900,route[0,2]-275,stone,"Overlook");
+            Slab(texture,2030,route[1,2]-300,2150,route[1,2]-275,stone,"Upper bypass");
             Slab(texture,2760,route[5,2]-125,2890,route[5,2]-85,stone,"High bypass");
             // Moving platforms and grappling anchors complement the original route.
             var anchor=MakeMask(96,(u,v)=>{
@@ -236,6 +237,18 @@ namespace Eclipse
                 AddAnchor(anchor,x,y-150);
             }
             AddAnchor(anchor,2480,route[4,2]-235);
+            // Upper terraces are offset so a player can jump around the edge to reach the next tier.
+            for(int i=0;i<3;i++)
+            {
+                int x=3650+i*690;
+                int y=150-i*180-(room-1)*15;
+                Slab(texture,x,y,x+160,y+28,stone,"Skyward terrace "+(i+1));
+                Slab(texture,x+300,y-130,x+440,y-102,stone,"Suspended upper gallery "+(i+1));
+                AddAnchor(anchor,x-100,y-55);
+                AddAnchor(anchor,x+240,y-155);
+                AddAnchor(anchor,x+500,y-180);
+            }
+
             // An elevated bypass above the middle landing offers a second route.
             Slab(texture,route[8,1]-80,route[8,2]-80,route[8,1]+20,route[8,2]-50,stone,"Broken parapet");
             Slab(texture,route[9,0]-35,route[9,2]-105,route[9,0]+115,route[9,2]-72,stone,"Watchtower balcony");
@@ -248,11 +261,6 @@ namespace Eclipse
                 // Collider is sized in local units because the renderer already supplies the world scale.
                 platform.gameObject.AddComponent<BoxCollider2D>().size=Vector2.one;
                 platform.gameObject.AddComponent<EclipseMovingPlatform>().Setup(i==2?new Vector2(0,1.25f):new Vector2(2.1f,.15f),i==2?3.8f:3.2f);
-            }
-            if(room>=2)
-            {
-                int y=route[0,2];
-                Slab(texture,1710,y-100,1755,y-58,stone,"Low arch / slide or jump");
             }
             // Off-route alcove above the midpoint, reached by turning back from the stepping stone.
             Slab(texture,2415,route[4,2]-150,2545,route[4,2]-105,stone,"Hidden reliquary alcove");
@@ -285,7 +293,7 @@ namespace Eclipse
             var t=LoadLayer("EclipseRuinsDecor");if(!t||t.width!=1024||t.height!=512)return;
             var props=new Sprite[8];for(int i=0;i<8;i++){props[i]=Sprite.Create(t,new Rect(i%4*256,(1-i/4)*256,256,256),new Vector2(.5f,16f/256f),256,0,SpriteMeshType.FullRect);ownedSprites.Add(props[i]);}
             // All of these details are backgrounds, with no invisible collision.
-            if(room==1){Decor(props[0],540,ground,4.5f,4.5f);Decor(props[6],195,ground,2.2f,1.75f);Decor(props[1],890,ground,3.4f,4.8f);Decor(props[4],305,645,3.1f,1.55f);Decor(props[7],665,530,2.5f,3.1f);}
+            if(room==1){Decor(props[0],540,ground,4.5f,4.5f);Decor(props[6],195,ground,2.2f,1.75f);Decor(props[1],890,ground,3.4f,4.8f);Decor(props[4],305,465,3.1f,1.55f);Decor(props[7],665,530,2.5f,3.1f);}
             else if(room==2){Decor(props[1],335,ground,3.4f,4.5f);Decor(props[0],690,ground,4.3f,4.3f);Decor(props[4],860,594,3.1f,1.4f);Decor(props[6],1220,ground,2.4f,1.9f);Decor(props[7],1390,430,2.6f,3f);}
             else if(room==3){Decor(props[2],260,ground,2.8f,2.8f);Decor(props[2],850,ground,3.2f,3.2f);Decor(props[1],1130,ground,3.1f,4.5f);Decor(props[4],855,585,3.2f,1.4f);Decor(props[2],1390,585,1.9f,2.0f);}
             else{Decor(props[3],230,ground,4.5f,4.8f);Decor(props[3],890,ground,4.0f,4.4f);Decor(props[4],820,340,3f,1.3f);Decor(props[6],1460,ground,2.2f,1.8f);Decor(props[7],1100,470,2.2f,2.8f);}
@@ -455,8 +463,9 @@ namespace Eclipse
         void Wall(float x)
         {
             var g=new GameObject("Room boundary");g.transform.SetParent(transform,false);
-            g.transform.position=new Vector3(x,Floor+Height*.5f,0);
-            g.AddComponent<BoxCollider2D>().size=new Vector2(.15f,Height*1.5f);
+            float top=Pixel(0,SkyTopPixel-300).y,bottom=Pixel(0,1100).y;
+            g.transform.position=new Vector3(x,(top+bottom)*.5f,0);
+            g.AddComponent<BoxCollider2D>().size=new Vector2(.15f,top-bottom);
         }
         SpriteRenderer Draw(string name,Sprite sprite,Vector2 position,Vector2 scale,int order)
         {
