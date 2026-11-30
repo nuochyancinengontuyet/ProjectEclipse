@@ -5,7 +5,7 @@ namespace Eclipse
 {
     public sealed class EclipseSpriteCharacter : MonoBehaviour
     {
-        struct Echo { public SpriteRenderer renderer; public float life; }
+        struct Echo { public SpriteRenderer renderer; public float life,duration; }
         readonly List<Echo> echoes=new List<Echo>();
         readonly int[] runCycle={1,2,3,4};
         Texture2D sheet,attackSheet;
@@ -71,6 +71,16 @@ namespace Eclipse
             if(!ImageConversion.LoadImage(texture,asset.bytes,false)||texture.width!=1024||texture.height!=rows*256){Destroy(texture);texture=null;return null;}
             texture.filterMode=FilterMode.Bilinear;texture.wrapMode=TextureWrapMode.Clamp;
             var frames=new Sprite[rows*4];for(int i=0;i<frames.Length;i++)frames[i]=Sprite.Create(texture,new Rect((i%4)*256,(rows-1-i/4)*256,256,256),new Vector2(.5f,16f/256f),150f,0,SpriteMeshType.FullRect);return frames;
+        }
+        // Grip centers in the active (third) cell of each 256-pixel sword row.
+        static readonly Vector2[] swordGrips={
+            new Vector2(164,186),new Vector2(180,144),new Vector2(170,154),new Vector2(179,97)
+        };
+        public Vector2 SwordGrip(EclipseAttackKind kind,int row,float facing)
+        {
+            if(!visual)return transform.position;
+            Vector2 grip=kind==EclipseAttackKind.Normal&&swordCombo!=null?swordGrips[row]:new Vector2(185,181);
+            return visual.transform.TransformPoint(new Vector3((grip.x-128)*facing/150f,(240-grip.y)/150f,0));
         }
         // Pixel anchors measured at the center of the bow in each release pose (frame 3).
         public Vector2 BowReleasePoint(EclipseAttackKind kind,int combo,float facing)
@@ -146,20 +156,22 @@ namespace Eclipse
             echoClock-=dt;
             if((player.Dashing||player.Grappling||player.Sliding||(attacking&&combat.AttackProgress>.23f))&&echoClock<=0&&dt>0)
             {
-                echoClock=.045f;
+                bool reaping=attacking&&w==EclipseWeapon.Scythe;
+                echoClock=reaping?.033f:.045f;
                 var ghost=new GameObject("Noa crimson echo").AddComponent<SpriteRenderer>();
                 ghost.transform.SetPositionAndRotation(visual.transform.position,visual.transform.rotation);
                 ghost.transform.localScale=visual.transform.lossyScale;
                 ghost.sprite=visual.sprite;ghost.flipX=visual.flipX;
                 ghost.sharedMaterial=visual.sharedMaterial;ghost.sortingOrder=2;
-                ghost.color=attacking?new Color(1,.08f,.16f,.42f):new Color(.97f,.37f,.56f,.35f);
-                echoes.Add(new Echo{renderer=ghost,life=.16f});
+                ghost.color=reaping?new Color(.81f,.23f,.64f,.42f):attacking?new Color(1,.08f,.16f,.42f):new Color(.97f,.37f,.56f,.35f);
+                float duration=reaping?.34f:.16f;
+                echoes.Add(new Echo{renderer=ghost,life=duration,duration=duration});
             }
             for(int i=echoes.Count-1;i>=0;i--)
             {
                 var echo=echoes[i];echo.life-=dt;
                 if(echo.life<=0){Destroy(echo.renderer.gameObject);echoes.RemoveAt(i);continue;}
-                var tint=echo.renderer.color;tint.a=.35f*echo.life/.16f;echo.renderer.color=tint;
+                var tint=echo.renderer.color;tint.a=.35f*echo.life/echo.duration;echo.renderer.color=tint;
                 echoes[i]=echo;
             }
         }

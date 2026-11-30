@@ -239,6 +239,7 @@ namespace Eclipse
         public bool Hit(float away,int damage=1,int staggerBonus=0)
         {
             if(!Alive)return false;
+            if((Shielded||IsBoss)&&arena)arena.ArmorImpact((Vector2)transform.position-Vector2.right*away*.38f,away);
             if(Shielded&&!attacking&&stun<=0&&damage==1&&Mathf.Sign(away)==-direction)
             {
                 flash=.12f;combat.EnemyHitSound();combat.DungeonNotice("SHIELD / Heavy attack or strike from behind");return false;

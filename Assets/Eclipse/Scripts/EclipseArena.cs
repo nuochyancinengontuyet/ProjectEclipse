@@ -4,6 +4,7 @@ using System.Collections.Generic;
 namespace Eclipse
 {
     // Owns transient monsters, pickups and projectiles; all are removed on room change.
+    [DefaultExecutionOrder(50)]
     public sealed class EclipseArena : MonoBehaviour
     {
         sealed class Pickup { public SpriteRenderer sr; public Vector2 origin;public EclipseWeapon weapon; public SpriteRenderer halo; }
@@ -127,7 +128,7 @@ namespace Eclipse
         }
         void SetEdgeOpacity(SpriteRenderer sr,SpriteRenderer rim)
         {
-            Color c=Color.Lerp(sr.color,Color.white,.22f);c.a=sr.color.a*.46f;rim.color=c;rim.flipX=sr.flipX;
+            Color c=new Color(.96f,.045f,.13f,sr.color.a*.78f);rim.color=c;rim.flipX=sr.flipX;
         }
         void FadeEdge(SpriteRenderer sr){if(sr.transform.childCount>0){var rim=sr.transform.GetChild(0).GetComponent<SpriteRenderer>();if(rim)SetEdgeOpacity(sr,rim);}if(sr.transform.childCount>1){var core=sr.transform.GetChild(1).GetComponent<SpriteRenderer>();if(core){core.color=new Color(1,1,1,sr.color.a*.92f);core.flipX=sr.flipX;}}}
         // Original angular, tapered manga-style streaks, with a restrained edge highlight.
@@ -193,6 +194,7 @@ namespace Eclipse
                 case 12:return new[]{Line(.15f,1,-.61f,-.77f,-.13f,-.40f,.35f,.01f,.63f,.54f,.40f,.91f),Line(.045f,.7f,-.46f,-.83f,.20f,-.35f,.75f,.36f)};
                 case 13:return new[]{Line(.21f,1,-.12f,.93f,.49f,.49f,.56f,-.21f,.17f,-.88f),Line(.07f,.85f,-.64f,-.82f,-.10f,-.69f,.42f,-.79f,.94f,-.59f),Line(.04f,.7f,-.42f,-.94f,.12f,-.86f,.80f,-.94f)};
                 case 14:return new[]{Line(.15f,1,-.94f,-.55f,-.52f,-.40f,-.22f,-.52f,.02f,-.06f,.30f,-.43f,.62f,-.23f,.95f,-.34f),Line(.055f,.8f,-.86f,-.76f,-.27f,-.65f,.36f,-.72f,.95f,-.58f)};
+                case 15:return new[]{Line(.12f,1,-.97f,-.65f,-.46f,-.5f,-.22f,.12f,.04f,-.42f,.43f,.75f,.62f,-.39f,.96f,-.62f)};
                 case 20:return new[]{Line(.11f,1,-.91f,.36f,-.16f,.46f,.49f,.18f,.92f,-.40f),Line(.03f,.72f,-.66f,.13f,.24f,.17f,.82f,-.57f)};
                 case 21:return new[]{Line(.10f,1,-.65f,-.87f,-.09f,-.58f,.48f,-.10f,.77f,.55f,.51f,.91f),Line(.037f,.75f,-.43f,-.85f,.38f,-.42f,.86f,.39f)};
                 case 22:return new[]{Line(.14f,1,-.48f,.93f,.14f,.72f,.59f,.29f,.51f,-.47f,.02f,-.90f),Line(.043f,.7f,.01f,.79f,.75f,.17f,.48f,-.70f)};
@@ -228,12 +230,14 @@ namespace Eclipse
                 {
                     Vector2 start=stroke.points[j],d=stroke.points[j+1]-start;float t=Mathf.Clamp01(Vector2.Dot(p-start,d)/d.sqrMagnitude);
                     float progress=(j+t)/(stroke.points.Length-1);float taper=Mathf.Pow(Mathf.Max(0,Mathf.Sin(progress*Mathf.PI)),.80f);
-                    float width=stroke.width*taper*(.72f+.28f*Mathf.Repeat(progress*7f,1f));
+                    float sweepSpeed=d.magnitude*(stroke.points.Length-1);
+                    float widthScale=Mathf.Clamp(1.35f-.19f*sweepSpeed,.65f,1.3f);
+                    float width=widthScale*stroke.width*taper*(.72f+.28f*Mathf.Repeat(progress*7f,1f));
                     float distance=Vector2.Distance(p,start+d*t);
                     float a=Mathf.Clamp01((width-distance)/Mathf.Max(.012f,width*.32f))*stroke.opacity;
                     float e=Mathf.Clamp01(1-Mathf.Abs(distance-width*.83f)/.021f)*taper*stroke.opacity*.6f;
                     // White inner ribbon fades into bright tinted body and the colored outside edge.
-                    float c=Mathf.Pow(Mathf.Clamp01(1-distance/Mathf.Max(.009f,width*.57f)),.65f)*taper*stroke.opacity;
+                    float c=Mathf.SmoothStep(0,1,Mathf.Clamp01(1-distance/Mathf.Max(.009f,width*.94f)))*taper*stroke.opacity;
                     if(a>body[at]){body[at]=a;bodyTime[at]=progress;}
                     if(e>rim[at]){rim[at]=e;rimTime[at]=progress;}
                     if(c>core[at]){core[at]=c;coreTime[at]=progress;}
@@ -350,7 +354,56 @@ namespace Eclipse
         SpriteRenderer swingArt;
         SlashFrames swingFrames;
         int swingFrame;
-        public void BeginSwing(){swingHits.Clear();swingArt=null;}
+        Vector2 swordOffset;
+        void LateUpdate()
+        {
+            if(swingArt&&character&&combat.Attacking&&combat.ActiveWeapon==EclipseWeapon.Knife&&combat.PoseFrame==2)
+                swingArt.transform.position=character.SwordGrip(combat.AttackKind,combat.ComboStep,combat.AttackFacing)+swordOffset;
+        }
+        bool groundImpact;
+        SpriteRenderer chargeGlow;
+        EclipseSpriteCharacter character;
+        public void BeginSwing()
+        {
+            swingHits.Clear();
+            swingArt=null;
+            groundImpact=false;
+            if(combat.AttackKind==EclipseAttackKind.Skill)
+            {
+                var light=Art("Skill light on ruins",pickupGlow,combat.transform.position,12f,0);
+                light.color=Color.Lerp(WeaponTint(),Color.white,.25f);
+                trails.Add(new Trail{sr=light,life=.38f,duration=.38f,opacity=.38f});
+            }
+        }
+        void GroundBurst(Vector2 origin,float reach)
+        {
+            if(groundImpact)return;
+            var floor=Physics2D.Raycast(origin,Vector2.down,reach,1<<0);
+            if(!floor.collider)return;
+            groundImpact=true;
+            for(int i=0;i<12;i++)
+            {
+                bool chip=i%3==0;
+                var sr=Art(chip?"Stone chip":"Impact dust",chip?combat.Square:pickupGlow,floor.point,chip?.09f:.48f,13);
+                sr.color=chip?new Color(.52f,.44f,.48f):new Color(.71f,.61f,.62f);
+                float life=.24f+i%4*.035f;
+                sparks.Add(new Spark{sr=sr,velocity=floor.normal*(1.1f+i%4*.55f)+Vector2.right*((i-5.5f)*.46f),life=life,maxLife=life});
+            }
+        }
+        public void ArmorImpact(Vector2 point,float direction)
+        {
+            for(int i=0;i<8;i++)
+            {
+                float angle=(i-3.5f)*.23f;
+                Vector2 velocity=new Vector2(-direction*Mathf.Cos(angle),Mathf.Sin(angle))*(4f+i%3);
+                var ray=Art("Armor spark",combat.Square,point,.1f,19);
+                ray.transform.localScale=new Vector3(.18f+i%3*.09f,.026f,1);
+                ray.transform.right=velocity.normalized;
+                ray.color=new Color(1,.74f+.03f*(i%4),.32f);
+                float life=.11f+.017f*(i%4);
+                sparks.Add(new Spark{sr=ray,velocity=velocity,life=life,maxLife=life});
+            }
+        }
         void SampleSlash(Vector2 center)
         {
             swingArt.transform.position=center;
@@ -381,6 +434,10 @@ namespace Eclipse
             bool spin=kind==EclipseAttackKind.Skill;
             Vector2 slashPos=spin?origin:dirY==1?origin+Vector2.up*.85f:dirY==-1?origin+new Vector2(direction*.22f,-.82f):origin+Vector2.right*direction*.75f;
             float angle=spin?0f:dirY==1?90f*direction:dirY==-1?-90f*direction:0f;
+            if(!character)character=combat.GetComponent<EclipseSpriteCharacter>();
+            swordOffset=slashPos-origin;
+            if(character)slashPos=character.SwordGrip(kind,combo,direction)+swordOffset;
+            if(dirY<0)GroundBurst(origin,size*.55f);
             if(first)PoseEffect(style,slashPos,direction,size,.21f,WeaponTint(),angle);
             if(first)Burst(slashPos,direction,kind==EclipseAttackKind.Normal?5:10,false);
             SampleSlash(slashPos);
@@ -430,10 +487,11 @@ namespace Eclipse
             int style=scythe?(skill?26:heavy?25:20+Mathf.Clamp(combo,0,4)):(skill?14:heavy?13:10+Mathf.Clamp(combo,0,2));
             Vector2 slashPos=skill?origin:dirY==1?origin+Vector2.up*.85f:dirY==-1?origin+new Vector2(facing*.22f,-.85f):origin+Vector2.right*facing*.65f;
             float angle=skill?0f:dirY==1?90f*facing:dirY==-1?-90f*facing:0f;
+            if(dirY<0||!scythe&&(heavy||skill||combo==2))GroundBurst(origin+Vector2.right*facing*.4f,range*.75f);
             if(first)PoseEffect(style,slashPos,facing,range*1.55f,skill ? .33f:.24f,tint,angle);
             SampleSlash(slashPos);
             if(first)Burst(slashPos,facing,skill?24:12,false);
-            if(first&&weapon==EclipseWeapon.Axe&&skill){Vector2 point=origin+Vector2.right*facing*1.15f;var wave=Art("Rift shockwave",AttackShape(14),point,1.9f,12);wave.flipX=facing<0;wave.color=new Color(1,.65f,.23f,.85f);AddEdge(wave);projectiles.Add(new Projectile{sr=wave,velocity=Vector2.right*facing*9f,damage=2,radius=.40f,life=.55f,arrow=true});}
+            if(first&&weapon==EclipseWeapon.Axe&&skill){Vector2 point=origin+Vector2.right*facing*1.15f;var wave=Art("Rift shockwave",AttackShape(15),point,1.9f,12);wave.flipX=facing<0;wave.color=new Color(1,.65f,.23f,.85f);AddEdge(wave);projectiles.Add(new Projectile{sr=wave,velocity=Vector2.right*facing*9f,damage=2,radius=.40f,life=.55f,arrow=true});}
             bool hitAny=false;
             foreach(var enemy in enemies)
             {
@@ -505,13 +563,24 @@ namespace Eclipse
             if(!combat||!combat.GetComponent<EclipsePlayer>().enabled)return;
             float dt=Time.deltaTime;
             if(dt<=0)return;
+            if(combat.ChargingBow)
+            {
+                if(!character)character=combat.GetComponent<EclipseSpriteCharacter>();
+                float facing=combat.GetComponent<EclipsePlayer>().Facing;
+                Vector2 grip=character?character.BowReleasePoint(EclipseAttackKind.Heavy,0,facing):(Vector2)combat.transform.position;
+                if(!chargeGlow)chargeGlow=Art("Bow charge",pickupGlow,grip,.3f,13);
+                chargeGlow.transform.position=grip;
+                chargeGlow.transform.localScale=Vector3.one*Mathf.Lerp(.3f,1.55f,combat.BowCharge);
+                chargeGlow.color=Color.Lerp(new Color(.25f,.68f,1),Color.white,combat.BowCharge);
+            }
+            else if(chargeGlow){Destroy(chargeGlow.gameObject);chargeGlow=null;}
             for(int i=sparks.Count-1;i>=0;i--){var s=sparks[i];s.life-=dt;if(s.life<=0){Destroy(s.sr.gameObject);sparks.RemoveAt(i);continue;}s.velocity+=Vector2.down*dt*5;s.sr.transform.position+=(Vector3)(s.velocity*dt);var color=s.sr.color;color.a=s.life/s.maxLife;s.sr.color=color;}
             for(int i=trails.Count-1;i>=0;i--)
             {
                 var t=trails[i];t.life-=dt;
                 if(t.life<=0){Destroy(t.sr.gameObject);trails.RemoveAt(i);continue;}
                 var tint=t.sr.color;float age=1-t.life/t.duration;
-                if(t.source){if(t.sr!=swingArt||!combat.Attacking||combat.PoseFrame!=2)SetReveal(t.sr,t.source,1f);float rise=Mathf.SmoothStep(0,1,Mathf.Clamp01(age/.18f));float fall=1-Mathf.SmoothStep(0,1,Mathf.Clamp01((age-.36f)/.64f));tint.a=t.opacity*rise*fall;}else tint.a=.52f*t.life/t.duration;
+                if(t.source){if(t.sr!=swingArt||!combat.Attacking||combat.PoseFrame!=2)SetReveal(t.sr,t.source,1f);float rise=Mathf.SmoothStep(0,1,Mathf.Clamp01(age/.18f));float fall=1-Mathf.SmoothStep(0,1,Mathf.Clamp01((age-.36f)/.64f));tint.a=t.opacity*rise*fall;}else tint.a=t.opacity*t.life/t.duration;
                 t.sr.color=tint;FadeEdge(t.sr);
             }
             for(int i=pickups.Count-1;i>=0;i--)
@@ -537,7 +606,15 @@ namespace Eclipse
                 var p=projectiles[i];p.life-=dt;
                 Vector2 origin=p.sr.transform.position;Vector2 dir=p.velocity.normalized;
                 p.trailClock-=dt;
-                if(!p.hostile&&p.trailClock<=0&&dt>0){p.trailClock=.026f;Echo(p.sr.sprite,origin,.48f,p.sr.transform.eulerAngles.z,p.sr.flipX,.16f);}
+                if(!p.hostile&&p.trailClock<=0&&dt>0){p.trailClock=.026f;if(p.sr.sprite==arrowSprite)
+                    {
+                        var ribbon=Art("Arrow light ribbon",pickupGlow,origin-dir*.34f,1,11);
+                        ribbon.transform.right=dir;
+                        ribbon.transform.localScale=new Vector3(1.3f,.16f,1);
+                        ribbon.color=new Color(.42f,.85f,1);
+                        trails.Add(new Trail{sr=ribbon,life=.13f,duration=.13f});
+                    }
+                    else Echo(p.sr.sprite,origin,.48f,p.sr.transform.eulerAngles.z,p.sr.flipX,.16f);}
                 float distance=p.velocity.magnitude*dt;
                 float direction=Mathf.Sign(p.velocity.x);
                 bool struck=false;float nearest=distance+.01f;EclipseEnemy victim=null;bool hitPlayer=false;
