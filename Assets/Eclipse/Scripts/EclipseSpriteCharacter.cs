@@ -112,8 +112,8 @@ namespace Eclipse
             bool unique=attacking&&combo!=null&&(combat.AttackKind==EclipseAttackKind.Normal||newWeapon);
             int row=attacking&&combat.AttackKind!=EclipseAttackKind.Normal?EclipseCombat.ComboCount(w)+(combat.AttackKind==EclipseAttackKind.Skill?1:0):combat?combat.ComboStep:0;
             if(combat&&combat.ChargingBow&&bowCombo!=null)visual.sprite=bowCombo[12+Mathf.Min(1,Mathf.FloorToInt(combat.BowCharge*2))];
-            else if(unique)visual.sprite=combo[row*4+Mathf.Min(3,Mathf.FloorToInt(combat.AttackProgress*4))];
-            else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,Mathf.FloorToInt(combat.AttackProgress*3))];
+            else if(unique)visual.sprite=combo[row*4+combat.PoseFrame];
+            else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,combat.PoseFrame)];
             else visual.sprite=poses[next];
             visual.flipX=(attacking?combat.AttackFacing:player.WallSliding?-player.WallDir:player.Facing)<0;
             if(heldLantern){heldLantern.enabled=combat&&combat.Weapon==EclipseWeapon.Lantern;float side=player.Facing;heldLantern.transform.localPosition=new Vector3(side*.48f,.02f+Mathf.Sin(Time.time*7)*.045f,0);heldLantern.transform.localScale=Vector3.one*.83f;heldLantern.flipX=side<0;}

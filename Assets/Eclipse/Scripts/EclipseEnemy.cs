@@ -96,7 +96,7 @@ namespace Eclipse
                 bool wall=(body.position.x<=minX&&attackDirection<0)||(body.position.x>=maxX&&attackDirection>0);
                 if(Charger&&!Physics2D.Raycast(body.position+Vector2.right*attackDirection*.65f,Vector2.down,1.1f,1<<0))wall=true;
                 body.linearVelocity=new Vector2(wall?0:attackDirection*(Charger?10f:Enraged?8f:6f),body.linearVelocity.y);
-                if(Mathf.Abs(delta.x)<1.45f&&Mathf.Abs(delta.y)<1.25f&&!Physics2D.Linecast(body.position,combat.transform.position,1<<0))combat.Damage(attackDirection);
+                if(Mathf.Abs(delta.x)<1.45f&&Mathf.Abs(delta.y)<1.25f&&!Physics2D.Linecast(body.position,combat.transform.position,1<<0))combat.Damage(attackDirection,this);
                 if(lungeTime<=0||wall){lunging=false;recovery=Enraged ? .40f:.70f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);}
                 return;
             }
@@ -109,7 +109,7 @@ namespace Eclipse
                     if(Charger||IsBoss&&pattern%3==2){lunging=true;lungeTime=Charger?.42f:Enraged?.43f:.34f;return;}
                     if(Mathf.Abs(delta.x)<(IsBoss?1.9f:1.25f)&&Mathf.Abs(delta.y)<(IsBoss?1.35f:.95f)&&Mathf.Sign(delta.x)==attackDirection
                         &&!Physics2D.Linecast(body.position,combat.transform.position,1<<0))
-                        combat.Damage(attackDirection);
+                        combat.Damage(attackDirection,this);
                 }
                 return;
             }
@@ -174,7 +174,7 @@ namespace Eclipse
             if(lunging)
             {
                 lungeTime-=dt;Vector2 v=(target-body.position).normalized*7f;
-                if(delta.magnitude<.85f&&!Physics2D.Linecast(body.position,combat.transform.position,1<<0))combat.Damage(attackDirection);
+                if(delta.magnitude<.85f&&!Physics2D.Linecast(body.position,combat.transform.position,1<<0))combat.Damage(attackDirection,this);
                 if(lungeTime<=0||Vector2.Distance(body.position,target)<.3f||Physics2D.Raycast(body.position,v.normalized,.55f,1<<0)){lunging=false;recovery=.85f;v=Vector2.zero;}
                 body.linearVelocity=v;return;
             }
@@ -198,7 +198,7 @@ namespace Eclipse
             if(hopping)
             {
                 hopTime-=dt;
-                if(!Physics2D.Linecast(body.position,combat.transform.position,1<<0)&&delta.magnitude<.90f)combat.Damage(attackDirection);
+                if(!Physics2D.Linecast(body.position,combat.transform.position,1<<0)&&delta.magnitude<.90f)combat.Damage(attackDirection,this);
                 bool landed=hopTime<.45f&&body.linearVelocity.y<=0&&Physics2D.Raycast(body.position,Vector2.down,.50f,1<<0);
                 if(landed||hopTime<=0){hopping=false;recovery=1.1f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);}
                 return;
@@ -234,7 +234,9 @@ namespace Eclipse
             if(poiseBar){float p=StaggerProgress;poiseBar.transform.localScale=new Vector3(2.65f*p,.065f,1);poiseBar.transform.localPosition=new Vector3(-1.325f+1.325f*p,1.95f,0);}
             visual.color=Staggered?new Color(.68f,.72f,.85f):slam!=0?new Color(1,.35f,.40f):flash>0?new Color(1,.48f,.6f):attacking?new Color(1,.76f,.76f):lunging?new Color(1,.38f,.46f):Enraged?new Color(.95f,.58f,.65f):IsBoss?new Color(.72f,.86f,1):Flying?new Color(1,.47f,.57f):Caster?new Color(.67f,.55f,1):Charger?new Color(1,.55f,.27f):Shielded?new Color(.62f,.75f,.85f):Hopper?new Color(.48f,.95f,.71f):Color.white;
         }
-        public bool Hit(float away,int damage=1)
+        public Color HitTint=>IsBoss?Color.red:Shielded?Color.cyan:Caster?new Color(.8f,.35f,1):Hopper?Color.green:Charger?new Color(1,.5f,.1f):Flying?Color.magenta:Color.white;
+        public float SparkLength=>Shielded||IsBoss?.28f:Flying?.08f:.16f;
+        public bool Hit(float away,int damage=1,int staggerBonus=0)
         {
             if(!Alive)return false;
             if(Shielded&&!attacking&&stun<=0&&damage==1&&Mathf.Sign(away)==-direction)
@@ -249,7 +251,7 @@ namespace Eclipse
             if(IsBoss)
             {
                 flash=.15f;
-                if(!Staggered){poise+=damage;poiseDelay=2.5f;if(poise>=7f){poise=0;stagger=2.2f;attacking=lunging=false;slam=0;marker.enabled=false;recovery=.5f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);combat.DungeonNotice("WARDEN STAGGERED");}}
+                if(!Staggered){poise+=damage+staggerBonus;poiseDelay=2.5f;if(poise>=7f){poise=0;stagger=2.2f;attacking=lunging=false;slam=0;marker.enabled=false;recovery=.5f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);combat.DungeonNotice("WARDEN STAGGERED");}}
                 return true;
             }
             attacking=lunging=hopping=false;windup=0;recovery=.3f;stun=.19f;flash=.15f;

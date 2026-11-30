@@ -7,6 +7,8 @@ namespace Eclipse
     public sealed class EclipsePlayer : MonoBehaviour
     {
         [SerializeField] float speed = 7f, jumpSpeed = 13.1f, dashSpeed = 18f;
+        EclipseCombat movementCombat;
+        bool CanCancelAttack(){if(!movementCombat)movementCombat=GetComponent<EclipseCombat>();return !movementCombat||movementCombat.AllowMovementCancel();}
         Rigidbody2D body;
         BoxCollider2D box;
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
@@ -48,6 +50,11 @@ namespace Eclipse
             strikeBraking=false;strikeFacing=Mathf.Sign(direction);facing=strikeFacing;strikeTime=duration;strikeSpeed=distance/duration;
         }
         public void CancelStrike(){if((strikeTime>0||strikeBraking)&&body)body.linearVelocity=new Vector2(0,body.linearVelocity.y);strikeTime=0;strikeBraking=false;}
+        public void LiftAirAttack()
+        {
+            jumpLock=.14f;
+            body.linearVelocity=new Vector2(body.linearVelocity.x,Mathf.Max(body.linearVelocity.y,7f));
+        }
         public void PogoBounce()
         {
             CancelStrike();
@@ -158,7 +165,7 @@ namespace Eclipse
                 return;
             }
             dashBuffer=Mathf.Max(0,dashBuffer-dt);
-            if (dashQueued && dashBuffer>0 && cooldown <= 0 && !airDashUsed)
+            if (dashQueued && dashBuffer>0 && cooldown <= 0 && !airDashUsed && CanCancelAttack())
             {
                 CancelStrike();dashTime = 0.15f;
                 cooldown = 0.30f;
@@ -191,7 +198,7 @@ namespace Eclipse
                 AccelerationBlend=Mathf.Lerp(AccelerationBlend,Mathf.Clamp((v.x-before)/Mathf.Max(.01f,dt)/70f,-1f,1f),dt*12f);
             }
             if(!jumpHeld && v.y>5f && jumpLock<=0 && !grounded) v.y=Mathf.MoveTowards(v.y,5f,38f*dt);
-            if (jumpBuffer > 0)
+            if (jumpBuffer > 0 && (coyote>0||wallCoyote>0||!grounded&&!airJumpUsed) && CanCancelAttack())
             {
                 if (coyote > 0)
                 {
