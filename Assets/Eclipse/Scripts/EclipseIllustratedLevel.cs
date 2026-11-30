@@ -454,16 +454,12 @@ namespace Eclipse
             rim.color=Color.Lerp(Color.white,roomDetailColor,.22f)*1.40f;
             var shadow=Draw(label+" underside",texture,Pixel((x1+x2)*.5f,bottom-3),new Vector2(width,.10f),-4);
             shadow.color=new Color(.43f,.35f,.48f);
-            bool oneWay=bottom-top<=75&&!label.Contains("Door sill")&&!label.Contains("Vault ceiling")&&!label.Contains("crawlway");
-            if(oneWay)
-            {
-                var g=new GameObject(label+" one-way surface");g.transform.SetParent(transform,false);
-                g.layer=8;g.transform.position=new Vector3((a.x+b.x)*.5f,a.y-.09f,0);
-                var collider=g.AddComponent<BoxCollider2D>();collider.size=new Vector2(width,.18f);
-                var effector=g.AddComponent<PlatformEffector2D>();effector.useOneWay=true;effector.useOneWayGrouping=true;effector.surfaceArc=160;
-                collider.usedByEffector=true;
-            }
-            else Solid(label+" collider",new Vector2(x1,top),new Vector2(x2,top),new Vector2(x2,bottom),new Vector2(x1,bottom));
+            // Every visibly solid masonry slab has a full-depth collider, including the
+            // thin ledges. Never infer pass-through behavior from sprite thickness.
+            var block=new GameObject(label+" solid block");block.transform.SetParent(transform,false);
+            block.layer=0;block.transform.position=(a+b)*.5f;
+            var collider=block.AddComponent<BoxCollider2D>();
+            collider.size=new Vector2(width,height);
         }
         Texture2D LoadLayer(string name)
         {

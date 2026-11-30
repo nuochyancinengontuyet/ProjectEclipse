@@ -96,8 +96,23 @@ namespace Eclipse
             for(int i=0;i<count;i++)
             {
                 var hit=terrainHits[i];
-                if(!hit.collider||hit.distance<=.001f||Vector2.Dot(direction,hit.normal)>-.05f)continue;
-                travel=Mathf.Min(travel,Mathf.Max(0,hit.distance+.004f));
+                if(!hit.collider)continue;
+                Vector2 normal=hit.normal;
+                // Casts starting at a touching surface can report a synthetic inverse
+                // cast direction. Use the real separation normal instead, particularly
+                // at underside corners where formerly the zero-distance hit was ignored.
+                if(hit.distance<=.001f)
+                {
+                    var distance=hit.collider.Distance(box);
+                    if(!distance.isValid)continue;
+                    normal=distance.normal;
+                    // The separation normal points from the terrain collider to the player.
+                    // Orient it using the closest points for non-overlapping contacts.
+                    Vector2 outward=(Vector2)box.bounds.center-(Vector2)hit.collider.ClosestPoint(box.bounds.center);
+                    if(outward.sqrMagnitude>.000001f&&Vector2.Dot(normal,outward)<0)normal=-normal;
+                }
+                if(Vector2.Dot(direction,normal)>-.05f)continue;
+                travel=Mathf.Min(travel,Mathf.Max(0,hit.distance+.001f));
             }
             return direction*travel;
         }
@@ -123,7 +138,7 @@ namespace Eclipse
         }
         bool ClearStandingAt(Vector2 position)
         {
-            return !Physics2D.OverlapCapsule(position+standingOffset,standingSize-Vector2.one*.018f,CapsuleDirection2D.Vertical,0,SolidMask);
+            return !Physics2D.OverlapCapsule(position+standingOffset,standingSize-Vector2.one*.004f,CapsuleDirection2D.Vertical,0,SolidMask);
         }
         public int LandingSequence { get; private set; }
         public float LandingStrength { get; private set; }
