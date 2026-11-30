@@ -355,10 +355,19 @@ namespace Eclipse
         SlashFrames swingFrames;
         int swingFrame;
         Vector2 swordOffset;
+        bool horizontalSword;
+        Vector2 SwordSlashCenter(Vector2 origin,float facing,EclipseAttackKind kind,int combo)
+        {
+            if(!character)return origin+swordOffset;
+            Vector2 grip=character.SwordGrip(kind,combo,facing);
+            // The horizontal blade sweeps across the enemy body, below the raised wrist.
+            if(horizontalSword)return new Vector2(grip.x+facing*.38f,origin.y-.28f);
+            return grip+swordOffset;
+        }
         void LateUpdate()
         {
             if(swingArt&&character&&combat.Attacking&&combat.ActiveWeapon==EclipseWeapon.Knife&&combat.PoseFrame==2)
-                swingArt.transform.position=character.SwordGrip(combat.AttackKind,combat.ComboStep,combat.AttackFacing)+swordOffset;
+                swingArt.transform.position=SwordSlashCenter(combat.transform.position,combat.AttackFacing,combat.AttackKind,combat.ComboStep);
         }
         bool groundImpact;
         SpriteRenderer chargeGlow;
@@ -411,9 +420,10 @@ namespace Eclipse
             SetReveal(swingArt,swingSource,combat.SwingProgress);
         }
         Sprite swingSource;
-        bool TouchesSlash(EclipseEnemy enemy)
+        bool TouchesSlash(EclipseEnemy enemy,float padding=0)
         {
             Bounds bounds=enemy.GetComponent<BoxCollider2D>().bounds;
+            bounds.Expand(new Vector3(padding*2,padding*2,0));
             // Slashes use quarter-turns so opposite corners bound the transformed box.
             Vector2 a=swingArt.transform.InverseTransformPoint(bounds.min);
             Vector2 b=swingArt.transform.InverseTransformPoint(bounds.max);
@@ -436,7 +446,8 @@ namespace Eclipse
             float angle=spin?0f:dirY==1?90f*direction:dirY==-1?-90f*direction:0f;
             if(!character)character=combat.GetComponent<EclipseSpriteCharacter>();
             swordOffset=slashPos-origin;
-            if(character)slashPos=character.SwordGrip(kind,combo,direction)+swordOffset;
+            horizontalSword=kind==EclipseAttackKind.Normal&&dirY==0&&(combo==1||combo==2);
+            slashPos=SwordSlashCenter(origin,direction,kind,combo);
             if(dirY<0)GroundBurst(origin,size*.55f);
             if(first)PoseEffect(style,slashPos,direction,size,.21f,WeaponTint(),angle);
             if(first)Burst(slashPos,direction,kind==EclipseAttackKind.Normal?5:10,false);
@@ -446,7 +457,7 @@ namespace Eclipse
             {
                 if(!enemy||!enemy.Alive||swingHits.Contains(enemy))continue;
                 Vector2 delta=(Vector2)enemy.transform.position-origin;
-                if(!TouchesSlash(enemy))continue;
+                if(!TouchesSlash(enemy,horizontalSword?.12f:0))continue;
                 if(Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;
                 if(swingHits.Add(enemy)&&enemy.Hit(dirY!=0?(delta.x>=0?1:-1):direction,spin?2:damage))
                 {
