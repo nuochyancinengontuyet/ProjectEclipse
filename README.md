@@ -35,3 +35,14 @@ Refine art and animation, menu UI, combat and interconnected rooms.
 - **T** (or hold LB and press RB on a controller) activates the character skill independently of the weapon skill (L). Both cost 30% Eclipse energy and can be remapped in Controls.
 - **Noa / Crimson Eclipse:** 4 damage in a 4-unit radius, 12-second cooldown. **Lily / Solar Bloom:** 2 damage in a 3-unit radius and a golden ward that blocks the next hit within 4 seconds, 15-second cooldown. Terrain blocks both area attacks. The cooldown is shared when switching heroines, preventing immediate skill chaining.
 - Test in Unity: begin as Lily, move/jump/dash, collect and equip each weapon, try each normal/heavy/skill sequence and aiming, charge and release bow, bind, use T after collecting 30 energy, take a hit with the ward active, switch to Noa, save and Continue. Check Memories and remapping.
+
+### Enemy roster expansion
+Ten original creatures now appear on the existing expedition terraces in rooms 1–4 without increasing the normal encounter count. The seven previous normal variants and the Warden are retained.
+- Room 1: Hollow Marionette (rhythmic rush), Abyss Worm (marked burrow emergence), Crimson Moth (elliptical flight and dive).
+- Room 2: Mirror Spirit (visual decoys and a locked shot), Iron Sentinel (frontal light-hit guard and counter), Bell Keeper (up to two reinforcements per lifetime).
+- Room 3: Shadow Stalker (fast pursuit within its territory), Ruin Spider (wall latch and pounce).
+- Room 4: Crystal Guardian (exposed core after casting; heavy hits penetrate), Eclipse Phantom (fade, relocate, materialize before striking).
+
+The prototype creature art is generated from ten separate original silhouettes, four pose frames each, plus ten synthesized audio motifs. These are first-pass procedural assets, not finished hand-painted sprite sheets. Hidden enemies are excluded from all player attack targeting but remain alive for guard objectives. The Bell Keeper has a finite summon budget and checks terrain and nearby colliders before spawning.
+
+Playtest checklist: encounter each type, verify its warning and recovery, strike from point blank with every weapon, check the worm warning at its destination, check that a hidden phantom cannot absorb a projectile, interrupt the spider during its climb, and verify that the keeper cannot exceed two successful summons.

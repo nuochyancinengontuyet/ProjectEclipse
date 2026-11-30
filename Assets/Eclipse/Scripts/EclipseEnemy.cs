@@ -35,20 +35,158 @@ namespace Eclipse
         float attackDirection;
         Vector2 home;
         bool attacking;
+        bool NewCreature=>variant>=8&&variant<=17;
+        bool Spectral=>variant==10||variant==12||variant==17;
+        EclipseCreatureArt creatureArt;
+        AudioSource creatureAudio;
+        BoxCollider2D creatureBox;
+        int phase,summons;
+        float phaseTime,clock;
+        bool concealed,hitOnce;
+        Vector2 lockedPoint;
+        SpriteRenderer[] illusions;
+        SpriteRenderer burrowTell;
+        public bool Targetable=>Alive&&!concealed;
+        void Cue(){if(creatureAudio&&creatureArt)creatureAudio.PlayOneShot(creatureArt.Call(variant),.55f);}
+        void BeginPhase(int next,float seconds){phase=next;phaseTime=seconds;hitOnce=false;}
+        void StopHorizontal(){body.linearVelocity=new Vector2(0,body.gravityScale==0?0:body.linearVelocity.y);}
+        bool ClearPlayer(Vector2 delta,float range)=>delta.magnitude<range&&!Physics2D.Linecast(body.position,combat.transform.position,1<<0);
+        void Strike(Vector2 delta,float range){if(!hitOnce&&ClearPlayer(delta,range)){hitOnce=true;combat.Damage(delta.x>=0?1:-1,this);}}
+        void Walk(float speed)
+        {
+            if((direction<0&&body.position.x<=minX)||(direction>0&&body.position.x>=maxX)
+                ||!Physics2D.Raycast(body.position+Vector2.right*direction*.52f,Vector2.down,1.05f,1<<0)
+                ||Physics2D.Raycast(body.position,Vector2.right*direction,.55f,1<<0))speed=0;
+            body.linearVelocity=new Vector2(direction*speed,body.linearVelocity.y);
+        }
+        void Drift(Vector2 velocity)
+        {
+            if(velocity.sqrMagnitude>.01f&&Physics2D.Raycast(body.position,velocity.normalized,.65f,1<<0))velocity=Vector2.zero;
+            body.linearVelocity=velocity;
+        }
+        void Hide(bool value)
+        {
+            concealed=value;creatureBox.enabled=!value;visual.enabled=!value;
+            if(!value){var playerBox=combat.GetComponent<BoxCollider2D>();if(playerBox)Physics2D.IgnoreCollision(creatureBox,playerBox);}
+            body.gravityScale=value||Spectral?0:3;
+            foreach(var r in GetComponentsInChildren<SpriteRenderer>())if(r!=visual&&r!=burrowTell)r.enabled=!value;
+            if(!value)for(int i=0;i<bars.Length;i++)bars[i].enabled=i<Health;
+        }
+        bool SafePoint(float x,out Vector2 p)
+        {
+            x=Mathf.Clamp(x,minX,maxX);
+            var ground=Physics2D.Raycast(new Vector2(x,home.y+1.3f),Vector2.down,3.5f,1<<0);
+            p=ground?ground.point+Vector2.up*(creatureBox.size.y*.5f+.06f):home;
+            return ground&&!Physics2D.OverlapBox(p,creatureBox.size*.92f,0,1<<0);
+        }
+        void Mirage(bool visible)
+        {
+            if(illusions==null)
+            {
+                if(!visible)return;
+                illusions=new SpriteRenderer[2];
+                for(int i=0;i<2;i++){var g=new GameObject("Mirror decoy");g.transform.SetParent(transform,false);var sr=g.AddComponent<SpriteRenderer>();sr.sharedMaterial=visual.sharedMaterial;sr.sortingOrder=6;sr.sprite=creatureArt.Frame(variant,1);sr.color=new Color(.45f,.8f,1,.38f);sr.transform.localScale=visual.transform.localScale;illusions[i]=sr;}
+            }
+            for(int i=0;i<2;i++){var r=illusions[i];r.enabled=visible;r.transform.localPosition=new Vector3((i==0?-1:1)*(.9f+Mathf.Sin(clock*4)*.25f),.15f,0);}
+        }
+        void TickCreature(Vector2 delta,float dt)
+        {
+            clock+=dt;phaseTime-=dt;
+            bool visible=ClearPlayer(delta,variant==14?10f:6.5f);
+            if(phase==0&&visible)direction=delta.x>=0?1:-1;
+            if(phase==0&&!visible&&(body.position.x>=maxX||body.position.x<=minX))direction=body.position.x>=maxX?-1:1;
+            switch(variant)
+            {
+                case 8: // Marionette: stop, jerk forward, then wind up.
+                    if(phase==1){StopHorizontal();if(phaseTime<=0){BeginPhase(2,.22f);Cue();}return;}
+                    if(phase==2){Walk(5.2f);Strike(delta,1.25f);if(phaseTime<=0)BeginPhase(3,.75f);return;}
+                    if(phase==3){StopHorizontal();if(phaseTime<=0)phase=0;return;}
+                    if(visible&&delta.magnitude<2.1f){BeginPhase(1,.42f);Cue();}else Walk(Mathf.Repeat(clock,.82f)<.28f?3.4f:0);break;
+                case 9: // Worm: visible ground tell, then emerge from a safe point.
+                    StopHorizontal();
+                    if(phase==0&&visible){lockedPoint=body.position;BeginPhase(1,.55f);Cue();}
+                    else if(phase==1&&phaseTime<=0){Hide(true);BeginPhase(2,.8f);if(SafePoint(combat.transform.position.x,out var p))lockedPoint=p;if(burrowTell){burrowTell.transform.position=lockedPoint+Vector2.down*.32f;burrowTell.enabled=true;}}
+                    else if(phase==2&&phaseTime<=0){body.position=lockedPoint;Hide(false);if(burrowTell)burrowTell.enabled=false;BeginPhase(3,.52f);Cue();}
+                    else if(phase==3&&phaseTime<=0){Strike(delta,1.45f);BeginPhase(4,1.25f);}
+                    else if(phase==4&&phaseTime<=0)phase=0;break;
+                case 10: // Mirror: two harmless images, only real body casts.
+                    Drift(Vector2.ClampMagnitude((home+Vector2.up*Mathf.Sin(clock*2)*.25f-body.position)*2f,1.8f));
+                    Mirage(phase==1);
+                    if(phase==0&&visible){BeginPhase(1,.8f);lockedPoint=combat.transform.position;Cue();}
+                    else if(phase==1&&phaseTime<=0){arena.FireEnemyOrb(body.position,lockedPoint-body.position);Mirage(false);BeginPhase(2,1.5f);}
+                    else if(phase==2&&phaseTime<=0)phase=0;break;
+                case 11: // Sentinel: guarded approach, counter after a blocked strike.
+                    if(phase==1){StopHorizontal();if(phaseTime<=0){BeginPhase(2,.32f);Cue();}return;}
+                    if(phase==2){Walk(4.5f);Strike(delta,1.6f);if(phaseTime<=0)BeginPhase(3,1.1f);return;}
+                    if(phase==3){StopHorizontal();if(phaseTime<=0)phase=0;return;}
+                    if(visible&&delta.magnitude<1.3f){BeginPhase(1,.55f);Cue();}else Walk(visible?1.45f:.65f);break;
+                case 12: // Moth: elliptical flight and committed dive.
+                    if(phase==1){Drift(Vector2.zero);if(phaseTime<=0)BeginPhase(2,.48f);return;}
+                    if(phase==2){Drift((lockedPoint-body.position).normalized*6.8f);Strike(delta,.95f);if(phaseTime<=0)BeginPhase(3,1.2f);return;}
+                    Vector2 orbit=home+new Vector2(Mathf.Sin(clock*2.1f)*Mathf.Min(1.5f,(maxX-minX)*.5f),Mathf.Cos(clock*2.1f)*.65f);
+                    Drift(Vector2.ClampMagnitude((orbit-body.position)*3,3.2f));
+                    if(phase==3&&phaseTime<=0)phase=0;
+                    if(phase==0&&visible&&delta.magnitude<4f){lockedPoint=combat.transform.position;BeginPhase(1,.55f);Cue();}break;
+                case 13: // Keeper: finite reinforcement budget, then ranged pressure.
+                    StopHorizontal();
+                    if(phase==0&&visible){BeginPhase(1,.9f);Cue();lockedPoint=combat.transform.position;}
+                    else if(phase==1&&phaseTime<=0){if(summons<2&&arena.SummonCreature(body.position,minX,maxX)){summons++;}else arena.FireEnemyOrb(body.position,lockedPoint-body.position);BeginPhase(2,2.8f);}
+                    else if(phase==2&&phaseTime<=0)phase=0;break;
+                case 14: // Stalker: pursue only within the patrol bounds, then retreat.
+                    if(phase==1){StopHorizontal();if(phaseTime<=0)BeginPhase(2,.3f);return;}
+                    if(phase==2){Walk(5.5f);Strike(delta,1.3f);if(phaseTime<=0)BeginPhase(3,.9f);return;}
+                    if(phase==3){Walk(1.3f);if(phaseTime<=0)phase=0;return;}
+                    if(visible&&delta.magnitude<1.65f){BeginPhase(1,.48f);Cue();}else Walk(visible?3.6f:.75f);break;
+                case 15: // Spider: latch onto an adjacent wall and descend, or pounce on ground.
+                    var wall=Physics2D.Raycast(body.position,Vector2.right*direction,.75f,1<<0);
+                    if(phase==0&&wall&&visible&&Mathf.Abs(delta.y)<4.5f){body.gravityScale=0;BeginPhase(1,.7f);Cue();}
+                    if(phase==1){body.linearVelocity=new Vector2(0,Physics2D.Raycast(body.position,Vector2.up,.62f,1<<0)?0:2.1f);if(phaseTime<=0){body.gravityScale=3;BeginPhase(2,.75f);body.linearVelocity=new Vector2(-direction*3.3f,0);}return;}
+                    if(phase==2){Strike(delta,1.05f);if(phaseTime<=0)BeginPhase(3,.8f);return;}
+                    if(phase==3){StopHorizontal();if(phaseTime<=0)phase=0;return;}
+                    if(visible&&delta.magnitude<2.4f){BeginPhase(2,.75f);Cue();body.linearVelocity=new Vector2(direction*3.6f,6f);}else Walk(1.8f);break;
+                case 16: // Guardian: armor opens during recovery after crystal shot.
+                    StopHorizontal();
+                    if(phase==0&&visible){BeginPhase(1,.85f);Cue();lockedPoint=combat.transform.position;}
+                    else if(phase==1&&phaseTime<=0){arena.FireEnemyOrb(body.position,lockedPoint-body.position);BeginPhase(2,1.55f);}
+                    else if(phase==2&&phaseTime<=0){BeginPhase(3,.8f);}
+                    else if(phase==3&&phaseTime<=0)phase=0;break;
+                case 17: // Phantom: fade out, relocate, materialize before attacking.
+                    if(phase==0)Drift(Vector2.ClampMagnitude((home+Vector2.up*Mathf.Sin(clock*2)*.3f-body.position)*2,1.5f));else Drift(Vector2.zero);
+                    if(phase==0&&visible){BeginPhase(1,.55f);Cue();}
+                    else if(phase==1&&phaseTime<=0){Hide(true);BeginPhase(2,.65f);}
+                    else if(phase==2&&phaseTime<=0){if(SafePoint(combat.transform.position.x-direction*1.25f,out var phantomPoint))body.position=phantomPoint+Vector2.up*.45f;Hide(false);BeginPhase(3,.7f);Cue();}
+                    else if(phase==3&&phaseTime<=0){Strike(delta,1.65f);BeginPhase(4,1.2f);}
+                    else if(phase==4){Drift(Vector2.zero);if(phaseTime<=0)phase=0;}break;
+            }
+        }
         public void Setup(EclipseCombat owner,float left,float right,int variant=0)
         {
-            combat=owner;this.variant=variant;arena=GetComponentInParent<EclipseArena>();minX=left;maxX=right;home=transform.position;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:variant==4?4:variant==5?4:variant==6?6:variant==7?3:3;Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
+            combat=owner;this.variant=variant;arena=GetComponentInParent<EclipseArena>();minX=left;maxX=right;home=transform.position;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:variant==4?4:variant==5?4:variant==6?6:variant==7?3:3;if(NewCreature)MaxHealth=new[]{3,4,3,6,3,4,4,3,6,4}[variant-8];Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
             gameObject.layer=2;
             var collider=gameObject.AddComponent<BoxCollider2D>();collider.size=IsBoss?new Vector2(1.55f,1.26f):new Vector2(.88f,.72f);
-            var playerCollider=owner.GetComponent<BoxCollider2D>();
+            if(NewCreature)
+            {
+                Vector2[] silhouettes={new Vector2(.78f,1.02f),new Vector2(1.08f,.56f),new Vector2(.82f,1.02f),new Vector2(1.05f,1.05f),new Vector2(1.08f,.85f),new Vector2(.94f,1.05f),new Vector2(.90f,1.05f),new Vector2(1.12f,.84f),new Vector2(.94f,1.08f),new Vector2(.88f,1.04f)};
+                collider.size=silhouettes[variant-8];
+                if(!Spectral){transform.position+=Vector3.up*(collider.size.y*.5f-.36f);home=transform.position;}
+            }
+            creatureBox=collider;var playerCollider=owner.GetComponent<BoxCollider2D>();
             if(playerCollider)Physics2D.IgnoreCollision(collider,playerCollider);
-            body=gameObject.AddComponent<Rigidbody2D>();body.gravityScale=Flying?0:3;body.freezeRotation=true;
+            body=gameObject.AddComponent<Rigidbody2D>();body.gravityScale=Flying||Spectral?0:3;body.freezeRotation=true;
             body.collisionDetectionMode=CollisionDetectionMode2D.Continuous;body.interpolation=RigidbodyInterpolation2D.Interpolate;
             var sprite=new GameObject("Masked forest spirit");sprite.transform.SetParent(transform,false);
             sprite.transform.localPosition=new Vector3(0,-collider.size.y*.5f,0);float scale=IsBoss?2.65f:Shielded?1.75f:Hopper?1.20f:1.48f;sprite.transform.localScale=new Vector3(scale,scale,1);
             visual=sprite.AddComponent<SpriteRenderer>();visual.sprite=owner.EnemyIdle;visual.sortingOrder=7;
             if(owner.Material)visual.sharedMaterial=owner.Material;
             if(Flying){visual.transform.localPosition=Vector3.zero;visual.transform.localScale=new Vector3(1.4f,1.4f,1);visual.sprite=arena.CrowFrame(0);}
+            if(NewCreature)
+            {
+                creatureArt=arena.GetComponent<EclipseCreatureArt>();if(!creatureArt)creatureArt=arena.gameObject.AddComponent<EclipseCreatureArt>();
+                visual.sprite=creatureArt.Frame(variant,0);visual.transform.localPosition=variant==9?new Vector3(0,.28f,0):Vector3.zero;
+                visual.transform.localScale=new Vector3(1.25f,1.25f,1);
+                if(variant==9){burrowTell=DrawBar("Burrow warning",0,0,new Vector2(1.5f,.1f),new Color(1,.25f,.45f,.8f),13);burrowTell.enabled=false;}
+                creatureAudio=gameObject.AddComponent<AudioSource>();creatureAudio.playOnAwake=false;creatureAudio.spatialBlend=0;var existingAudio=owner.GetComponent<AudioSource>();if(existingAudio){creatureAudio.outputAudioMixerGroup=existingAudio.outputAudioMixerGroup;creatureAudio.volume=existingAudio.volume;}
+            }
             if(Shielded)
             {
                 accessory=DrawIcon("Iron shield",WorldIcon.Shield,.53f,.02f,1.05f,9);
@@ -60,7 +198,7 @@ namespace Eclipse
             if(IsBoss){DrawBar("Stagger frame",0,1.95f,new Vector2(2.7f,.10f),new Color(.12f,.08f,.18f),14);poiseBar=DrawBar("Stagger meter",0,1.95f,new Vector2(0,.065f),new Color(.65f,.83f,1),15);marker=DrawBar("Slam warning",0,0,new Vector2(3.6f,.13f),new Color(1,.18f,.32f,.75f),16);marker.enabled=false;slamIcon=DrawIcon("Slam danger",WorldIcon.Warning,0,0,.55f,16);slamIcon.enabled=false;}
             for(int i=0;i<MaxHealth;i++)
             {
-                float spacing=IsBoss ? .15f:.27f;float x=(i-(MaxHealth-1)*.5f)*spacing;float y=IsBoss?1.75f:.97f;
+                float spacing=IsBoss ? .15f:.27f;float x=(i-(MaxHealth-1)*.5f)*spacing;float y=IsBoss?1.75f:NewCreature?.80f:.97f;
                 DrawBar("Health frame",x,y,new Vector2(spacing*.92f,.105f),new Color(.10f,.02f,.05f),14);
                 bars[i]=DrawBar("Health pip",x,y,new Vector2(spacing*.74f,.065f),new Color(.96f,.24f,.39f),15);
             }
@@ -83,7 +221,7 @@ namespace Eclipse
         {
             if(!Alive||!combat||!combat.GetComponent<EclipsePlayer>().enabled)return;
             float dt=Time.fixedDeltaTime;
-            if(body.position.y<-10f){body.position=home;body.linearVelocity=Vector2.zero;attacking=lunging=hopping=false;slam=0;if(marker)marker.enabled=false;stun=0;recovery=.4f;return;}
+            if(body.position.y<-10f){if(NewCreature){Hide(false);if(burrowTell)burrowTell.enabled=false;phase=0;body.gravityScale=Spectral?0:3;Mirage(false);}body.position=home;body.linearVelocity=Vector2.zero;attacking=lunging=hopping=false;slam=0;if(marker)marker.enabled=false;stun=0;recovery=.4f;return;}
             flash=Mathf.Max(0,flash-dt);recovery=Mathf.Max(0,recovery-dt);
             if(IsBoss)
             {
@@ -94,6 +232,7 @@ namespace Eclipse
             }
             if(stun>0){stun=Mathf.Max(0,stun-dt);return;}
             Vector2 delta=(Vector2)combat.transform.position-body.position;
+            if(NewCreature){TickCreature(delta,dt);return;}
             if(Flying){TickFlight(delta,dt);return;}
             if(Caster){TickCaster(delta,dt);return;}
             if(Hopper){TickHopper(delta,dt);return;}
@@ -231,6 +370,14 @@ namespace Eclipse
         void LateUpdate()
         {
             if(!visual)return;
+            if(NewCreature)
+            {
+                visual.flipX=direction<0;visual.sprite=creatureArt.Frame(variant,phase==1||variant==16&&phase==2?3:Mathf.FloorToInt(clock*7)%3);
+                visual.color=flash>0?new Color(1,.5f,.55f):phase==1?new Color(1,.72f,.66f):Color.white;
+                visual.transform.localRotation=Quaternion.Euler(0,0,variant==15&&phase==1?-direction*90:0);
+                if(variant==17&&phase==1)visual.color=new Color(1,1,1,Mathf.Max(.22f,phaseTime/.55f));
+                return;
+            }
             if(accessory&&Shielded)
             {
                 accessory.enabled=Alive&&!attacking&&stun<=0;
@@ -256,7 +403,11 @@ namespace Eclipse
         public float SparkLength=>Shielded||IsBoss?.28f:Flying?.08f:.16f;
         public bool Hit(float away,int damage=1,int staggerBonus=0)
         {
-            if(!Alive)return false;
+            if(!Targetable)return false;
+            if(variant==11&&phase==0&&damage==1&&Mathf.Sign(away)==-direction)
+            {BeginPhase(1,.55f);Cue();combat.DungeonNotice("SENTINEL / Dodge the counter");return false;}
+            if(variant==16&&phase!=2&&damage==1)
+            {flash=.12f;Cue();combat.DungeonNotice("CRYSTAL / Strike the open core or use heavy attack");return false;}
             if((Shielded||IsBoss)&&arena)arena.ArmorImpact((Vector2)transform.position-Vector2.right*away*.38f,away);
             if(Shielded&&!attacking&&stun<=0&&damage==1&&Mathf.Sign(away)==-direction)
             {
@@ -265,7 +416,7 @@ namespace Eclipse
             bool wasEnraged=Enraged;Health=Mathf.Max(0,Health-damage);for(int i=0;i<MaxHealth;i++)bars[i].enabled=i<Health;
             combat.Impact(damage>1 ? .9f:.45f);
             if(IsBoss&&!wasEnraged&&Enraged&&Alive)combat.DungeonNotice("THE WARDEN AWAKENS / PHASE II");
-            combat.EnemyHitSound();
+            if(NewCreature)Cue();else combat.EnemyHitSound();
             if(Health==0){body.simulated=false;if(IsBoss){combat.DungeonNotice("WARDEN DEFEATED");visual.enabled=false;foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())renderer.enabled=false;GetComponent<BoxCollider2D>().enabled=false;}else Destroy(gameObject);return true;}
             if(IsBoss)
             {
@@ -273,6 +424,7 @@ namespace Eclipse
                 if(!Staggered){poise+=damage+staggerBonus;poiseDelay=2.5f;if(poise>=7f){poise=0;stagger=2.2f;attacking=lunging=false;slam=0;marker.enabled=false;recovery=.5f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);combat.DungeonNotice("WARDEN STAGGERED");}}
                 return true;
             }
+            if(NewCreature){if(variant==10)Mirage(false);if(variant==15)body.gravityScale=3;if(variant!=16)BeginPhase(0,.55f);else if(phase!=2)BeginPhase(0,.55f);}
             attacking=lunging=hopping=false;windup=0;recovery=.3f;stun=.19f;flash=.15f;
             body.linearVelocity=new Vector2(away*(damage>1?7f:5.2f),damage>1?3.4f:2.4f);
             return true;
