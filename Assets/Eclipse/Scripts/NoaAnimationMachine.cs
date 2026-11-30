@@ -41,6 +41,7 @@ namespace Eclipse
             if(State==NoaPose.Stun&&hold>0)return;
             NoaPose next;
             if(p.KnockedBack)next=v.y<0?NoaPose.Knockdown:NoaPose.Knockback;
+            else if(c&&c.CharacterCasting)next=NoaPose.Heal;
             else if(c&&c.Attacking)next=c.AttackKind==EclipseAttackKind.Normal?NoaPose.Combo:c.AttackKind==EclipseAttackKind.Heavy?NoaPose.Heavy:NoaPose.Skill;
             else if(c&&c.ChargingBow)next=NoaPose.DrawBow;
             else if(p.Binding)next=NoaPose.Charge;

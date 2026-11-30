@@ -147,7 +147,8 @@ namespace Eclipse
         }
         void SetEdgeOpacity(SpriteRenderer sr,SpriteRenderer rim)
         {
-            Color c=new Color(.96f,.045f,.13f,sr.color.a*.78f);rim.color=c;rim.flipX=sr.flipX;
+            bool golden=sr.color.r>.8f&&sr.color.g>.70f&&sr.color.b<.50f;
+            Color c=golden?new Color(1f,.65f,.13f,sr.color.a*.78f):new Color(.96f,.045f,.13f,sr.color.a*.78f);rim.color=c;rim.flipX=sr.flipX;
         }
         void FadeEdge(SpriteRenderer sr){if(sr.transform.childCount>0){var rim=sr.transform.GetChild(0).GetComponent<SpriteRenderer>();if(rim)SetEdgeOpacity(sr,rim);}if(sr.transform.childCount>1){var core=sr.transform.GetChild(1).GetComponent<SpriteRenderer>();if(core){core.color=new Color(1,1,1,sr.color.a*.92f);core.flipX=sr.flipX;}}}
         // Original angular, tapered manga-style streaks, with a restrained edge highlight.
@@ -391,6 +392,22 @@ namespace Eclipse
         bool groundImpact;
         SpriteRenderer chargeGlow;
         EclipseSpriteCharacter character;
+        public void CharacterSignature(bool lily)
+        {
+            Vector2 origin=combat.transform.position;
+            Color tint=lily?new Color(1f,.78f,.29f,.95f):new Color(1f,.12f,.30f,.95f);
+            PoseEffect(lily?14:26,origin,combat.GetComponent<EclipsePlayer>().Facing,lily?5.6f:7.2f,.45f,tint);
+            var glow=Art(lily?"Solar bloom":"Crimson eclipse",pickupGlow,origin,lily?5.4f:7f,12);
+            glow.color=tint;
+            trails.Add(new Trail{sr=glow,life=.55f,duration=.55f,opacity=.65f});
+            foreach(var enemy in enemies)
+            {
+                if(!enemy||!enemy.Alive)continue;
+                Vector2 delta=(Vector2)enemy.transform.position-origin;
+                if(delta.sqrMagnitude>(lily?9f:16f)||Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;
+                if(enemy.Hit(delta.x>=0?1:-1,lily?2:4,lily?2:3))Burst(enemy.transform.position,delta.x>=0?1:-1,20,true,enemy);
+            }
+        }
         public void BeginSwing()
         {
             swingHits.Clear();

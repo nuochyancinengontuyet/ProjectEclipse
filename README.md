@@ -28,3 +28,10 @@ Refine art and animation, menu UI, combat and interconnected rooms.
 - Existing saves restore unlocks from chest/boss progress and furthest room. The new skills are optional for the original routes.
 - Gamepad: left stick moves/aims; south jump, east dash, west attack, north heavy, left shoulder sprint, right shoulder skill, left trigger slide, right trigger grapple, D-pad left/right cycle equipment, D-pad up lantern, D-pad down bind, right stick press interact, select lantern, start pause, left stick press respawn.
 - Settings > Controls: select a keyboard or gamepad binding, press the new input, or reset defaults. D-pad and south/east navigate the menu. Keyboard 1–5 remain quick equipment shortcuts.
+
+### Playable heroines
+- Begin Journey opens the selection screen for **Noa** and **Lily**. Existing saves default to Noa; Continue restores the selected heroine. Pause > Switch heroine changes the active heroine without resetting room, inventory, health or energy.
+- Lily has a dedicated illustration, locomotion/interactions atlas and weapon-specific combo sheets for sword, throwing star, axe, bow and scythe. Illustrations are also visible in Fleeting Memories.
+- **T** (or hold LB and press RB on a controller) activates the character skill independently of the weapon skill (L). Both cost 30% Eclipse energy and can be remapped in Controls.
+- **Noa / Crimson Eclipse:** 4 damage in a 4-unit radius, 12-second cooldown. **Lily / Solar Bloom:** 2 damage in a 3-unit radius and a golden ward that blocks the next hit within 4 seconds, 15-second cooldown. Terrain blocks both area attacks. The cooldown is shared when switching heroines, preventing immediate skill chaining.
+- Test in Unity: begin as Lily, move/jump/dash, collect and equip each weapon, try each normal/heavy/skill sequence and aiming, charge and release bow, bind, use T after collecting 30 energy, take a hit with the ward active, switch to Noa, save and Continue. Check Memories and remapping.

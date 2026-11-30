@@ -4,6 +4,7 @@ using UnityEngine.InputSystem;
 namespace Eclipse
 {
     public enum EclipseWeapon { None, Knife, Star, Axe, Bow, Scythe, Lantern }
+    public enum EclipseHero { Noa, Lily }
     public enum EclipseAttackKind { Normal, Heavy, Skill }
 
     // Persistent player health and inventory. Room transitions do not refill health.
@@ -43,6 +44,15 @@ namespace Eclipse
         AudioSource audioSource;
         AudioClip slash,throwSound,hit,pickup,warning,healSound;
         float cooldown,invulnerability,attackTime,attackDuration,bindTime;
+        public EclipseHero Hero {get;private set;}
+        public bool IsLily=>Hero==EclipseHero.Lily;
+        public string HeroName=>Hero.ToString();
+        public string SignatureName=>IsLily?"LILY / SOLAR BLOOM":"NOA / CRIMSON ECLIPSE";
+        public float SignatureRemaining {get;private set;}
+        public float ShieldRemaining {get;private set;}
+        public float SignatureCast {get;private set;}
+        public bool CharacterCasting=>SignatureCast>0;
+        public void SelectHero(EclipseHero hero){Hero=hero;ShieldRemaining=SignatureCast=0;}
         public bool Binding=>bindTime>0;
         public float BindProgress=>bindTime>0?Mathf.Clamp01(1f-bindTime/BindDuration):0f;
         public int AttackDirY {get;private set;}
@@ -86,6 +96,7 @@ namespace Eclipse
         public float SwingProgress=>Mathf.Clamp01((attackDuration-attackTime-startup)/active);
         public bool AllowMovementCancel()
         {
+            if(CharacterCasting)return false;
             if(!Attacking)return true;
             bool quick=ActiveWeapon==EclipseWeapon.Knife||ActiveWeapon==EclipseWeapon.Star;
             if(AttackKind!=EclipseAttackKind.Normal||(!quick&&ActiveWeapon!=EclipseWeapon.Bow))return false;
@@ -153,14 +164,14 @@ namespace Eclipse
         public void RestoreInventory(bool knife,bool star,EclipseWeapon selected,int hp,bool axe=false,bool bow=false,bool scythe=false,int energy=0)
         {
             HasKnife=knife;HasStar=star;HasAxe=axe;HasBow=bow;HasScythe=scythe;EclipseEnergy=Mathf.Clamp(energy,0,100);
-            System.Array.Clear(skillTimers,0,skillTimers.Length);
+            System.Array.Clear(skillTimers,0,skillTimers.Length);SignatureRemaining=ShieldRemaining=SignatureCast=0;
             Weapon=Owns(selected)?selected:knife?EclipseWeapon.Knife:star?EclipseWeapon.Star:axe?EclipseWeapon.Axe:bow?EclipseWeapon.Bow:scythe?EclipseWeapon.Scythe:EclipseWeapon.None;
             Health=Mathf.Clamp(hp,1,MaxHealth); cooldown=0;invulnerability=0;NoticeTime=0;CancelAttack();
             lastRespawn=player.RespawnSequence;attackBuffer=0;queuedWeapon=EclipseWeapon.None;ClearHitStop();
         }
         public void SetArena(EclipseArena value){arena=value;cooldown=0;attackBuffer=0;queuedWeapon=EclipseWeapon.None;ClearHitStop();CancelAttack();}
         void CancelBind(){bindTime=0;if(player)player.Binding=false;}
-        void CancelAttack(){parryUntil=0;aerialChain=false;chargingBow=false;bowCharge=0;attackTime=0;pendingHit=false;comboWindow=0;ComboStep=0;CancelBind();if(player)player.CancelStrike();}
+        void CancelAttack(){SignatureCast=0;parryUntil=0;aerialChain=false;chargingBow=false;bowCharge=0;attackTime=0;pendingHit=false;comboWindow=0;ComboStep=0;CancelBind();if(player)player.CancelStrike();}
         public bool Owns(EclipseWeapon weapon)=>weapon==EclipseWeapon.Knife?HasKnife:weapon==EclipseWeapon.Star?HasStar:weapon==EclipseWeapon.Axe?HasAxe:weapon==EclipseWeapon.Bow?HasBow:weapon==EclipseWeapon.Scythe?HasScythe:weapon==EclipseWeapon.Lantern;
         public void Collect(EclipseWeapon weapon)
         {
@@ -181,6 +192,28 @@ namespace Eclipse
             if(!player||!player.enabled||!arena)return;
             if(player.Grounded){aerialChain=false;airAssists=0;}
             float dt=Time.deltaTime;
+            SignatureRemaining=Mathf.Max(0,SignatureRemaining-dt);
+            ShieldRemaining=Mathf.Max(0,ShieldRemaining-dt);
+            float previousCast=SignatureCast;
+            SignatureCast=Mathf.Max(0,SignatureCast-dt);
+            if(previousCast>.23f&&SignatureCast<=.23f&&!player.Dashing&&!player.KnockedBack&&!player.TraversalBusy&&lastRespawn==player.RespawnSequence)
+            {
+                if(IsLily)ShieldRemaining=4f;
+                arena.CharacterSignature(IsLily);Play(healSound,.85f);
+            }
+            if(EclipseInput.Pressed(EclipseAction.CharacterSkill)&&!Attacking&&!Binding&&!chargingBow&&!player.Dashing&&!player.KnockedBack&&!player.TraversalBusy&&cooldown<=0)
+            {
+                if(SignatureRemaining>0)Show("Character skill recovering.");
+                else if(EclipseEnergy<30)Show("Character skill requires 30% energy.");
+                else
+                {
+                    EclipseEnergy-=30;SignatureRemaining=IsLily?15f:12f;SignatureCast=.45f;
+                    attackBuffer=0;cooldown=.48f;comboWindow=0;
+                    Show(SignatureName);InventoryChanged?.Invoke();return;
+                }
+            }
+            if(CharacterCasting&&(player.Dashing||player.KnockedBack||player.TraversalBusy||lastRespawn!=player.RespawnSequence))SignatureCast=0;
+            if(CharacterCasting){attackBuffer=0;cooldown=Mathf.Max(0,cooldown-dt);return;}
             attackBuffer=Mathf.Max(0,attackBuffer-dt);comboWindow=Mathf.Max(0,comboWindow-dt);
             {if(EclipseInput.Shortcut(Key.Digit1)&&HasKnife)queuedWeapon=EclipseWeapon.Knife;else if(EclipseInput.Shortcut(Key.Digit2)&&HasStar)queuedWeapon=EclipseWeapon.Star;else if(EclipseInput.Shortcut(Key.Digit3)&&HasAxe)queuedWeapon=EclipseWeapon.Axe;else if(EclipseInput.Shortcut(Key.Digit4)&&HasBow)queuedWeapon=EclipseWeapon.Bow;else if(EclipseInput.Shortcut(Key.Digit5)&&HasScythe)queuedWeapon=EclipseWeapon.Scythe;}
             if(EclipseInput.Pressed(EclipseAction.EquipLantern))queuedWeapon=EclipseWeapon.Lantern;
@@ -197,7 +230,7 @@ namespace Eclipse
                 parryUntil=Time.time+.14f;parryReady=Time.time+.75f;cooldown=.42f;attackBuffer=0;
                 Play(warning,.55f);Show("PARRY");return;
             }
-            if(EclipseInput.Pressed(EclipseAction.Skill)){bufferedAttack=EclipseAttackKind.Skill;bufferedDirY=0;attackBuffer=.24f;}
+            if(EclipseInput.Pressed(EclipseAction.Skill)&&!EclipseInput.Held(EclipseAction.CharacterSkill)){bufferedAttack=EclipseAttackKind.Skill;bufferedDirY=0;attackBuffer=.24f;}
             else if(EclipseInput.Pressed(EclipseAction.Heavy)&&Weapon==EclipseWeapon.Bow&&!Attacking&&!Binding&&cooldown<=0&&!player.Dashing&&!player.KnockedBack){chargingBow=true;bowCharge=0;attackBuffer=0;AttackDirY=aimY;}
             else if(EclipseInput.Pressed(EclipseAction.Heavy)){bufferedAttack=EclipseAttackKind.Heavy;bufferedDirY=aimY;attackBuffer=.24f;}
             else if(EclipseInput.Pressed(EclipseAction.Attack)){bufferedAttack=EclipseAttackKind.Normal;bufferedDirY=aimY;attackBuffer=.60f;}
@@ -205,7 +238,7 @@ namespace Eclipse
             cooldown=Mathf.Max(0,cooldown-dt);invulnerability=Mathf.Max(0,invulnerability-dt);NoticeTime=Mathf.Max(0,NoticeTime-dt);
             if(lastRespawn!=player.RespawnSequence)
             {
-                lastRespawn=player.RespawnSequence;if(player.LastRespawnHeals)Health=MaxHealth;invulnerability=1.15f;attackBuffer=0;CancelAttack();
+                lastRespawn=player.RespawnSequence;ShieldRemaining=0;if(player.LastRespawnHeals)Health=MaxHealth;invulnerability=1.15f;attackBuffer=0;CancelAttack();
             }
             if(player.Dashing||player.KnockedBack||player.TraversalBusy)CancelAttack();
             if(player.TraversalBusy){attackBuffer=0;return;}
@@ -309,6 +342,8 @@ namespace Eclipse
         public bool Damage(float direction,EclipseEnemy attacker=null)
         {
             if(invulnerability>0||!player||!player.enabled)return false;
+            if(ShieldRemaining>0){ShieldRemaining=0;invulnerability=.4f;Show("SOLAR BLOOM / GUARDED");return false;}
+            SignatureCast=0;
             if(attacker&&Time.time<parryUntil&&player.Facing*direction<0)
             {
                 parryUntil=0;invulnerability=.25f;cooldown=.08f;
@@ -319,7 +354,7 @@ namespace Eclipse
             if(Health==0)
             {
                 player.RespawnAfterDeath();Health=MaxHealth;invulnerability=1.35f;
-                Show("Noa has fallen. Returned to checkpoint.");
+                Show(HeroName+" has fallen. Returned to checkpoint.");
             }
             return true;
         }

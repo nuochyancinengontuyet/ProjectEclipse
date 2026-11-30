@@ -8,12 +8,13 @@ namespace Eclipse
     [DefaultExecutionOrder(-100)]
     public sealed class EclipseMenu : MonoBehaviour
     {
-        enum Page { Home, Settings, Controls, Memories, Backers }
+        enum Page { Home, Settings, Controls, Memories, Backers, Characters }
         static readonly Color Salmon=new Color32(255,117,130,255), Navy=new Color32(15,20,43,255),
             Blue=new Color32(77,102,175,255), Paper=new Color32(249,245,243,255);
         Page page, next;
         PrototypeRoom room;
         Texture2D homePoster;
+        bool lilyHomeArtwork;
         Texture2D poster, greyPoster, softPoster, strip, cursor;
         readonly List<Texture2D> owned=new List<Texture2D>();
         readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
@@ -23,6 +24,8 @@ namespace Eclipse
         bool started;
         int tab, galleryPage;
         int menuIndex,controlsIndex,settingsIndex;
+        EclipseHero chosenHero;
+        bool switchingHero;
         int captureIndex=-1,captureFrame;
         bool capturePad,controllerFocus;
         static readonly EclipseAction[] Actions=(EclipseAction[])System.Enum.GetValues(typeof(EclipseAction));
@@ -42,9 +45,20 @@ namespace Eclipse
                 homePoster=poster;
                 // Compose the graphic mask in memory; the original poster asset is unchanged.
                 poster=BuildMenuPosterMask(poster);
-                greyPoster=CopyTint(homePoster);
                 softPoster=BuildGlassTexture(poster);
             }
+            var lilyArtwork=Load("LilyArtwork");
+            if(lilyArtwork)
+            {
+                // Preserve Lily's face and the eclipse: crop at the top rather than the center.
+                int height=Mathf.Min(lilyArtwork.height,Mathf.RoundToInt(lilyArtwork.width*720f/660f));
+                homePoster=new Texture2D(lilyArtwork.width,height,TextureFormat.RGBA32,false);
+                homePoster.SetPixels(lilyArtwork.GetPixels(0,lilyArtwork.height-height,lilyArtwork.width,height));
+                homePoster.Apply();homePoster.filterMode=FilterMode.Bilinear;homePoster.wrapMode=TextureWrapMode.Clamp;
+                owned.Add(homePoster);lilyHomeArtwork=true;
+                gallery["LilyArtwork"]=lilyArtwork;
+            }
+            if(homePoster)greyPoster=CopyTint(homePoster);
             strip=new Texture2D(128,1,TextureFormat.RGBA32,false);
             for(int x=0;x<128;x++)strip.SetPixel(x,0,new Color(1,1,1,.89f*Mathf.SmoothStep(1,0,x/127f)));
             strip.Apply();strip.filterMode=FilterMode.Bilinear;owned.Add(strip);
@@ -203,9 +217,15 @@ namespace Eclipse
                 if(vertical!=0||horizontal!=0||pad.buttonSouth.wasPressedThisFrame)controllerFocus=true;
                 if(page==Page.Home)
                 {
-                    menuIndex=(menuIndex+vertical+6)%6;
+                    int homeCount=pausedGame?7:6;
+                    menuIndex=(menuIndex+vertical+homeCount)%homeCount;
                     if(vertical!=0&&menuIndex==1&&PlayerPrefs.GetInt("Eclipse.Save",0)!=1)menuIndex+=vertical;
                     if(pad.buttonSouth.wasPressedThisFrame)ActivateHome(menuIndex);
+                }
+                else if(page==Page.Characters)
+                {
+                    if(horizontal!=0)chosenHero=horizontal>0?EclipseHero.Lily:EclipseHero.Noa;
+                    if(pad.buttonSouth.wasPressedThisFrame)ConfirmHero();
                 }
                 else if(page==Page.Settings)
                 {
@@ -216,7 +236,7 @@ namespace Eclipse
                 }
                 else if(page==Page.Controls)
                 {
-                    controlsIndex=(controlsIndex+vertical+horizontal*10+Actions.Length)%Actions.Length;
+                    controlsIndex=(controlsIndex+vertical+horizontal*11+Actions.Length)%Actions.Length;
                     if(pad.buttonSouth.wasPressedThisFrame&&controlsIndex>=4)BeginCapture(controlsIndex,true);
                 }
                 if(pad.buttonEast.wasPressedThisFrame){if(page==Page.Controls)Go(Page.Settings);else if(page!=Page.Home)Go(Page.Home);else if(pausedGame)BeginGame(false,true);}
@@ -234,7 +254,7 @@ namespace Eclipse
             {
                 if(starting)
                 {
-                    if(!pausedGame||!continuing)room.StartFromMenu(continuing);
+                    if(!pausedGame||!continuing)room.StartFromMenu(continuing,chosenHero);
                     else room.SetMenuPaused(false);
                     started=true; room.SetMenuPaused(true);
                 }
@@ -302,7 +322,7 @@ namespace Eclipse
             Fill(canvas,Navy);
             if(page==Page.Home)
             {
-                Image(canvas,intro<.65f?greyPoster:homePoster);
+                Image(lilyHomeArtwork?new Rect(620,0,660,720):canvas,intro<.65f?greyPoster:homePoster);
                 Rect banner=new Rect(0,0,620,720);
                 Fill(banner,new Color32(19,23,48,255));
                 for(int i=10;i>=2;i--)
@@ -320,6 +340,7 @@ namespace Eclipse
                 if(page==Page.Controls)Controls();
                 if(page==Page.Memories)Memories();
                 if(page==Page.Backers)Backers();
+                if(page==Page.Characters)Characters();
             }
             if(wipe>=0)
             {
@@ -350,10 +371,10 @@ namespace Eclipse
             Text(new Rect(logo.x+3-jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Salmon);
             Text(logo,"ECLIPSE",62,Paper);
             Text(new Rect(80,164,400,28),"THE  /  CRIMSON  /  AFTERIMAGE",12,Salmon);
-            string[] labels={pausedGame?"Resume":"Begin journey","Continue","Settings","Fleeting Memories","Backers","Exit"};
+            string[] labels=pausedGame?new[]{"Resume","Continue","Settings","Fleeting Memories","Backers","Exit","Switch heroine"}:new[]{"Begin journey","Continue","Settings","Fleeting Memories","Backers","Exit"};
             for(int i=0;i<labels.Length;i++)
             {
-                var r=new Rect(72,247+i*54,405,46);
+                var r=new Rect(72,247+i*(pausedGame?49:54),405,pausedGame?43:46);
                 bool enabled=i!=1||PlayerPrefs.GetInt("Eclipse.Save",0)==1;
                 if(MenuButton(r,labels[i],enabled))ActivateHome(i);
                 if(controllerFocus&&menuIndex==i)Fill(new Rect(r.x-9,r.y,4,r.height),Salmon);
@@ -367,12 +388,13 @@ namespace Eclipse
         }
         void ActivateHome(int i)
         {
-            if(i==0)BeginGame(false,pausedGame);
+            if(i==0){if(pausedGame)BeginGame(false,true);else{switchingHero=false;chosenHero=EclipseHero.Noa;Go(Page.Characters);}}
             else if(i==1&&PlayerPrefs.GetInt("Eclipse.Save",0)==1)BeginGame(true);
             else if(i==2){settingsIndex=0;Go(Page.Settings);}
             else if(i==3)Go(Page.Memories);
             else if(i==4)Go(Page.Backers);
             else if(i==5)Application.Quit();
+            else if(i==6&&pausedGame){switchingHero=true;chosenHero=room.Hero;Go(Page.Characters);}
         }
         bool MenuButton(Rect r,string label,bool enabled=true)
         {
@@ -427,12 +449,12 @@ namespace Eclipse
         }
         void SubHeader()
         {
-            string title=page==Page.Settings?"Settings":page==Page.Controls?"Controls":page==Page.Memories?"Fleeting Memories":"Backers";
+            string title=page==Page.Settings?"Settings":page==Page.Controls?"Controls":page==Page.Memories?"Fleeting Memories":page==Page.Characters?"Choose your heroine":"Backers";
             Text(new Rect(0,54,1280,64),title.ToUpperInvariant(),46,Paper,true,TextAnchor.MiddleCenter);
             Text(new Rect(0,25,1280,34),"[ ECLIPSE ARCHIVE ]",15,Salmon,true,TextAnchor.MiddleCenter);
             float width=760*Mathf.SmoothStep(0,1,Mathf.Clamp01(pageAge/.4f));
             Fill(new Rect(640-width*.5f,125,width,2),Salmon);
-            string a=page==Page.Controls?"Choose your own rhythm.":page==Page.Settings?(Mathf.Repeat(pageAge,8)<4?"Make the world your own.":"Everything has its own rhythm."):page==Page.Memories?"Fragments from the crimson world.":"The people behind the moon.";
+            string a=page==Page.Controls?"Choose your own rhythm.":page==Page.Settings?(Mathf.Repeat(pageAge,8)<4?"Make the world your own.":"Everything has its own rhythm."):page==Page.Memories?"Fragments from the crimson world.":page==Page.Characters?"Two souls beneath one eclipse.":"The people behind the moon.";
             int n=Mathf.Min(a.Length,Mathf.FloorToInt((page==Page.Settings?Mathf.Repeat(pageAge,4):pageAge)*28));
             Text(new Rect(0,131,1280,34),a.Substring(0,n),20,Paper,false,TextAnchor.MiddleCenter);
             var r=new Rect(1090,32,145,42);
@@ -471,7 +493,7 @@ namespace Eclipse
         {
             for(int i=0;i<Actions.Length;i++)
             {
-                float x=180+(i/10)*475,y=185+(i%10)*40;
+                float x=180+(i/11)*475,y=185+(i%11)*37;
                 var a=Actions[i];
                 Text(new Rect(x,y,138,35),a.ToString().ToUpperInvariant(),15,Paper);
                 if(QuietButton(new Rect(x+140,y,135,33),captureIndex==i&&!capturePad?"PRESS KEY":EclipseInput.KeyLabel(a)))BeginCapture(i,false);
@@ -554,6 +576,29 @@ namespace Eclipse
             if(QuietButton(new Rect(520,582,60,42),"<",galleryPage>0))galleryPage--;
             if(QuietButton(new Rect(700,582,60,42),">",galleryPage<1))galleryPage++;
         }
+        void ConfirmHero()
+        {
+            if(wipe>=0)return;
+            if(switchingHero){room.SetHero(chosenHero);room.SaveProgress();BeginGame(false,true);}
+            else BeginGame(false);
+        }
+        void Characters()
+        {
+            for(int i=0;i<2;i++)
+            {
+                var hero=(EclipseHero)i;
+                var rect=new Rect(245+i*410,207,380,322);
+                bool selected=chosenHero==hero;
+                Fill(new Rect(rect.x-2,rect.y-2,rect.width+4,rect.height+4),selected?Salmon:Paper*.38f);
+                Fill(rect,Navy);
+                Image(new Rect(rect.x,rect.y,rect.width,230),Gallery(i==0?"MenuPoster":"LilyArtwork"),ScaleMode.ScaleToFit);
+                Text(new Rect(rect.x+12,rect.y+231,rect.width-24,34),hero.ToString().ToUpperInvariant(),26,Paper,true,TextAnchor.MiddleCenter);
+                Text(new Rect(rect.x+12,rect.y+266,rect.width-24,25),i==0?"CRIMSON ECLIPSE / Burst damage":"SOLAR BLOOM / Damage + ward",16,i==0?Salmon:new Color(1f,.82f,.3f),true,TextAnchor.MiddleCenter);
+                Text(new Rect(rect.x+12,rect.y+291,rect.width-24,25),"30% energy / "+(i==0?"12s":"15s")+" cooldown",14,Paper,false,TextAnchor.MiddleCenter);
+                if(wipe<0&&Hit(rect))chosenHero=hero;
+            }
+            if(QuietButton(new Rect(430,555,420,48),(switchingHero?"SWITCH TO ":"BEGIN AS ")+chosenHero.ToString().ToUpperInvariant()))ConfirmHero();
+        }
         void Memories()
         {
             if(expanded!=null)
@@ -572,7 +617,7 @@ namespace Eclipse
                 "NoaAnimation","NoaAttacks","NoaSwordCombo","NoaAxeCombo",
                 "NoaBowCombo","NoaStarCombo","NoaScytheCombo","CombatSprites",
                 "CrowFlight","OpenedChest","BlackChestReward",
-                "EclipseEquipmentIcons","EclipseWorldIcons"
+                "EclipseEquipmentIcons","EclipseWorldIcons","LilyArtwork","LilyAnimation","LilyCombat","LilyExtra","LilySwordCombo","LilyStarCombo","LilyAxeCombo","LilyBowCombo","LilyScytheCombo","NoaSignature"
             };
             int pages=Mathf.Max(1,Mathf.CeilToInt(keys.Length/6f));
             galleryPage=Mathf.Clamp(galleryPage,0,pages-1);

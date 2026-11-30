@@ -95,7 +95,9 @@ namespace Eclipse
 
         void Update()
         {
-            axis=EclipseInput.Horizontal;
+            if(!movementCombat)movementCombat=GetComponent<EclipseCombat>();
+            bool casting=movementCombat&&movementCombat.CharacterCasting;
+            axis=casting?0:EclipseInput.Horizontal;
             float oldFacing=facing;
             if (Mathf.Abs(axis)>.1f && !Dashing && !StrikeMoving && !Binding && !TraversalBusy && wallJumpLock <= 0) facing = Mathf.Sign(axis);
             if(oldFacing!=facing&&Grounded)TurnBlend=1f;
@@ -104,8 +106,8 @@ namespace Eclipse
             jumpHeld=EclipseInput.Held(EclipseAction.Jump);
             if(EclipseInput.Pressed(EclipseAction.Jump))jumpBuffer=.13f;
             if(EclipseInput.Pressed(EclipseAction.Dash)){dashQueued=true;dashBuffer=.12f;}
-            if(EclipseInput.Pressed(EclipseAction.Slide)&&SlideUnlocked&&Grounded&&!KnockedBack&&!Binding&&!Dashing&&!StrikeMoving&&!TraversalBusy)StartSlide();
-            if(EclipseInput.Pressed(EclipseAction.Grapple)&&GrappleUnlocked&&!KnockedBack&&!Binding&&!Dashing&&!TraversalBusy&&!StrikeMoving)TryGrapple();
+            if(!casting&&EclipseInput.Pressed(EclipseAction.Slide)&&SlideUnlocked&&Grounded&&!KnockedBack&&!Binding&&!Dashing&&!StrikeMoving&&!TraversalBusy)StartSlide();
+            if(!casting&&EclipseInput.Pressed(EclipseAction.Grapple)&&GrappleUnlocked&&!KnockedBack&&!Binding&&!Dashing&&!TraversalBusy&&!StrikeMoving)TryGrapple();
             if(body.position.y < -12)RespawnAfterDeath();
             else if(EclipseInput.Pressed(EclipseAction.Respawn)){LastRespawnHeals=false;RespawnSequence++;Respawn();}
         }

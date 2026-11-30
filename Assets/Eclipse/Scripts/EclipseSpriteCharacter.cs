@@ -13,8 +13,12 @@ namespace Eclipse
         Sprite[] attacks, swordCombo, starCombo,axeCombo,bowCombo,scytheCombo;
         Texture2D swordComboSheet, starComboSheet,axeSheet,bowSheet,scytheSheet;
         public const float VisualScale=2f;
-        Sprite[] poses;
-        SpriteRenderer visual,heldLantern;
+        Sprite[] poses,lilyCombat,lilyExtra,noaSignature;
+        Texture2D lilyCombatSheet,lilyExtraSheet,noaSignatureSheet;
+        bool lily;
+        SpriteRenderer visual,heldLantern,solarWard;
+        Texture2D wardTexture;
+        Sprite wardSprite;
         Texture2D heldAtlas;
         Sprite heldSprite;
         EclipsePlayer player;
@@ -23,9 +27,23 @@ namespace Eclipse
         float landingTime, echoClock, poseStretch,moveLean,moveCompression;
         int lastLanding;
 
+        public void Reload(Material shared)
+        {
+            if(visual){visual.gameObject.SetActive(false);Destroy(visual.gameObject);}
+            if(heldLantern){heldLantern.gameObject.SetActive(false);Destroy(heldLantern.gameObject);}
+            if(solarWard){solarWard.gameObject.SetActive(false);Destroy(solarWard.gameObject);}
+            Release();echoes.Clear();
+            visual=null;heldLantern=null;solarWard=null;poses=null;attacks=null;swordCombo=null;starCombo=null;axeCombo=null;bowCombo=null;scytheCombo=null;lilyCombat=null;lilyExtra=null;noaSignature=null;
+            sheet=blinkTexture=attackSheet=swordComboSheet=starComboSheet=axeSheet=bowSheet=scytheSheet=lilyCombatSheet=lilyExtraSheet=noaSignatureSheet=wardTexture=heldAtlas=null;
+            wardSprite=heldSprite=null;
+            Motion.Play(NoaPose.Idle,0);
+            if(!Build(shared))Debug.LogError("Unable to load character sprite atlas.");
+        }
         public bool Build(Material shared)
         {
-            var asset=Resources.Load<TextAsset>("Eclipse/NoaAnimation");
+            combat=GetComponent<EclipseCombat>();
+            lily=combat&&combat.IsLily;
+            var asset=Resources.Load<TextAsset>("Eclipse/"+(lily?"LilyAnimation":"NoaAnimation"));
             if(!asset)return false;
             sheet=new Texture2D(2,2,TextureFormat.RGBA32,false);
             if(!ImageConversion.LoadImage(sheet,asset.bytes,false))return false;
@@ -37,6 +55,8 @@ namespace Eclipse
                 poses[i]=Sprite.Create(sheet,new Rect((i%4)*192,(1-i/4)*192,192,192),
                     new Vector2(.5f,16f/192f),150f,0,SpriteMeshType.FullRect);
             // Close the visible eye for one frame using colors from the original idle cell.
+            if(lily)poses[8]=poses[0];
+            else{
             blinkTexture=new Texture2D(192,192,TextureFormat.RGBA32,false);
             blinkTexture.SetPixels(sheet.GetPixels(0,192,192,192));
             Color skin=blinkTexture.GetPixel(106,191-55);
@@ -46,7 +66,8 @@ namespace Eclipse
                     blinkTexture.SetPixel(x,191-y,y==(x==103||x==108?50:51)?lash:skin);
             blinkTexture.Apply();
             poses[8]=Sprite.Create(blinkTexture,new Rect(0,0,192,192),poses[0].pivot/192f,150f,0,SpriteMeshType.FullRect);
-            var attackAsset=Resources.Load<TextAsset>("Eclipse/NoaAttacks");
+            }
+            var attackAsset=lily?null:Resources.Load<TextAsset>("Eclipse/NoaAttacks");
             if(attackAsset)
             {
                 attackSheet=new Texture2D(2,2,TextureFormat.RGBA32,false);
@@ -58,13 +79,27 @@ namespace Eclipse
                         new Rect((i%3)*256,(1-i/3)*256,256,256),new Vector2(.5f,16f/256f),150f,0,SpriteMeshType.FullRect);
                 }
             }
+            if(lily)
+            {
+                lilyCombat=LoadCombo("LilyCombat",out lilyCombatSheet,5);
+                lilyExtra=LoadCombo("LilyExtra",out lilyExtraSheet,2);
+                swordCombo=LoadCombo("LilySwordCombo",out swordComboSheet);
+                starCombo=LoadCombo("LilyStarCombo",out starComboSheet);
+                axeCombo=LoadCombo("LilyAxeCombo",out axeSheet,5);
+                bowCombo=LoadCombo("LilyBowCombo",out bowSheet,5);
+                scytheCombo=LoadCombo("LilyScytheCombo",out scytheSheet,7);
+            }
+            else
+            {
+            noaSignature=LoadCombo("NoaSignature",out noaSignatureSheet,1);
             swordCombo=LoadCombo("NoaSwordCombo",out swordComboSheet);
             starCombo=LoadCombo("NoaStarCombo",out starComboSheet);
             axeCombo=LoadCombo("NoaAxeCombo",out axeSheet,5);
             bowCombo=LoadCombo("NoaBowCombo",out bowSheet,5);
             scytheCombo=LoadCombo("NoaScytheCombo",out scytheSheet,7);
+            }
             player=GetComponent<EclipsePlayer>();body=GetComponent<Rigidbody2D>();combat=GetComponent<EclipseCombat>();
-            var artwork=new GameObject("Noa - hand drawn sprite animation");
+            var artwork=new GameObject(combat.HeroName+" - sprite animation");
             artwork.transform.SetParent(transform,false);
             artwork.transform.localPosition=new Vector3(0,-GetComponent<BoxCollider2D>().size.y*.5f+.025f,0);
             visual=artwork.AddComponent<SpriteRenderer>();
@@ -72,6 +107,24 @@ namespace Eclipse
             if(shared)visual.sharedMaterial=shared;
             var equipment=Resources.Load<TextAsset>("Eclipse/EclipseEquipmentIcons");
             if(equipment){heldAtlas=new Texture2D(2,2,TextureFormat.RGBA32,false);if(ImageConversion.LoadImage(heldAtlas,equipment.bytes,false)&&heldAtlas.width==768&&heldAtlas.height==512){heldAtlas.filterMode=FilterMode.Bilinear;heldSprite=Sprite.Create(heldAtlas,new Rect(512,0,256,256),new Vector2(.5f,.5f),256,0,SpriteMeshType.FullRect);var lamp=new GameObject("Equipped lantern");lamp.transform.SetParent(transform,false);heldLantern=lamp.AddComponent<SpriteRenderer>();heldLantern.sprite=heldSprite;heldLantern.sortingOrder=10;heldLantern.sharedMaterial=shared;heldLantern.enabled=false;}}
+            if(lily)
+            {
+                wardTexture=new Texture2D(128,128,TextureFormat.RGBA32,false);
+                var pixels=new Color[128*128];
+                for(int y=0;y<128;y++)for(int x=0;x<128;x++)
+                {
+                    Vector2 q=new Vector2((x-63.5f)/60f,(y-63.5f)/60f);
+                    float a=Mathf.Atan2(q.y,q.x),r=q.magnitude;
+                    float petal=.80f+.105f*Mathf.Cos(a*6);
+                    float line=Mathf.Exp(-Mathf.Pow((r-petal)/.027f,2));
+                    float ring=Mathf.Exp(-Mathf.Pow((r-.96f)/.014f,2));
+                    pixels[y*128+x]=new Color(1f,.80f,.33f,Mathf.Clamp01(line*.8f+ring*.46f));
+                }
+                wardTexture.SetPixels(pixels);wardTexture.Apply();wardTexture.filterMode=FilterMode.Bilinear;
+                wardSprite=Sprite.Create(wardTexture,new Rect(0,0,128,128),new Vector2(.5f,.5f),64f);
+                solarWard=new GameObject("Solar lily ward").AddComponent<SpriteRenderer>();
+                solarWard.transform.SetParent(transform,false);solarWard.sharedMaterial=shared;solarWard.sprite=wardSprite;solarWard.sortingOrder=10;solarWard.enabled=false;
+            }
             return true;
         }
 
@@ -90,12 +143,14 @@ namespace Eclipse
         public Vector2 SwordGrip(EclipseAttackKind kind,int row,float facing)
         {
             if(!visual)return transform.position;
+            if(lily){Vector2[] grips={new Vector2(175,183),new Vector2(182,178),new Vector2(175,146),new Vector2(183,155)};Vector2 g=grips[Mathf.Clamp(row,0,3)];return visual.transform.TransformPoint(new Vector3((g.x-128)*facing/150f,(240-g.y)/150f,0));}
             Vector2 grip=kind==EclipseAttackKind.Normal&&swordCombo!=null?swordGrips[row]:new Vector2(185,181);
             return visual.transform.TransformPoint(new Vector3((grip.x-128)*facing/150f,(240-grip.y)/150f,0));
         }
         // Pixel anchors measured at the center of the bow in each release pose (frame 3).
         public Vector2 BowReleasePoint(EclipseAttackKind kind,int combo,float facing)
         {
+            if(lily&&visual)return visual.transform.TransformPoint(new Vector3(.39f*facing,.74f,0));
             int row=kind==EclipseAttackKind.Heavy?3:kind==EclipseAttackKind.Skill?4:Mathf.Clamp(combo,0,2);
             Vector2[] anchors={new Vector2(167,146),new Vector2(153,138),new Vector2(153,98),new Vector2(153,106),new Vector2(143,86)};
             Vector2 pixel=anchors[row];Vector3 local=new Vector3((pixel.x-128)/150f*Mathf.Sign(facing),(240-pixel.y)/150f,0);
@@ -106,12 +161,12 @@ namespace Eclipse
         {
             if(visual)
             {
-                var fallen=new GameObject("Noa fall").AddComponent<SpriteRenderer>();
-                fallen.sprite=poses[7];
+                var fallen=new GameObject(combat.HeroName+" fall").AddComponent<SpriteRenderer>();
+                fallen.sprite=lily&&lilyExtra!=null?lilyExtra[7]:poses[7];
                 fallen.flipX=player.Facing<0;
                 fallen.sharedMaterial=visual.sharedMaterial;
                 fallen.sortingOrder=visual.sortingOrder;
-                fallen.transform.SetPositionAndRotation(visual.transform.position,Quaternion.Euler(0,0,-player.Facing*55));
+                fallen.transform.SetPositionAndRotation(visual.transform.position,Quaternion.Euler(0,0,lily?0:-player.Facing*55));
                 fallen.transform.localScale=visual.transform.lossyScale;
                 echoes.Add(new Echo{renderer=fallen,life=.24f,duration=.24f});
             }
@@ -137,13 +192,25 @@ namespace Eclipse
             bool newWeapon=w==EclipseWeapon.Axe||w==EclipseWeapon.Bow||w==EclipseWeapon.Scythe;
             bool unique=attacking&&combo!=null&&(combat.AttackKind==EclipseAttackKind.Normal||newWeapon);
             int row=attacking&&combat.AttackKind!=EclipseAttackKind.Normal?EclipseCombat.ComboCount(w)+(combat.AttackKind==EclipseAttackKind.Skill?1:0):combat?combat.ComboStep:0;
-            if(Motion.State==NoaPose.DrawBow&&bowCombo!=null)visual.sprite=bowCombo[12+Mathf.Min(1,Mathf.FloorToInt(combat.BowCharge*2))];
+            if(!lily&&combat.CharacterCasting&&noaSignature!=null)visual.sprite=noaSignature[Mathf.Clamp(Mathf.FloorToInt((1-combat.SignatureCast/.45f)*4),0,3)];
+            else if(lily&&combat.CharacterCasting&&lilyExtra!=null)visual.sprite=lilyExtra[combat.SignatureCast>.23f?5:6];
+            else if(lily&&Motion.State==NoaPose.DrawBow&&bowCombo!=null)visual.sprite=bowCombo[12+(combat.BowCharge>.2f?1:0)];
+            else if(lily&&Motion.State==NoaPose.DrawBow&&lilyCombat!=null)visual.sprite=lilyCombat[12+(combat.BowCharge>.2f?1:0)];
+            else if(lily&&unique)visual.sprite=combo[row*4+combat.PoseFrame];
+            else if(lily&&attacking&&lilyCombat!=null&&(int)w>=(int)EclipseWeapon.Knife&&(int)w<=(int)EclipseWeapon.Scythe)
+            {
+                visual.sprite=lilyCombat[((int)w-1)*4+combat.PoseFrame];
+                unique=true;
+            }
+            else if(lily&&lilyExtra!=null&&LilyExtraFrame(Motion.State)>=0)visual.sprite=lilyExtra[LilyExtraFrame(Motion.State)];
+            else if(Motion.State==NoaPose.DrawBow&&bowCombo!=null)visual.sprite=bowCombo[12+Mathf.Min(1,Mathf.FloorToInt(combat.BowCharge*2))];
             else if(unique)visual.sprite=combo[row*4+combat.PoseFrame];
             else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,combat.PoseFrame)];
-            else visual.sprite=poses[next];
+            else visual.sprite=poses[lily?LilyMotionFrame(Motion.State,next):next];
             visual.flipX=(attacking?combat.AttackFacing:player.WallSliding?-player.WallDir:player.Facing)<0;
+            if(solarWard){solarWard.enabled=combat.ShieldRemaining>0;solarWard.transform.localScale=Vector3.one*(1.18f+.035f*Mathf.Sin(Time.time*6));solarWard.transform.localRotation=Quaternion.Euler(0,0,Time.time*26);solarWard.color=new Color(1f,1f,1f,.60f+.22f*Mathf.Sin(Time.time*5));}
             if(heldLantern){heldLantern.enabled=combat&&combat.Weapon==EclipseWeapon.Lantern;float side=player.Facing;heldLantern.transform.localPosition=new Vector3(side*.48f,.02f+Mathf.Sin(Time.time*7)*.045f,0);heldLantern.transform.localScale=Vector3.one*.83f;heldLantern.flipX=side<0;}
-            float attackTilt=!unique&&attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
+            float attackTilt=(!unique||lily)&&attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
             float targetLean=0,targetCompression=0;
             if(!attacking)
             {
@@ -162,7 +229,7 @@ namespace Eclipse
             targetCompression+=Motion.Compression;
             switch(Motion.State)
             {
-                case NoaPose.Death:targetLean=player.Facing*72;break;
+                case NoaPose.Death:targetLean=lily?0:player.Facing*72;break;
                 case NoaPose.Stun:case NoaPose.Knockback:targetLean=player.Facing*22;break;
                 case NoaPose.Knockdown:targetLean=player.Facing*45;break;
                 case NoaPose.OpenChest:case NoaPose.Pickup:targetLean=-player.Facing*12;break;
@@ -172,6 +239,7 @@ namespace Eclipse
             moveCompression=Mathf.Lerp(moveCompression,targetCompression,Mathf.Clamp01(dt*18f));
             visual.transform.localRotation=Quaternion.Euler(0,0,attacking?attackTilt:moveLean);
             visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):combat&&combat.Binding?Color.Lerp(Color.white,new Color(1f,.58f,.80f),.5f+.5f*Mathf.Sin(Time.time*26f)):Color.white;
+            if(combat.CharacterCasting)visual.color=lily?new Color(1f,.89f,.48f):new Color(1f,.46f,.55f);
             if(Motion.State==NoaPose.Death||Motion.State==NoaPose.Revive)
             {
                 var color=visual.color;
@@ -189,12 +257,12 @@ namespace Eclipse
             {
                 bool reaping=attacking&&w==EclipseWeapon.Scythe;
                 echoClock=reaping?.033f:.045f;
-                var ghost=new GameObject("Noa crimson echo").AddComponent<SpriteRenderer>();
+                var ghost=new GameObject(combat.HeroName+" echo").AddComponent<SpriteRenderer>();
                 ghost.transform.SetPositionAndRotation(visual.transform.position,visual.transform.rotation);
                 ghost.transform.localScale=visual.transform.lossyScale;
                 ghost.sprite=visual.sprite;ghost.flipX=visual.flipX;
                 ghost.sharedMaterial=visual.sharedMaterial;ghost.sortingOrder=2;
-                ghost.color=reaping?new Color(.81f,.23f,.64f,.42f):attacking?new Color(1,.08f,.16f,.42f):new Color(.97f,.37f,.56f,.35f);
+                ghost.color=lily?new Color(1f,.78f,.32f,.42f):reaping?new Color(.81f,.23f,.64f,.42f):attacking?new Color(1,.08f,.16f,.42f):new Color(.97f,.37f,.56f,.35f);
                 float duration=reaping?.34f:.16f;
                 echoes.Add(new Echo{renderer=ghost,life=duration,duration=duration});
             }
@@ -206,10 +274,39 @@ namespace Eclipse
                 echoes[i]=echo;
             }
         }
-        void OnDestroy()
+        int LilyExtraFrame(NoaPose p)
+        {
+            switch(p)
+            {
+                case NoaPose.WallSlide:case NoaPose.Hang:return 0;
+                case NoaPose.Climb:return 1;
+                case NoaPose.OpenChest:case NoaPose.Pickup:return 2;
+                case NoaPose.Stun:case NoaPose.Knockback:return 3;
+                case NoaPose.Rest:return 4;
+                case NoaPose.Charge:return 5;
+                case NoaPose.Heal:return 6;
+                case NoaPose.Knockdown:case NoaPose.Death:return 7;
+                default:return -1;
+            }
+        }
+        int LilyMotionFrame(NoaPose p,int fallback)
+        {
+            switch(p)
+            {
+                case NoaPose.Walk:case NoaPose.Run:return 1+(fallback-1)%3;
+                case NoaPose.Rise:case NoaPose.Launch:case NoaPose.WallKick:return 4;
+                case NoaPose.Fall:case NoaPose.Apex:return 5;
+                case NoaPose.LandSoft:case NoaPose.LandHard:case NoaPose.Anticipate:return 6;
+                default:return fallback;
+            }
+        }
+        void OnDestroy(){Release();}
+        void Release()
         {
             foreach(var echo in echoes)if(echo.renderer)Destroy(echo.renderer.gameObject);
-            if(poses!=null)foreach(var pose in poses)if(pose)Destroy(pose);
+            if(poses!=null)foreach(var pose in new HashSet<Sprite>(poses))if(pose)Destroy(pose);
+            foreach(var frames in new[]{lilyCombat,lilyExtra,noaSignature})if(frames!=null)foreach(var sprite in frames)if(sprite)Destroy(sprite);
+            if(noaSignatureSheet)Destroy(noaSignatureSheet);if(lilyCombatSheet)Destroy(lilyCombatSheet);if(lilyExtraSheet)Destroy(lilyExtraSheet);
             if(attacks!=null)foreach(var pose in attacks)if(pose)Destroy(pose);
             if(swordCombo!=null)foreach(var sprite in swordCombo)if(sprite)Destroy(sprite);
             if(starCombo!=null)foreach(var sprite in starCombo)if(sprite)Destroy(sprite);
@@ -218,6 +315,7 @@ namespace Eclipse
             if(swordComboSheet)Destroy(swordComboSheet);if(starComboSheet)Destroy(starComboSheet);
             if(attackSheet)Destroy(attackSheet);
             if(heldSprite)Destroy(heldSprite);if(heldAtlas)Destroy(heldAtlas);
+            if(wardSprite)Destroy(wardSprite);if(wardTexture)Destroy(wardTexture);
             if(blinkTexture)Destroy(blinkTexture);
             if(sheet)Destroy(sheet);
         }

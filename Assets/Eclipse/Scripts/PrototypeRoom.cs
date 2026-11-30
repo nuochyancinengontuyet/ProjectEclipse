@@ -27,6 +27,14 @@ namespace Eclipse
         bool chestOpened, chestStarClaimed, transitioning, switched;
         int secretOpenedMask,secretClaimedMask;
         public int CharacterStars {get;private set;}
+        public EclipseHero Hero=>combat?combat.Hero:EclipseHero.Noa;
+        public void SetHero(EclipseHero hero)
+        {
+            if(combat.Hero==hero)return;
+            combat.SelectHero(hero);
+            var animated=player.GetComponent<EclipseSpriteCharacter>();
+            if(animated) animated.Reload(material);
+        }
         float transitionTime;
         string notice="";
         float noticeTime;
@@ -99,6 +107,7 @@ namespace Eclipse
             PlayerPrefs.SetInt("Eclipse.VillageShortcut",villageShortcut?1:0);
             PlayerPrefs.SetInt("Eclipse.VaultBroken",vaultBroken?1:0);
             PlayerPrefs.SetInt("Eclipse.Save",1);
+            PlayerPrefs.SetInt("Eclipse.Hero",(int)Hero);
             PlayerPrefs.SetInt("Eclipse.Room",roomNumber);
             PlayerPrefs.SetInt("Eclipse.FurthestRoom",furthestRoom);
             PlayerPrefs.SetInt("Eclipse.Chest",chestOpened?1:0);
@@ -116,8 +125,9 @@ namespace Eclipse
             PlayerPrefs.SetInt("Eclipse.Health",combat.Health);
             PlayerPrefs.Save();
         }
-        public void StartFromMenu(bool resume)
+        public void StartFromMenu(bool resume,EclipseHero chosen=EclipseHero.Noa)
         {
+            SetHero(resume?(EclipseHero)Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Hero",0),0,1):chosen);
             int number=resume?Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Room",1),1,7):1;
             villageShortcut=resume&&PlayerPrefs.GetInt("Eclipse.VillageShortcut")==1;
             vaultBroken=resume&&PlayerPrefs.GetInt("Eclipse.VaultBroken")==1;
@@ -396,7 +406,7 @@ namespace Eclipse
             string objective=roomNumber==1?(chestOpened?"Cross the eastern ruins":"Seek the Moon Seal"):roomNumber==2?"Defeat the Warden":roomNumber==3?"Cross the ruined aqueduct":roomNumber==4?"Recover the archive memory":roomNumber==5?"Explore the village belfry":roomNumber==6?"Explore the flooded vault":"Cross the broken battlements";
             EclipseGlyphText.Draw(new Rect(margin+6,margin,width*.30f-10,row),RoomName(roomNumber).ToUpperInvariant(),16*hudScale,glassRose);
             EclipseGlyphText.Draw(new Rect(margin+width*.30f,margin,width*.49f,row),objective,14*hudScale,glassText,false,TextAnchor.MiddleCenter);
-            EclipseGlyphText.Draw(new Rect(margin+width*.80f,margin,width*.20f-6,row),"STARS / "+CharacterStars,15*hudScale,glassRose,true,TextAnchor.MiddleRight);
+            EclipseGlyphText.Draw(new Rect(margin+width*.80f,margin,width*.20f-6,row),combat.HeroName.ToUpperInvariant()+" / "+CharacterStars+" STARS",15*hudScale,glassRose,true,TextAnchor.MiddleRight);
             if(combat)
             {
                 float healthWidth=width*.19f, pip=healthWidth/EclipseCombat.MaxHealth;
@@ -416,7 +426,9 @@ namespace Eclipse
             EclipseGlyphText.Draw(new Rect(margin+width*.50f,margin+row*2,width*.26f,row),EclipseInput.KeyLabel(EclipseAction.EquipLantern)+" EQUIP / "+EclipseInput.KeyLabel(EclipseAction.Lantern)+" LANTERN "+lanternState,13*hudScale,glassText,false);
             string traversal=(player.SprintUnlocked?"SPRINT":"SPRINT LOCKED")+" / "+(player.LedgeUnlocked?"LEDGE":"LEDGE LOCKED")+" / "+(player.SlideUnlocked?"SLIDE":"SLIDE LOCKED")+" / "+(player.GrappleUnlocked?"GRAPPLE":"GRAPPLE LOCKED");
             EclipseGlyphText.Draw(new Rect(margin+width*.77f,margin+row*2,width*.23f-6,row),traversal,12*hudScale,glassRose,true,TextAnchor.MiddleRight);
-            if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(margin,margin+row*3,width,row),"AIR STEP",15*hudScale,glassRose);
+            if(combat)
+                EclipseGlyphText.Draw(new Rect(margin,margin+row*3,width,row),EclipseInput.KeyLabel(EclipseAction.CharacterSkill)+"  "+combat.SignatureName+" / "+(combat.SignatureRemaining>0?combat.SignatureRemaining.ToString("0.0")+"s":combat.EclipseEnergy>=30?"READY":"NEED 30%")+(combat.ShieldRemaining>0?"  /  SHIELD "+combat.ShieldRemaining.ToString("0.0")+"s":""),14*hudScale,combat.IsLily?new Color(1f,.83f,.35f):glassRose,true);
+            if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(margin,margin+row*4,width,row),"AIR STEP",15*hudScale,glassRose);
             if(combat&&combat.ChargingBow)EclipseGlyphText.Draw(new Rect(Screen.width*.35f,Screen.height*.70f,Screen.width*.30f,28),"BOW CHARGE / "+Mathf.RoundToInt(combat.BowCharge*100)+"%",18,Rose,true,TextAnchor.MiddleCenter);
             if(combat&&combat.Binding)
             {
