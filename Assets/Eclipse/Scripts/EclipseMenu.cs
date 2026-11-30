@@ -586,7 +586,16 @@ namespace Eclipse
             int archive=ChoicePair(new Rect(385,179,510,38),"Illustrations","Field notes",archiveSelection);
             if(archive>=0&&archive!=tab){tab=archive;galleryPage=0;}
             if(tab==1){FieldNotes();return;}
-            string[] keys={"MenuPoster","CrimsonForestArtwork","CrimsonForestSky","CrimsonShrine","NoaAnimation","CombatSprites","CrowFlight","OpenedChest"};
+            string[] keys={
+                "MenuPoster","CrimsonForestArtwork","CrimsonForestSky","CrimsonShrine",
+                "EclipseRoomPaintings","EclipseRuinsDecor",
+                "NoaAnimation","NoaAttacks","NoaSwordCombo","NoaAxeCombo",
+                "NoaBowCombo","NoaStarCombo","NoaScytheCombo","CombatSprites",
+                "CrowFlight","OpenedChest","BlackChestReward",
+                "EclipseEquipmentIcons","EclipseWorldIcons"
+            };
+            int pages=Mathf.Max(1,Mathf.CeilToInt(keys.Length/6f));
+            galleryPage=Mathf.Clamp(galleryPage,0,pages-1);
             for(int i=0;i<6;i++)
             {
                 int index=galleryPage*6+i;var r=new Rect(235+(i%3)*275,235+(i/3)*161,260,145);
@@ -600,7 +609,6 @@ namespace Eclipse
                 }
                 else Text(r,"UNRECOVERED",15,Salmon,true,TextAnchor.MiddleCenter);
             }
-            int pages=2;
             Text(new Rect(0,582,1280,42),(galleryPage+1)+" / "+pages,20,Paper,true,TextAnchor.MiddleCenter);
             var prev=new Rect(520,582,60,42);var forward=new Rect(700,582,60,42);
             if(QuietButton(prev,"<",galleryPage>0))galleryPage--;
