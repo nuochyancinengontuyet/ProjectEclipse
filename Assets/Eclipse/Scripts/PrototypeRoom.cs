@@ -357,23 +357,25 @@ namespace Eclipse
         {
             if(!combat||!arena||Event.current.type!=EventType.Repaint)return;
             var ui=EclipseCanvasUi.Hud;var white=Texture2D.whiteTexture;
-            float scale=Mathf.Min(Mathf.Clamp(Screen.height/720f,.65f,1.35f)*.76f,(Screen.width-28f)/820f);float slot=73*scale,gap=7*scale;
-            float width=slot*10+gap*9,x=(Screen.width-width)*.5f,y=Screen.height-slot-16*scale;
-            ui.Image(new Rect(x-9*scale,y-9*scale,width+18*scale,slot+18*scale),white,new Color(.025f,.025f,.065f,.22f),ScaleMode.StretchToFill);
+            float hudScale=Mathf.Clamp(Screen.height/720f,.75f,1.25f);
+            float scale=Mathf.Min(hudScale*.48f,(Screen.width-28f)/820f);
+            float slot=73*scale,gap=7*scale;
+            float width=slot*10+gap*9,x=Screen.width-width-12*hudScale,y=81*hudScale+5;
             for(int i=0;i<10;i++){
                 bool lantern=i==5,empty=i>5;var weapon=i<5?(EclipseWeapon)(i+1):EclipseWeapon.None;bool unlocked=lantern||(!empty&&combat.Owns(weapon)),selected=lantern?combat.Weapon==EclipseWeapon.Lantern:!empty&&combat.Weapon==weapon&&weapon!=EclipseWeapon.None;
                 Rect r=new Rect(x+i*(slot+gap),y,slot,slot);
-                ui.Image(r,white,selected?new Color(Rose.r,Rose.g,Rose.b,.8f):new Color(.72f,.78f,.9f,.38f),ScaleMode.StretchToFill);
-                float edge=selected?3*scale:1.5f*scale;
-                ui.Image(new Rect(r.x+edge,r.y+edge,r.width-2*edge,r.height-2*edge),white,selected?new Color(.32f,.12f,.24f,.32f):new Color(.065f,.075f,.13f,.25f),ScaleMode.StretchToFill);
-                ui.Image(new Rect(r.x+edge,r.y+edge,r.width-2*edge,2*scale),white,new Color(.85f,.9f,1,.19f),ScaleMode.StretchToFill);
+                float edge=selected?1.5f:1f;
+                Color border=selected?new Color(Rose.r,Rose.g,Rose.b,.85f):new Color(.78f,.85f,1,empty?.15f:.32f);
+                ui.Image(r,white,selected?new Color(.65f,.25f,.45f,.09f):new Color(.70f,.85f,1,.035f),ScaleMode.StretchToFill);
+                ui.Image(new Rect(r.x,r.y,r.width,edge),white,border,ScaleMode.StretchToFill);
+                ui.Image(new Rect(r.x,r.yMax-edge,r.width,edge),white,border,ScaleMode.StretchToFill);
+                ui.Image(new Rect(r.x,r.y+edge,edge,r.height-2*edge),white,border,ScaleMode.StretchToFill);
+                ui.Image(new Rect(r.xMax-edge,r.y+edge,edge,r.height-2*edge),white,border,ScaleMode.StretchToFill);
                 var icon=empty?null:arena.WeaponIcon(lantern?EclipseWeapon.Lantern:weapon);
-                if(icon){Rect uv=icon.rect;uv=new Rect(uv.x/icon.texture.width,uv.y/icon.texture.height,uv.width/icon.texture.width,uv.height/icon.texture.height);ui.Image(new Rect(r.x+13*scale,r.y+6*scale,47*scale,47*scale),icon.texture,unlocked?Color.white:new Color(.65f,.65f,.75f,.22f),ScaleMode.StretchToFill,uv);}
-                ui.Text(new Rect(r.x+4*scale,r.y+3*scale,18*scale,18*scale),((i+1)%10).ToString(),13*scale,selected?Rose:Color.white,true,TextAnchor.MiddleLeft);
-                string label=lantern?"LANTERN":empty?"EMPTY":weapon==EclipseWeapon.Star?"STAR":weapon.ToString().ToUpperInvariant();if(weapon==EclipseWeapon.Knife)label="SWORD";
-                ui.Text(new Rect(r.x+2*scale,r.y+49*scale,r.width-4*scale,15*scale),label,11*scale,unlocked?Color.white:new Color(.66f,.68f,.76f),true,TextAnchor.MiddleCenter);
+                if(icon){Rect uv=icon.rect;uv=new Rect(uv.x/icon.texture.width,uv.y/icon.texture.height,uv.width/icon.texture.width,uv.height/icon.texture.height);ui.Image(new Rect(r.x+13*scale,r.y+13*scale,47*scale,47*scale),icon.texture,unlocked?Color.white:new Color(.65f,.65f,.75f,.22f),ScaleMode.StretchToFill,uv);}
+                ui.Text(new Rect(r.x+4*scale,r.y+3*scale,18*scale,18*scale),((i+1)%10).ToString(),16*scale,selected?Rose:Color.white,true,TextAnchor.MiddleLeft);
                 if(lantern&&lanternCooldown>0)ui.Text(new Rect(r.x+2*scale,r.y+25*scale,r.width-4*scale,15*scale),lanternTime>0?"ON":lanternCooldown.ToString("0.0")+"s",10*scale,Rose,true,TextAnchor.MiddleCenter);
-                if(!unlocked&&!empty)ui.Text(new Rect(r.x+3*scale,r.y+25*scale,r.width-6*scale,15*scale),"LOCKED",10*scale,new Color(.91f,.64f,.72f),true,TextAnchor.MiddleCenter);
+                if(!unlocked&&!empty)ui.Text(new Rect(r.x+3*scale,r.y+52*scale,r.width-6*scale,18*scale),"LOCKED",12*scale,new Color(.91f,.64f,.72f),true,TextAnchor.MiddleCenter);
             }
         }
         void OnGUI()
@@ -388,7 +390,7 @@ namespace Eclipse
             Color glassRose=new Color(Rose.r,Rose.g,Rose.b,.91f);
             if(Event.current.type==EventType.Repaint)
             {
-                hud.Image(new Rect(margin,margin,width,row*3),Texture2D.whiteTexture,new Color(.045f,.055f,.09f,.27f),ScaleMode.StretchToFill);
+                hud.Image(new Rect(margin,margin,width,row*3),Texture2D.whiteTexture,new Color(.045f,.055f,.09f,.12f),ScaleMode.StretchToFill);
                 hud.Image(new Rect(margin,margin,width,1),Texture2D.whiteTexture,new Color(.8f,.86f,1,.28f),ScaleMode.StretchToFill);
             }
             string objective=roomNumber==1?(chestOpened?"Cross the eastern ruins":"Seek the Moon Seal"):roomNumber==2?"Defeat the Warden":roomNumber==3?"Cross the ruined aqueduct":roomNumber==4?"Recover the archive memory":roomNumber==5?"Explore the village belfry":roomNumber==6?"Explore the flooded vault":"Cross the broken battlements";
@@ -465,7 +467,7 @@ namespace Eclipse
             var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};
             center.normal.textColor=Rose;
             if(prompt.Length>0)prompt=prompt.Replace("[ E ]","[ "+EclipseInput.KeyLabel(EclipseAction.Interact)+" / "+EclipseInput.PadLabel(EclipseAction.Interact)+" ]").Replace("[ 6, F ]","[ "+EclipseInput.KeyLabel(EclipseAction.EquipLantern)+", "+EclipseInput.KeyLabel(EclipseAction.Lantern)+" ]");
-            if(prompt.Length>0)EclipseGlyphText.Draw(new Rect(0,Screen.height-85*Mathf.Clamp(Screen.height/720f,.75f,1.5f),Screen.width,35),prompt,18,Rose,true,TextAnchor.MiddleCenter);
+            if(prompt.Length>0)EclipseGlyphText.Draw(new Rect(0,Screen.height-48*Mathf.Clamp(Screen.height/720f,.75f,1.5f),Screen.width,35),prompt,18,Rose,true,TextAnchor.MiddleCenter);
             if(combat && combat.NoticeTime>0)EclipseGlyphText.Draw(new Rect(0,Screen.height*.32f,Screen.width,40),combat.Notice,18,Rose,true,TextAnchor.MiddleCenter);
             if(noticeTime>0)EclipseGlyphText.Draw(new Rect(0,Screen.height*.25f,Screen.width,40),notice,18,Rose,true,TextAnchor.MiddleCenter);
             DrawEquipmentBar();
