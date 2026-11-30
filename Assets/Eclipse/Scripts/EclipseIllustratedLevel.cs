@@ -10,21 +10,27 @@ namespace Eclipse
         public const float Floor=-2.5f;
         public static Vector2 EntryPixel(int room)=>new Vector2(85,room==1?775:727);
         // Keep the original map coordinates intact; the eastern expedition is a second full-sized section.
-        public const float EndPixel=3450f;
+        public const float EndPixel=5850f;
         public static float LeftBound=>Pixel(0,775).x;
         public static float RightBound=>Pixel(EndPixel,775).x;
         public static Vector2 CheckpointPixel(int room)=>new Vector2(2510,Route(room)[4,2]);
-        public static Vector2 ExitPixel(int room)=>new Vector2(3330,Route(room)[7,2]);
+        public static Vector2 ExitPixel(int room)=>new Vector2(EndPixel-120,Route(room)[Route(room).GetLength(0)-1,2]);
         // x start, x end, surface height, bottom. Each row is a traversable island.
         static readonly int[][,] Routes = {
-            new[,]{{1672,1850,775,941},{1930,2070,710,941},{2140,2270,650,941},{2335,2395,605,665},{2450,2600,650,941},{2675,2810,565,941},{2880,3030,500,565},{3100,3450,445,941}},
-            new[,]{{1672,1840,727,941},{1910,2050,650,941},{2130,2280,590,941},{2350,2410,535,595},{2460,2600,590,941},{2680,2820,525,941},{2900,3050,460,530},{3120,3450,405,941}},
-            new[,]{{1672,1850,727,941},{1940,2070,645,941},{2160,2280,575,941},{2350,2410,515,575},{2460,2600,575,941},{2690,2820,485,941},{2910,3050,405,475},{3140,3450,350,941}},
-            new[,]{{1672,1840,727,941},{1930,2050,640,941},{2140,2260,560,941},{2340,2410,480,540},{2460,2600,545,941},{2690,2820,455,941},{2910,3040,365,430},{3130,3450,300,941}}
+            new[,]{{1672,1850,775,941},{1930,2070,710,941},{2140,2270,650,941},{2335,2395,605,665},{2450,2600,650,941},{2675,2810,565,941},{2880,3030,500,565},{3100,3450,445,941},{4120,4410,480,941},{4520,4740,560,941},{5390,5610,475,941},{5680,5850,425,941}},
+            new[,]{{1672,1840,727,941},{1910,2050,650,941},{2130,2280,590,941},{2350,2410,535,595},{2460,2600,590,941},{2680,2820,525,941},{2900,3050,460,530},{3120,3450,405,941},{4080,4350,365,941},{4470,4780,455,941},{5450,5580,410,941},{5650,5850,470,941}},
+            new[,]{{1672,1850,727,941},{1940,2070,645,941},{2160,2280,575,941},{2350,2410,515,575},{2460,2600,575,941},{2690,2820,485,941},{2910,3050,405,475},{3140,3450,350,941},{4150,4380,440,941},{4500,4700,530,941},{5410,5620,475,941},{5700,5850,410,941}},
+            new[,]{{1672,1840,727,941},{1930,2050,640,941},{2140,2260,560,941},{2340,2410,480,540},{2460,2600,545,941},{2690,2820,455,941},{2910,3040,365,430},{3130,3450,300,941},{4090,4390,380,941},{4490,4750,315,941},{5400,5610,390,941},{5680,5850,350,941}}
         };
         public static int[,] Route(int room)=>Routes[Mathf.Clamp(room-1,0,3)];
-        static readonly int[] ThornTerraces={2,5,6};
+        static readonly int[] ThornTerraces={2,5,6,8,10};
         SpriteRenderer checkpointBeacon;
+        readonly List<SpriteRenderer> grappleMarkers=new List<SpriteRenderer>();
+        public void SetGrappleAvailable(bool available)
+        {
+            foreach(var marker in grappleMarkers)if(marker)marker.enabled=available;
+        }
+
         public void LightCheckpoint(){if(checkpointBeacon)checkpointBeacon.color=new Color(.63f,1f,.85f);}
 
         SpriteRenderer exitGate,exitArch,entryArch;
@@ -154,12 +160,12 @@ namespace Eclipse
             BuildExpedition(room,texture,stone);
             BuildDecor(room,ground);
             var fog=MakeMask(128,(u,v)=>{float a=Mathf.Pow(Mathf.Clamp01(1-Mathf.Abs(v)),3)*Mathf.Clamp01(1-Mathf.Abs(u));a*=.45f+.55f*Mathf.PerlinNoise(u*3+7,v*2+5);return new Color(roomDetailColor.r,roomDetailColor.g,roomDetailColor.b,a*.38f);});
-            for(int i=0;i<8;i++){Vector2 p=Pixel(300+i*390,720-i%2*260);fogOrigins.Add(p);fogLayers.Add(Draw("Drifting atmospheric mist",fog,p,new Vector2(16,3.5f),-12));}
+            for(int i=0;300+i*390<EndPixel;i++){Vector2 p=Pixel(300+i*390,720-i%2*260);fogOrigins.Add(p);fogLayers.Add(Draw("Drifting atmospheric mist",fog,p,new Vector2(16,3.5f),-12));}
             var lamp=MakeMask(128,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
                 return new Color(.90f,.45f,.52f,Mathf.Pow(Mathf.Clamp01(1-r),2)*.65f);
             });
-            for(int i=0;i<14;i++)Draw("Ambient lantern haze",lamp,Pixel(110+i*240,ground-90-(i%3)*65),new Vector2(2.4f,3.8f),-10);
+            for(int i=0;110+i*240<EndPixel;i++)Draw("Ambient lantern haze",lamp,Pixel(110+i*240,ground-90-(i%3)*65),new Vector2(2.4f,3.8f),-10);
             // Door geometry is decorative; interactions remain on the ground-level route.
             var gate=MakeMask(128,(u,v)=>{
                 float x=Mathf.Abs(u),y=(v+1)*.5f;
@@ -195,7 +201,7 @@ namespace Eclipse
                     Draw("Abyss thorns",spike,Pixel((prev+l)*.5f,920),new Vector2((l-prev)/1672f*Width,.65f),-2);
                 }
                 // Spikes are visible at one edge, leaving a full safe landing zone.
-                if(i==2||i==5||i==6)
+                if(System.Array.IndexOf(ThornTerraces,i)>=0)
                 {
                     float sx=r-30;
                     Draw("Crimson thorn trap",spike,Pixel(sx,y)+Vector2.up*.24f,new Vector2(.9f,.48f),5);
@@ -213,13 +219,27 @@ namespace Eclipse
             });
             for(int i=1;i<route.GetLength(0);i++)
             {
+                if(i==8||i==10)
+                {
+                    // Three rings form a bidirectional crossing over the broken spans.
+                    float height=Mathf.Min(route[i-1,2],route[i,2])-120;
+                    for(int ring=1;ring<=3;ring++)
+                    {
+                        float across=Mathf.Lerp(route[i-1,1],route[i,0],ring*.25f);
+                        AddAnchor(anchor,across,height-(ring==2?35:0));
+                    }
+                    continue;
+                }
                 if(i!=1&&i!=3&&i!=6)continue;
                 float x=(route[i-1,1]+route[i,0])*.5f;
                 float y=Mathf.Min(route[i-1,2],route[i,2]);
-                var point=Draw("Grapple anchor",anchor,Pixel(x,y-150),new Vector2(.55f,.55f),12);
-                point.gameObject.AddComponent<EclipseAnchor>();
+                AddAnchor(anchor,x,y-150);
             }
-            for(int i=2;i<route.GetLength(0);i+=4)
+            AddAnchor(anchor,2480,route[4,2]-235);
+            // An elevated bypass above the middle landing offers a second route.
+            Slab(texture,route[8,1]-80,route[8,2]-80,route[8,1]+20,route[8,2]-50,stone,"Broken parapet");
+            Slab(texture,route[9,0]-35,route[9,2]-105,route[9,0]+115,route[9,2]-72,stone,"Watchtower balcony");
+            for(int i=2;i<=6;i+=4)
             {
                 float x=(route[i-1,1]+route[i,0])*.5f;
                 float y=i==2?Mathf.Max(route[i-1,2],route[i,2])+25:Mathf.Min(route[i-1,2],route[i,2])-150;
@@ -238,6 +258,13 @@ namespace Eclipse
             Slab(texture,2415,route[4,2]-150,2545,route[4,2]-105,stone,"Hidden reliquary alcove");
             checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.85f,new Vector2(.5f,1.1f),10);
             checkpointBeacon.color=new Color(.55f,.68f,1);
+        }
+        void AddAnchor(Sprite sprite,float x,float y)
+        {
+            var marker=Draw("Grapple anchor",sprite,Pixel(x,y),new Vector2(.55f,.55f),12);
+            marker.gameObject.AddComponent<EclipseAnchor>();
+            grappleMarkers.Add(marker);
+            marker.enabled=false;
         }
         public bool TouchesThorn(Vector2 playerPosition)
         {
@@ -267,7 +294,7 @@ namespace Eclipse
             for(int i=0;i<route.GetLength(0);i++)
             {
                 // Leave the final terrace clear: props[0] is the same carved arch as the real gate.
-                if(i==3||i==4||i==7)continue;
+                if(i==3||i==4||i==route.GetLength(0)-1)continue;
                 int x=(route[i,0]+route[i,1])/2,y=route[i,2];
                 Decor(props[(room+i)%4],x,y,2.8f,3.4f);
                 if(i%2==0)Decor(props[5],x-35,y-90,1.3f,2f);

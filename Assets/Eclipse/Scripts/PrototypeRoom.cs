@@ -152,7 +152,8 @@ namespace Eclipse
         }
         void RefreshTraversal()
         {
-            if(player)player.SetTraversalUnlocks(chestOpened||furthestRoom>=2,chestOpened||furthestRoom>=2,furthestRoom>=2,wardenCleared||furthestRoom>=3);
+            if(player)player.SetTraversalUnlocks(chestOpened||furthestRoom>=2,chestOpened||furthestRoom>=2,furthestRoom>=2,chestOpened||furthestRoom>=2||wardenCleared);
+            if(level&&player)level.SetGrappleAvailable(player.GrappleUnlocked);
         }
         void BuildArena()
         {
@@ -215,7 +216,7 @@ namespace Eclipse
                 combat.Damage(away);
             }
             if(archiveClaimed&&!combat.HasScythe){combat.Collect(EclipseWeapon.Scythe);SaveProgress();}
-            if(arena&&arena.BossDefeated&&!wardenCleared){wardenCleared=true;CharacterStars++;RefreshTraversal();SaveProgress();Notify("WARDEN DEFEATED / GRAPPLE UNLOCKED");}
+            if(arena&&arena.BossDefeated&&!wardenCleared){wardenCleared=true;CharacterStars++;RefreshTraversal();SaveProgress();Notify("WARDEN DEFEATED / CHARACTER STAR +1");}
             lanternTime=Mathf.Max(0,lanternTime-Time.deltaTime);lanternCooldown=Mathf.Max(0,lanternCooldown-Time.deltaTime);
             if(combat.Weapon!=EclipseWeapon.Lantern){lanternTime=0;if(EclipseInput.Pressed(EclipseAction.Lantern))Notify("Equip the lantern with 6 first.");}
             if((EclipseInput.Pressed(EclipseAction.Lantern)||EclipseInput.Pressed(EclipseAction.Attack))&&combat.Weapon==EclipseWeapon.Lantern&&lanternCooldown<=0)
@@ -259,7 +260,7 @@ namespace Eclipse
         {
             if(!ChestOpened(id))
             {
-                if(id==0){chestOpened=true;RefreshTraversal();Notify("MOON SEAL / SPRINT + LEDGE CLIMB UNLOCKED");}
+                if(id==0){chestOpened=true;RefreshTraversal();Notify("MOON SEAL / SPRINT + LEDGE + GRAPPLE UNLOCKED");}
                 else{secretOpenedMask|=1<<(id-1);Notify("SECRET RELIQUARY DISCOVERED / Collect reward");}
                 level.SetChestState(id,true,false);SaveProgress();return;
             }
@@ -405,6 +406,8 @@ namespace Eclipse
                 else if(!archiveClaimed&&!memoryRevealed&&Near(825,340,3f,3f))prompt="[ 6, F ] Illuminate the archive";
                 else if(NearExit())prompt="[ E ] Inspect archive exit";
             }
+            if(prompt.Length==0&&player.GrappleUnlocked&&!player.Grappling&&EclipseAnchor.Find(player.transform.position,player.Facing,out _))
+                prompt="[ "+EclipseInput.KeyLabel(EclipseAction.Grapple)+" / "+EclipseInput.PadLabel(EclipseAction.Grapple)+" ] Grapple to the golden anchor";
             int nearbyChest=level.NearbyChest();
             if(nearbyChest>=0)prompt=ChestOpened(nearbyChest)?"[ E ] Claim reliquary reward":"[ E ] Open hidden reliquary";
             else if(level.NearbySealedChest())prompt="A faint glimmer / Illuminate with the lantern";
