@@ -39,6 +39,8 @@ namespace Eclipse
         Vector2 pendingArrival;
         RigidbodyInterpolation2D previousInterpolation;
         bool expeditionCheckpoint;
+        bool shrineCheckpoint;
+        const string CheckpointRoomKey = "Eclipse.CheckpointRoom";
         bool chestOpened, chestStarClaimed, transitioning, switched;
         int secretOpenedMask,secretClaimedMask;
         public int CharacterStars {get;private set;}
@@ -124,6 +126,7 @@ namespace Eclipse
             PlayerPrefs.SetInt("Eclipse.Save",1);
             PlayerPrefs.SetInt("Eclipse.Hero",(int)Hero);
             PlayerPrefs.SetInt("Eclipse.Room",roomNumber);
+            PlayerPrefs.SetInt(CheckpointRoomKey, expeditionCheckpoint || shrineCheckpoint ? roomNumber : 0);
             PlayerPrefs.SetInt("Eclipse.FurthestRoom",furthestRoom);
             PlayerPrefs.SetInt("Eclipse.Chest",chestOpened?1:0);
             PlayerPrefs.SetInt("Eclipse.ChestStarClaimed",chestStarClaimed?1:0);
@@ -164,15 +167,34 @@ namespace Eclipse
                 resume?PlayerPrefs.GetInt("Eclipse.Health",10):10,resume&&PlayerPrefs.GetInt("Eclipse.Axe",0)==1,resume&&PlayerPrefs.GetInt("Eclipse.Bow",0)==1,resume&&PlayerPrefs.GetInt("Eclipse.Scythe",0)==1,resume?PlayerPrefs.GetInt("Eclipse.Energy",0):0);
             roomRoot.SetActive(false);Destroy(roomRoot);
             BuildRoom(number);
-            Vector2 spawn=GatePosition(EclipseIllustratedLevel.EntryPixel(number))+Vector2.up*EclipsePlayer.SpawnLift;
+            int savedCheckpoint = resume ? PlayerPrefs.GetInt(CheckpointRoomKey, 0) : 0;
+            Vector2 spawnPixel = RestoreCheckpointPixel(number, savedCheckpoint);
+            Vector2 spawn = GatePosition(spawnPixel) + Vector2.up * EclipsePlayer.SpawnLift;
             player.SetCheckpoint(spawn);level.Focus(player.transform);follow.SnapNextFrame();
             SetMenuPaused(false);SaveProgress();
         }
 
+        Vector2 RestoreCheckpointPixel(int room, int savedRoom)
+        {
+            if (room == savedRoom && room >= 1 && room <= 4)
+            {
+                expeditionCheckpoint = true;
+                level.LightCheckpoint();
+                return EclipseIllustratedLevel.CheckpointPixel(room);
+            }
+            if (room == savedRoom && room == 5)
+            {
+                shrineCheckpoint = true;
+                return VillageShrinePixel;
+            }
+            return EclipseIllustratedLevel.EntryPixel(room);
+        }
+        static readonly Vector2 VillageShrinePixel = new Vector2(390, 727);
+
         static string RoomName(int number)=>number==1?"Crimson Forest":number==2?"Ruined Shrine":number==3?"Drowned Aqueduct":number==4?"Silent Archive":number==5?"Forsaken Village":number==6?"Mirror Caverns":"Eclipse Citadel";
         void BuildRoom(int number)
         {
-            roomNumber=number;if(number<=4)furthestRoom=Mathf.Max(furthestRoom,number);expeditionCheckpoint=false;memoryRevealed=false;lanternTime=0;
+            roomNumber=number;if(number<=4)furthestRoom=Mathf.Max(furthestRoom,number);expeditionCheckpoint=false;shrineCheckpoint=false;memoryRevealed=false;lanternTime=0;
             roomRoot=new GameObject(number.ToString("00")+" - "+RoomName(number));
             roomRoot.transform.SetParent(transform,false);
             level=roomRoot.AddComponent<EclipseIllustratedLevel>();
@@ -247,7 +269,7 @@ namespace Eclipse
             Vector2 checkpoint=EclipseIllustratedLevel.CheckpointPixel(roomNumber);
             if(roomNumber<=4&&!expeditionCheckpoint&&Near(checkpoint.x,checkpoint.y,.8f,1.5f)&&player.Grounded)
             {
-                expeditionCheckpoint=true;player.RememberCheckpoint(GatePosition(checkpoint)+Vector2.up*EclipsePlayer.SpawnLift);level.LightCheckpoint();Notify("EXPEDITION CHECKPOINT / Activated");
+                expeditionCheckpoint=true;player.RememberCheckpoint(GatePosition(checkpoint)+Vector2.up*EclipsePlayer.SpawnLift);level.LightCheckpoint();SaveProgress();Notify("EXPEDITION CHECKPOINT / Activated");
             }
             if(level.TouchesThorn(player.transform.position))
             {
@@ -279,7 +301,7 @@ namespace Eclipse
                 int destination=branch.Other(roomNumber);
                 BeginTransition(destination,roomNumber==branch.A,branch.Door(destination));return;
             }
-            if(roomNumber==5&&Near(390,727)){player.RememberCheckpoint(GatePosition(new Vector2(390,727))+Vector2.up*EclipsePlayer.SpawnLift);combat.RestAtShrine();Notify("Rested at the village shrine");SaveProgress();return;}
+            if(roomNumber==5&&Near(VillageShrinePixel.x,VillageShrinePixel.y)){shrineCheckpoint=true;player.RememberCheckpoint(GatePosition(VillageShrinePixel)+Vector2.up*EclipsePlayer.SpawnLift);combat.RestAtShrine();Notify("Rested at the village shrine");SaveProgress();return;}
             int chest=level.NearbyChest();
             if(chest>=0){InteractChest(chest);return;}
             if(roomNumber>=5)return;
