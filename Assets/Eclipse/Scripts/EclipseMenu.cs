@@ -8,7 +8,7 @@ namespace Eclipse
     [DefaultExecutionOrder(-100)]
     public sealed class EclipseMenu : MonoBehaviour
     {
-        enum Page { Home, Settings, Memories, Backers }
+        enum Page { Home, Settings, Controls, Memories, Backers }
         static readonly Color Salmon=new Color32(255,117,130,255), Navy=new Color32(15,20,43,255),
             Blue=new Color32(77,102,175,255), Paper=new Color32(249,245,243,255);
         Page page, next;
@@ -21,6 +21,10 @@ namespace Eclipse
         bool starting, continuing, pausedGame, fullscreen;
         bool started;
         int tab, galleryPage;
+        int menuIndex,controlsIndex,settingsIndex;
+        int captureIndex=-1,captureFrame;
+        bool capturePad,controllerFocus;
+        static readonly EclipseAction[] Actions=(EclipseAction[])System.Enum.GetValues(typeof(EclipseAction));
         string expanded;
         Font titleFont, uiFont;
         float uiScale=1, uiX, uiY;
@@ -137,7 +141,7 @@ namespace Eclipse
         }
         void Open(bool pause)
         {
-            pausedGame=pause;Visible=true;page=Page.Home;pageAge=0;intro=pause?2f:0;
+            pausedGame=pause;Visible=true;page=Page.Home;menuIndex=0;captureIndex=-1;pageAge=0;intro=pause?2f:0;
             room.SetMenuPaused(true);Cursor.visible=false;
         }
         void Update()
@@ -145,15 +149,47 @@ namespace Eclipse
             var k=Keyboard.current;
             if(!Visible)
             {
-                if(k!=null&&k.escapeKey.wasPressedThisFrame&&room.CanPause){room.SaveProgress();Open(true);}
+                if(EclipseInput.Pressed(EclipseAction.Pause)&&room.CanPause){room.SaveProgress();Open(true);}
                 return;
             }
             float dt=Time.unscaledDeltaTime;intro+=dt;pageAge+=dt;
             displaySelection=Mathf.MoveTowards(displaySelection,fullscreen?1f:0f,dt/.22f);
             archiveSelection=Mathf.MoveTowards(archiveSelection,tab==1?1f:0f,dt/.22f);
-            if(k!=null&&k.escapeKey.wasPressedThisFrame&&wipe<0)
+            if(captureIndex>=0)
+            {
+                if(k!=null&&k.escapeKey.wasPressedThisFrame)captureIndex=-1;
+                else if(Time.frameCount>captureFrame&&EclipseInput.Capture(Actions[captureIndex],capturePad))captureIndex=-1;
+                return;
+            }
+            var pad=Gamepad.current;
+            if(pad!=null&&wipe<0&&intro>.65f)
+            {
+                int vertical=(pad.dpad.down.wasPressedThisFrame?1:0)-(pad.dpad.up.wasPressedThisFrame?1:0);
+                int horizontal=(pad.dpad.right.wasPressedThisFrame?1:0)-(pad.dpad.left.wasPressedThisFrame?1:0);
+                if(vertical!=0||horizontal!=0||pad.buttonSouth.wasPressedThisFrame)controllerFocus=true;
+                if(page==Page.Home)
+                {
+                    menuIndex=(menuIndex+vertical+6)%6;
+                    if(pad.buttonSouth.wasPressedThisFrame)ActivateHome(menuIndex);
+                }
+                else if(page==Page.Settings)
+                {
+                    settingsIndex=(settingsIndex+vertical+3)%3;
+                    if(settingsIndex==0&&horizontal!=0){fullscreen=horizontal>0;Screen.fullScreenMode=fullscreen?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;}
+                    if(settingsIndex==1&&horizontal!=0){volume=Mathf.Clamp01(volume+horizontal*.05f);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();}
+                    if(settingsIndex==2&&pad.buttonSouth.wasPressedThisFrame)Go(Page.Controls);
+                }
+                else if(page==Page.Controls)
+                {
+                    controlsIndex=(controlsIndex+vertical+horizontal*10+Actions.Length)%Actions.Length;
+                    if(pad.buttonSouth.wasPressedThisFrame&&controlsIndex>=4)BeginCapture(controlsIndex,true);
+                }
+                if(pad.buttonEast.wasPressedThisFrame){if(page==Page.Controls)Go(Page.Settings);else if(page!=Page.Home)Go(Page.Home);else if(pausedGame)BeginGame(false,true);}
+            }
+            if((k!=null&&k.escapeKey.wasPressedThisFrame||pad!=null&&pad.startButton.wasPressedThisFrame)&&wipe<0)
             {
                 if(expanded!=null)expanded=null;
+                else if(page==Page.Controls)Go(Page.Settings);
                 else if(page!=Page.Home)Go(Page.Home);
                 else if(pausedGame)BeginGame(false,true);
             }
@@ -237,10 +273,11 @@ namespace Eclipse
             else
             {
                 Image(canvas,poster);
-                Glass(page==Page.Memories?new Rect(205,170,870,465):new Rect(205,190,870,435));
+                Glass(page==Page.Controls?new Rect(160,170,960,515):page==Page.Memories?new Rect(205,170,870,465):new Rect(205,190,870,435));
                 Glass(new Rect(205,22,870,145));
                 SubHeader();
                 if(page==Page.Settings)Settings();
+                if(page==Page.Controls)Controls();
                 if(page==Page.Memories)Memories();
                 if(page==Page.Backers)Backers();
             }
@@ -284,15 +321,8 @@ namespace Eclipse
             {
                 var r=new Rect(72,247+i*54,405,46);
                 bool enabled=i!=1||PlayerPrefs.GetInt("Eclipse.Save",0)==1;
-                if(MenuButton(r,labels[i],enabled))
-                {
-                    if(i==0)BeginGame(false,pausedGame);
-                    else if(i==1)BeginGame(true);
-                    else if(i==2)Go(Page.Settings);
-                    else if(i==3)Go(Page.Memories);
-                    else if(i==4)Go(Page.Backers);
-                    else Application.Quit();
-                }
+                if(MenuButton(r,labels[i],enabled))ActivateHome(i);
+                if(controllerFocus&&menuIndex==i)Fill(new Rect(r.x-9,r.y,4,r.height),Salmon);
             }
             Text(new Rect(74,642,460,30),"PROJECT ECLIPSE   /   DEVELOPMENT BUILD",12,Paper,false);
             if(intro<1.0f)
@@ -300,6 +330,15 @@ namespace Eclipse
                 float y=Mathf.Repeat(intro*1300,720);
                 Fill(new Rect(0,y,1280,5),new Color(Salmon.r,Salmon.g,Salmon.b,.7f));
             }
+        }
+        void ActivateHome(int i)
+        {
+            if(i==0)BeginGame(false,pausedGame);
+            else if(i==1&&PlayerPrefs.GetInt("Eclipse.Save",0)==1)BeginGame(true);
+            else if(i==2){settingsIndex=0;Go(Page.Settings);}
+            else if(i==3)Go(Page.Memories);
+            else if(i==4)Go(Page.Backers);
+            else if(i==5)Application.Quit();
         }
         bool MenuButton(Rect r,string label,bool enabled=true)
         {
@@ -354,16 +393,16 @@ namespace Eclipse
         }
         void SubHeader()
         {
-            string title=page==Page.Settings?"Settings":page==Page.Memories?"Fleeting Memories":"Backers";
+            string title=page==Page.Settings?"Settings":page==Page.Controls?"Controls":page==Page.Memories?"Fleeting Memories":"Backers";
             Text(new Rect(0,54,1280,64),title.ToUpperInvariant(),46,Paper,true,TextAnchor.MiddleCenter);
             Text(new Rect(0,25,1280,34),"[ ECLIPSE ARCHIVE ]",15,Salmon,true,TextAnchor.MiddleCenter);
             float width=760*Mathf.SmoothStep(0,1,Mathf.Clamp01(pageAge/.4f));
             Fill(new Rect(640-width*.5f,125,width,2),Salmon);
-            string a=page==Page.Settings?(Mathf.Repeat(pageAge,8)<4?"Make the world your own.":"Everything has its own rhythm."):page==Page.Memories?"Fragments from the crimson world.":"The people behind the moon.";
+            string a=page==Page.Controls?"Choose your own rhythm.":page==Page.Settings?(Mathf.Repeat(pageAge,8)<4?"Make the world your own.":"Everything has its own rhythm."):page==Page.Memories?"Fragments from the crimson world.":"The people behind the moon.";
             int n=Mathf.Min(a.Length,Mathf.FloorToInt((page==Page.Settings?Mathf.Repeat(pageAge,4):pageAge)*28));
             Text(new Rect(0,131,1280,34),a.Substring(0,n),20,Paper,false,TextAnchor.MiddleCenter);
             var r=new Rect(1090,32,145,42);
-            if(expanded==null&&QuietButton(r,"RETURN /"))Go(Page.Home);
+            if(expanded==null&&QuietButton(r,"RETURN /")){captureIndex=-1;Go(page==Page.Controls?Page.Settings:Page.Home);}
         }
         void Settings()
         {
@@ -386,9 +425,29 @@ namespace Eclipse
             {volume=Mathf.Clamp01((e.mousePosition.x-track.x)/track.width);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();e.Use();}
             y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
             Text(new Rect(220,y,800,42),"CONTROLS",25,Paper);
-            Text(new Rect(220,y+47,880,40),"A/D  Move     SPACE  Jump x2     SHIFT  Dash",23,Paper,false);
-            Text(new Rect(220,y+87,880,40),"J / LMB  Attack     K  Heavy     L  Skill",23,Paper,false);
-            Text(new Rect(220,y+127,900,40),"E Interact    1-5 Weapon    6 Equip Lantern    F/J Use    ESC Pause    R Respawn",22,Paper,false);
+            if(QuietButton(new Rect(220,y+48,800,57),"REMAP KEYBOARD / GAMEPAD")){controlsIndex=0;Go(Page.Controls);}
+            Text(new Rect(220,y+110,800,38),"Gamepad: D-Pad to navigate / A confirm / B back",18,Paper,false);
+            if(controllerFocus)Fill(new Rect(207,215+settingsIndex*85,4,44),Salmon);
+        }
+        void BeginCapture(int index,bool pad)
+        {
+            captureIndex=index;capturePad=pad;captureFrame=Time.frameCount;
+        }
+        void Controls()
+        {
+            for(int i=0;i<Actions.Length;i++)
+            {
+                float x=180+(i/10)*475,y=185+(i%10)*40;
+                var a=Actions[i];
+                Text(new Rect(x,y,138,35),a.ToString().ToUpperInvariant(),15,Paper);
+                if(QuietButton(new Rect(x+140,y,135,33),captureIndex==i&&!capturePad?"PRESS KEY":EclipseInput.KeyLabel(a)))BeginCapture(i,false);
+                if(i>=4&&QuietButton(new Rect(x+280,y,178,33),captureIndex==i&&capturePad?"PRESS BUTTON":EclipseInput.PadLabel(a)))BeginCapture(i,true);
+                if(i<4)Text(new Rect(x+280,y,178,33),"LEFT STICK",15,Paper,false,TextAnchor.MiddleCenter);
+                if(controllerFocus&&controlsIndex==i)Fill(new Rect(x-7,y,4,33),Salmon);
+            }
+            Text(new Rect(185,594,960,30),captureIndex>=0?"PRESS A NEW INPUT / ESC CANCEL":"Click a binding to change it. Gamepad D-pad + A selects a button binding.",17,Paper,false);
+            if(QuietButton(new Rect(350,633,280,37),"RESET DEFAULTS")){captureIndex=-1;EclipseInput.Reset();}
+            if(QuietButton(new Rect(650,633,280,37),"CANCEL / RETURN")){captureIndex=-1;Go(Page.Settings);}
         }
         // Submenu controls stay calm: a single sliding selection indicator and no glitch.
         int ChoicePair(Rect r,string left,string right,float selection)

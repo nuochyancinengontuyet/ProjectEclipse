@@ -146,21 +146,28 @@ namespace Eclipse
             if(!player||!player.enabled||!arena)return;
             float dt=Time.deltaTime;
             attackBuffer=Mathf.Max(0,attackBuffer-dt);comboWindow=Mathf.Max(0,comboWindow-dt);
-            var k=Keyboard.current;var m=Mouse.current;
-            if(k!=null){if(k.digit1Key.wasPressedThisFrame&&HasKnife)queuedWeapon=EclipseWeapon.Knife;else if(k.digit2Key.wasPressedThisFrame&&HasStar)queuedWeapon=EclipseWeapon.Star;else if(k.digit3Key.wasPressedThisFrame&&HasAxe)queuedWeapon=EclipseWeapon.Axe;else if(k.digit4Key.wasPressedThisFrame&&HasBow)queuedWeapon=EclipseWeapon.Bow;else if(k.digit5Key.wasPressedThisFrame&&HasScythe)queuedWeapon=EclipseWeapon.Scythe;else if(k.digit6Key.wasPressedThisFrame)queuedWeapon=EclipseWeapon.Lantern;}
-            int aimY=(k!=null&&(k.wKey.isPressed||k.upArrowKey.isPressed))?1:(k!=null&&(k.sKey.isPressed||k.downArrowKey.isPressed)&&!player.Grounded)?-1:0;
-            if(k!=null&&k.lKey.wasPressedThisFrame){bufferedAttack=EclipseAttackKind.Skill;bufferedDirY=0;attackBuffer=.24f;}
-            else if(k!=null&&k.kKey.wasPressedThisFrame&&Weapon==EclipseWeapon.Bow&&!Attacking&&!Binding&&cooldown<=0&&!player.Dashing&&!player.KnockedBack){chargingBow=true;bowCharge=0;attackBuffer=0;AttackDirY=aimY;}
-            else if(k!=null&&k.kKey.wasPressedThisFrame){bufferedAttack=EclipseAttackKind.Heavy;bufferedDirY=aimY;attackBuffer=.24f;}
-            else if((k!=null&&k.jKey.wasPressedThisFrame)||(m!=null&&m.leftButton.wasPressedThisFrame)){bufferedAttack=EclipseAttackKind.Normal;bufferedDirY=aimY;attackBuffer=.60f;}
+            {if(EclipseInput.Shortcut(Key.Digit1)&&HasKnife)queuedWeapon=EclipseWeapon.Knife;else if(EclipseInput.Shortcut(Key.Digit2)&&HasStar)queuedWeapon=EclipseWeapon.Star;else if(EclipseInput.Shortcut(Key.Digit3)&&HasAxe)queuedWeapon=EclipseWeapon.Axe;else if(EclipseInput.Shortcut(Key.Digit4)&&HasBow)queuedWeapon=EclipseWeapon.Bow;else if(EclipseInput.Shortcut(Key.Digit5)&&HasScythe)queuedWeapon=EclipseWeapon.Scythe;}
+            if(EclipseInput.Pressed(EclipseAction.EquipLantern))queuedWeapon=EclipseWeapon.Lantern;
+            if(EclipseInput.Pressed(EclipseAction.NextWeapon)||EclipseInput.Pressed(EclipseAction.PreviousWeapon))
+            {
+                int direction=EclipseInput.Pressed(EclipseAction.NextWeapon)?1:-1;
+                int current=Weapon==EclipseWeapon.None?(direction>0?0:7):(int)Weapon;
+                for(int n=1;n<=6;n++){var candidate=(EclipseWeapon)(((current-1+direction*n+12)%6)+1);if(candidate==EclipseWeapon.Lantern||Owns(candidate)){queuedWeapon=candidate;break;}}
+            }
+            int aimY=EclipseInput.Vertical>.5f?1:EclipseInput.Vertical<-.5f&&!player.Grounded?-1:0;
+            if(EclipseInput.Pressed(EclipseAction.Skill)){bufferedAttack=EclipseAttackKind.Skill;bufferedDirY=0;attackBuffer=.24f;}
+            else if(EclipseInput.Pressed(EclipseAction.Heavy)&&Weapon==EclipseWeapon.Bow&&!Attacking&&!Binding&&cooldown<=0&&!player.Dashing&&!player.KnockedBack){chargingBow=true;bowCharge=0;attackBuffer=0;AttackDirY=aimY;}
+            else if(EclipseInput.Pressed(EclipseAction.Heavy)){bufferedAttack=EclipseAttackKind.Heavy;bufferedDirY=aimY;attackBuffer=.24f;}
+            else if(EclipseInput.Pressed(EclipseAction.Attack)){bufferedAttack=EclipseAttackKind.Normal;bufferedDirY=aimY;attackBuffer=.60f;}
             for(int i=1;i<skillTimers.Length;i++)skillTimers[i]=Mathf.Max(0,skillTimers[i]-dt);
             cooldown=Mathf.Max(0,cooldown-dt);invulnerability=Mathf.Max(0,invulnerability-dt);NoticeTime=Mathf.Max(0,NoticeTime-dt);
             if(lastRespawn!=player.RespawnSequence)
             {
                 lastRespawn=player.RespawnSequence;if(player.LastRespawnHeals)Health=MaxHealth;invulnerability=1.15f;attackBuffer=0;CancelAttack();
             }
-            if(player.Dashing||player.KnockedBack)CancelAttack();
-            if(k!=null&&k.qKey.wasPressedThisFrame&&!Binding&&!Attacking&&!chargingBow&&!player.Dashing&&!player.KnockedBack&&cooldown<=0)
+            if(player.Dashing||player.KnockedBack||player.TraversalBusy)CancelAttack();
+            if(player.TraversalBusy){attackBuffer=0;return;}
+            if(EclipseInput.Pressed(EclipseAction.Bind)&&!Binding&&!Attacking&&!chargingBow&&!player.Dashing&&!player.KnockedBack&&cooldown<=0)
             {
                 if(Health>=MaxHealth)Show("Health already full.");
                 else if(EclipseEnergy<BindCost)Show("Eclipse energy required / "+BindCost);
@@ -179,7 +186,7 @@ namespace Eclipse
                 }
                 return;
             }
-            if(chargingBow){if(queuedWeapon!=EclipseWeapon.None&&queuedWeapon!=Weapon){chargingBow=false;bowCharge=0;}else{bowCharge=Mathf.Min(1,bowCharge+dt/.85f);if(k!=null&&k.kKey.isPressed&&bowCharge<1){attackBuffer=0;return;}chargingBow=false;bufferedAttack=EclipseAttackKind.Heavy;bufferedDirY=aimY;attackBuffer=.24f;}}
+            if(chargingBow){if(queuedWeapon!=EclipseWeapon.None&&queuedWeapon!=Weapon){chargingBow=false;bowCharge=0;}else{bowCharge=Mathf.Min(1,bowCharge+dt/.85f);if(EclipseInput.Held(EclipseAction.Heavy)&&bowCharge<1){attackBuffer=0;return;}chargingBow=false;bufferedAttack=EclipseAttackKind.Heavy;bufferedDirY=aimY;attackBuffer=.24f;}}
             if(Attacking)
             {
                 attackTime=Mathf.Max(0,attackTime-dt);

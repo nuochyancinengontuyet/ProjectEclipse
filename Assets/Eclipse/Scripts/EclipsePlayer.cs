@@ -12,7 +12,28 @@ namespace Eclipse
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
         bool dashQueued, airDashUsed, airJumpUsed;
         float dashBuffer;
-        bool jumpHeld;
+        bool jumpHeld,sprintHeld;
+        float slideTime,ledgeTime,grappleTime,ledgeLock;
+        Vector2 standingSize,standingOffset,ledgeTarget,grappleTarget;
+        LineRenderer grappleLine;
+        float ledgeSide;
+        bool crouched;
+        public bool SprintUnlocked {get;private set;}
+        public bool LedgeUnlocked {get;private set;}
+        public bool SlideUnlocked {get;private set;}
+        public bool GrappleUnlocked {get;private set;}
+        public bool Sprinting=>SprintUnlocked&&sprintHeld&&Grounded&&Mathf.Abs(axis)>.1f&&!crouched;
+        public bool Sliding=>crouched;
+        public bool Hanging {get;private set;}
+        public bool Climbing {get;private set;}
+        public bool Grappling=>grappleTime>0;
+        public bool TraversalBusy=>Hanging||Climbing||Grappling||Sliding;
+        public float MoveIntent=>axis;
+        public float TurnBlend {get;private set;}
+        public float AccelerationBlend {get;private set;}
+        public void SetTraversalUnlocks(bool sprint,bool ledge,bool slide,bool grapple)
+        {SprintUnlocked=sprint;LedgeUnlocked=ledge;SlideUnlocked=slide;GrappleUnlocked=grapple;}
+
         float jumpLock, knockbackTime;
         float wallCoyote, wallJumpLock, recoilTime;
         int wallDir, lastWallDir;
@@ -62,21 +83,24 @@ namespace Eclipse
         {
             body = GetComponent<Rigidbody2D>();
             box = GetComponent<BoxCollider2D>();
-            spawn = body.position;
+            spawn = body.position;standingSize=box.size;standingOffset=box.offset;
         }
 
         void Update()
         {
-            var k = Keyboard.current;
-            if (k == null) return;
-            axis = ((k.dKey.isPressed || k.rightArrowKey.isPressed) ? 1 : 0)
-                 - ((k.aKey.isPressed || k.leftArrowKey.isPressed) ? 1 : 0);
-            if (axis != 0 && !Dashing && !StrikeMoving && !Binding && wallJumpLock <= 0) facing = Mathf.Sign(axis);
-            jumpHeld=k.spaceKey.isPressed;
-            if (k.spaceKey.wasPressedThisFrame) jumpBuffer = 0.13f;
-            if (k.leftShiftKey.wasPressedThisFrame || k.rightShiftKey.wasPressedThisFrame) { dashQueued = true; dashBuffer=.12f; }
+            axis=EclipseInput.Horizontal;
+            float oldFacing=facing;
+            if (Mathf.Abs(axis)>.1f && !Dashing && !StrikeMoving && !Binding && !TraversalBusy && wallJumpLock <= 0) facing = Mathf.Sign(axis);
+            if(oldFacing!=facing&&Grounded)TurnBlend=1f;
+            TurnBlend=Mathf.MoveTowards(TurnBlend,0,Time.deltaTime*6f);
+            sprintHeld=EclipseInput.Held(EclipseAction.Sprint);
+            jumpHeld=EclipseInput.Held(EclipseAction.Jump);
+            if(EclipseInput.Pressed(EclipseAction.Jump))jumpBuffer=.13f;
+            if(EclipseInput.Pressed(EclipseAction.Dash)){dashQueued=true;dashBuffer=.12f;}
+            if(EclipseInput.Pressed(EclipseAction.Slide)&&SlideUnlocked&&Grounded&&!KnockedBack&&!Binding&&!Dashing&&!StrikeMoving&&!TraversalBusy)StartSlide();
+            if(EclipseInput.Pressed(EclipseAction.Grapple)&&GrappleUnlocked&&!KnockedBack&&!Binding&&!Dashing&&!TraversalBusy&&!StrikeMoving)TryGrapple();
             if(body.position.y < -12)RespawnAfterDeath();
-            else if(k.rKey.wasPressedThisFrame){LastRespawnHeals=false;RespawnSequence++;Respawn();}
+            else if(EclipseInput.Pressed(EclipseAction.Respawn)){LastRespawnHeals=false;RespawnSequence++;Respawn();}
         }
 
         void FixedUpdate()
@@ -88,10 +112,19 @@ namespace Eclipse
             wallJumpLock = Mathf.Max(0,wallJumpLock-dt);
             recoilTime = Mathf.Max(0,recoilTime-dt);
             bool grounded = false;
+            Vector2 platformVelocity=Vector2.zero;
+            ledgeLock=Mathf.Max(0,ledgeLock-dt);
             int count = body.GetContacts(contacts);
             for (int i = 0; i < count; i++)
-                if (jumpLock <= 0 && contacts[i].normal.y > .55f) { grounded = true; break; }
+                if (jumpLock <= 0 && contacts[i].normal.y > .55f)
+                {
+                    grounded=true;
+                    var other=contacts[i].collider==box?contacts[i].otherCollider:contacts[i].collider;
+                    if(other){var platform=other.GetComponent<EclipseMovingPlatform>();if(platform)platformVelocity=platform.Velocity;}
+                    break;
+                }
             Grounded = grounded;
+            if(!KnockedBack&&!Binding&&TickTraversal(dt))return;
             coyote = grounded ? 0.12f : Mathf.Max(0, coyote - dt);
             if (grounded && !Dashing) { airDashUsed = false; airJumpUsed = false; }
 
@@ -108,6 +141,7 @@ namespace Eclipse
             if (wallDir != 0 && !grounded) { wallCoyote = 0.12f; lastWallDir = wallDir; }
             else wallCoyote = Mathf.Max(0, wallCoyote - dt);
             if (WallSliding) airDashUsed = false;
+            if(LedgeUnlocked&&!grounded&&!Dashing&&!KnockedBack&&!Binding&&!StrikeMoving&&!crouched&&ledgeLock<=0&&wallJumpLock<=0&&body.linearVelocity.y<=.4f&&jumpBuffer<=0&&Mathf.Abs(axis)>.1f&&TryHang(Mathf.Sign(axis)))return;
 
             cooldown = Mathf.Max(0, cooldown - dt);
             if(KnockedBack)
@@ -149,13 +183,19 @@ namespace Eclipse
                 float step=Mathf.Min(dt,strikeTime);v.x=strikeFacing*strikeSpeed*step/dt;strikeTime=Mathf.Max(0,strikeTime-dt);if(strikeTime<=0)strikeBraking=true;
             }
             else if (recoilTime <= 0 && wallJumpLock <= 0)
-                v.x = Mathf.MoveTowards(v.x, speed * axis, (grounded ? (axis == 0 ? 125f : 100f) : 72f) * dt);
+            {
+                float target=(Sprinting?10.4f:speed)*axis+platformVelocity.x;
+                float acceleration=grounded?(Mathf.Abs(axis)<.1f?56f:Mathf.Sign(v.x-platformVelocity.x)!=Mathf.Sign(axis)?78f:46f):72f;
+                float before=v.x;
+                v.x=Mathf.MoveTowards(v.x,target,acceleration*dt);
+                AccelerationBlend=Mathf.Lerp(AccelerationBlend,Mathf.Clamp((v.x-before)/Mathf.Max(.01f,dt)/70f,-1f,1f),dt*12f);
+            }
             if(!jumpHeld && v.y>5f && jumpLock<=0 && !grounded) v.y=Mathf.MoveTowards(v.y,5f,38f*dt);
             if (jumpBuffer > 0)
             {
                 if (coyote > 0)
                 {
-                    v.y = jumpSpeed;
+                    v.y = jumpSpeed+Mathf.Max(0,platformVelocity.y);
                     body.gravityScale = 3f;
                     Grounded = false;
                     jumpLock = .07f;
@@ -189,6 +229,96 @@ namespace Eclipse
             body.linearVelocity = v;
         }
 
+        void StartSlide()
+        {
+            crouched=true;slideTime=.42f;
+            box.size=new Vector2(standingSize.x,.72f);
+            box.offset=standingOffset+Vector2.down*(standingSize.y-.72f)*.5f;
+            CancelStrike();body.linearVelocity=new Vector2(facing*10.8f,body.linearVelocity.y);
+        }
+        bool CanStand()
+        {
+            Vector2 center=body.position+standingOffset+Vector2.up*.03f;
+            return !Physics2D.OverlapBox(center,standingSize- new Vector2(.05f,.10f),0,1<<0);
+        }
+        void Stand(){box.size=standingSize;box.offset=standingOffset;crouched=false;slideTime=0;}
+        bool TryHang(float side)
+        {
+            Vector2 p=body.position;
+            var wall=Physics2D.Raycast(p+Vector2.up*.38f,Vector2.right*side,.50f,1<<0);
+            if(!wall||Physics2D.Raycast(p+Vector2.up*1.04f,Vector2.right*side,.72f,1<<0))return false;
+            Vector2 probe=new Vector2(wall.point.x+side*.32f,p.y+1.12f);
+            var top=Physics2D.Raycast(probe,Vector2.down,.85f,1<<0);
+            if(!top||top.normal.y<.65f)return false;
+            Vector2 stand=top.point+Vector2.up*(standingSize.y*.5f+.055f);
+            if(Physics2D.OverlapBox(stand,standingSize-new Vector2(.07f,.09f),0,1<<0))return false;
+            ledgeTarget=stand;ledgeSide=side;Hanging=true;Climbing=false;
+            body.position=new Vector2(wall.point.x-side*(standingSize.x*.5f+.065f),top.point.y-.47f);
+            body.linearVelocity=Vector2.zero;body.gravityScale=0;WallSliding=false;airJumpUsed=false;airDashUsed=false;jumpBuffer=0;return true;
+        }
+        void TryGrapple()
+        {
+            if(!EclipseAnchor.Find(body.position,facing,out grappleTarget))return;
+            grappleTime=.65f;CancelStrike();body.gravityScale=0;body.linearVelocity=Vector2.zero;
+            if(!grappleLine)
+            {
+                var g=new GameObject("Eclipse grapple thread");g.transform.SetParent(transform,false);
+                grappleLine=g.AddComponent<LineRenderer>();grappleLine.positionCount=2;grappleLine.useWorldSpace=true;grappleLine.startWidth=.055f;grappleLine.endWidth=.025f;
+                var combat=GetComponent<EclipseCombat>();if(combat&&combat.Material)grappleLine.sharedMaterial=combat.Material;
+                grappleLine.startColor=new Color(1,.86f,.72f);grappleLine.endColor=new Color(1,.35f,.55f);grappleLine.sortingOrder=11;
+            }
+            grappleLine.SetPosition(0,body.position);grappleLine.SetPosition(1,grappleTarget);grappleLine.enabled=true;
+        }
+        bool TickTraversal(float dt)
+        {
+            if(crouched)
+            {
+                jumpBuffer=0;dashBuffer=0;dashQueued=false;
+                slideTime=Mathf.Max(0,slideTime-dt);
+                if(slideTime<=0&&CanStand()){Stand();return false;}
+                body.gravityScale=3;
+                body.linearVelocity=new Vector2(slideTime>0?facing*Mathf.Lerp(4f,10.8f,slideTime/.42f):axis*2.6f,body.linearVelocity.y);
+                return true;
+            }
+            if(Grappling)
+            {
+                jumpBuffer=0;dashBuffer=0;dashQueued=false;WallSliding=false;
+                grappleTime-=dt;Vector2 delta=grappleTarget-body.position;
+                if(grappleTime<=0||delta.magnitude<.8f||Physics2D.BoxCast(body.position,standingSize*.8f,0,delta.normalized,.32f,1<<0))
+                {grappleTime=0;if(grappleLine)grappleLine.enabled=false;body.gravityScale=3;body.linearVelocity=new Vector2(facing*3.5f,5.5f);airJumpUsed=false;airDashUsed=false;return true;}
+                body.gravityScale=0;body.linearVelocity=delta.normalized*17f;
+                if(grappleLine){grappleLine.SetPosition(0,transform.position);grappleLine.SetPosition(1,grappleTarget);}
+                return true;
+            }
+            if(Hanging)
+            {
+                dashBuffer=0;dashQueued=false;WallSliding=false;
+                body.gravityScale=0;body.linearVelocity=Vector2.zero;
+                if(EclipseInput.Vertical<-.5f||axis*ledgeSide<-.3f){Hanging=false;ledgeLock=.35f;body.gravityScale=3;return true;}
+                if(jumpBuffer>0||EclipseInput.Vertical>.5f){Hanging=false;Climbing=true;ledgeTime=.4f;jumpBuffer=0;}
+                return true;
+            }
+            if(Climbing)
+            {
+                jumpBuffer=0;dashBuffer=0;dashQueued=false;WallSliding=false;
+                ledgeTime-=dt;body.gravityScale=0;body.linearVelocity=Vector2.zero;
+                Vector2 p=body.position;
+                Vector2 target=p.y<ledgeTarget.y-.04f?new Vector2(p.x,ledgeTarget.y):ledgeTarget;
+                body.MovePosition(Vector2.MoveTowards(p,target,8.5f*dt));
+                if(Vector2.Distance(p,ledgeTarget)<.09f||ledgeTime<=0)
+                {Climbing=false;ledgeLock=.35f;body.gravityScale=3;}
+                return true;
+            }
+            return false;
+        }
+        void CancelTraversal(bool forceStand=false)
+        {
+            Hanging=Climbing=false;grappleTime=slideTime=0;
+            if(grappleLine)grappleLine.enabled=false;
+            if(crouched&&(forceStand||CanStand()))Stand();
+            ledgeLock=.35f;
+        }
+
         void OnCollisionEnter2D(Collision2D collision)
         {
             if (incomingFallSpeed < 3.5f || Dashing) return;
@@ -206,7 +336,7 @@ namespace Eclipse
 
         public void ApplyKnockback(float direction)
         {
-            CancelStrike();knockbackTime=.20f;
+            CancelTraversal();CancelStrike();knockbackTime=.20f;
             dashTime=0;dashQueued=false;jumpBuffer=0;coyote=0;wallCoyote=0;wallJumpLock=0;recoilTime=0;Binding=false;WallSliding=false;
             body.gravityScale=3;
             body.linearVelocity=new Vector2(Mathf.Sign(direction)*5.7f,3.0f);
@@ -237,6 +367,8 @@ namespace Eclipse
 
         void Respawn()
         {
+            CancelTraversal(true);
+            AccelerationBlend=TurnBlend=0;
             body.position = spawn;
             body.linearVelocity = Vector2.zero;
             body.gravityScale = 3;

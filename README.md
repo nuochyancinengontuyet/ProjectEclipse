@@ -20,3 +20,11 @@ The original SampleScene is untouched. The menu creates a separate prototype sce
 
 ## Next
 Refine art and animation, menu UI, combat and interconnected rooms.
+
+## Movement and input
+- Base movement: A/D (arrows), Space (jump/double jump/wall jump), Shift (dash).
+- Open the first black chest to unlock sprint (hold C) and ledge grab (move toward a ledge, Space or W to climb, S to drop).
+- Enter Ruined Shrine to unlock slide (Left Ctrl). Defeat the Warden to unlock grapple (G, face a visible gold anchor).
+- Existing saves restore unlocks from chest/boss progress and furthest room. The new skills are optional for the original routes.
+- Gamepad: left stick moves/aims; south jump, east dash, west attack, north heavy, left shoulder sprint, right shoulder skill, left trigger slide, right trigger grapple, D-pad left/right cycle equipment, D-pad up lantern, D-pad down bind, right stick press interact, select lantern, start pause, left stick press respawn.
+- Settings > Controls: select a keyboard or gamepad binding, press the new input, or reset defaults. D-pad and south/east navigate the menu. Keyboard 1–5 remain quick equipment shortcuts.

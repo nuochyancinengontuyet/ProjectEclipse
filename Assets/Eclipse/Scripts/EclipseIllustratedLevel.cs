@@ -205,6 +205,35 @@ namespace Eclipse
             Slab(texture,1770,route[0,2]-142,1900,route[0,2]-102,stone,"Overlook");
             Slab(texture,2030,route[1,2]-120,2150,route[1,2]-80,stone,"Upper bypass");
             Slab(texture,2760,route[5,2]-125,2890,route[5,2]-85,stone,"High bypass");
+            // Moving platforms and grappling anchors complement the original route.
+            var anchor=MakeMask(96,(u,v)=>{
+                float r=Mathf.Sqrt(u*u+v*v);
+                float a=Mathf.Clamp01(1-Mathf.Abs(r-.58f)*15f);
+                return new Color(.95f,.78f,.56f,Mathf.Max(a,Mathf.Clamp01(1-r*3f)*.8f));
+            });
+            for(int i=1;i<route.GetLength(0);i++)
+            {
+                if(i!=1&&i!=3&&i!=6)continue;
+                float x=(route[i-1,1]+route[i,0])*.5f;
+                float y=Mathf.Min(route[i-1,2],route[i,2]);
+                var point=Draw("Grapple anchor",anchor,Pixel(x,y-150),new Vector2(.55f,.55f),12);
+                point.gameObject.AddComponent<EclipseAnchor>();
+            }
+            for(int i=2;i<route.GetLength(0);i+=4)
+            {
+                float x=(route[i-1,1]+route[i,0])*.5f;
+                float y=i==2?Mathf.Max(route[i-1,2],route[i,2])+25:Mathf.Min(route[i-1,2],route[i,2])-150;
+                Vector2 position=Pixel(x,y);
+                var platform=Draw(i==2?"Ruin elevator":"Moving causeway",texture,position,new Vector2(.89f,.24f),-4);
+                // Collider is sized in local units because the renderer already supplies the world scale.
+                platform.gameObject.AddComponent<BoxCollider2D>().size=Vector2.one;
+                platform.gameObject.AddComponent<EclipseMovingPlatform>().Setup(i==2?new Vector2(0,1.25f):new Vector2(2.1f,.15f),i==2?3.8f:3.2f);
+            }
+            if(room>=2)
+            {
+                int y=route[0,2];
+                Slab(texture,1710,y-100,1755,y-58,stone,"Low arch / slide or jump");
+            }
             checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.85f,new Vector2(.5f,1.1f),10);
             checkpointBeacon.color=new Color(.55f,.68f,1);
         }

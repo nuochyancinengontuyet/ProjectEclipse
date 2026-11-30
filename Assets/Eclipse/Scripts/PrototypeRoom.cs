@@ -18,6 +18,7 @@ namespace Eclipse
         float lanternTime, lanternCooldown;
         GameObject roomRoot;
         int roomNumber=1, pendingRoom;
+        int furthestRoom=1;
         bool pendingForward;
         Vector2 pendingArrival;
         RigidbodyInterpolation2D previousInterpolation;
@@ -69,7 +70,7 @@ namespace Eclipse
             body.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
             player = actor.AddComponent<EclipsePlayer>();
             combat=actor.AddComponent<EclipseCombat>();combat.Setup(square,material);combat.InventoryChanged+=SaveProgress;
-            BuildArena();
+            BuildArena();RefreshTraversal();
             var animatedArt=actor.AddComponent<EclipseSpriteCharacter>();
             if(!animatedArt.Build(material))
             {
@@ -95,6 +96,7 @@ namespace Eclipse
             if(!combat)return;
             PlayerPrefs.SetInt("Eclipse.Save",1);
             PlayerPrefs.SetInt("Eclipse.Room",roomNumber);
+            PlayerPrefs.SetInt("Eclipse.FurthestRoom",furthestRoom);
             PlayerPrefs.SetInt("Eclipse.Chest",chestOpened?1:0);
             PlayerPrefs.SetInt("Eclipse.ChestStarClaimed",chestStarClaimed?1:0);
             PlayerPrefs.SetInt("Eclipse.CharacterStars",CharacterStars);
@@ -111,6 +113,7 @@ namespace Eclipse
         public void StartFromMenu(bool resume)
         {
             int number=resume?Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Room",1),1,4):1;
+            furthestRoom=resume?Mathf.Max(number,PlayerPrefs.GetInt("Eclipse.FurthestRoom",number)):1;
             chestOpened=resume&&PlayerPrefs.GetInt("Eclipse.Chest",0)==1;
             chestStarClaimed=resume&&PlayerPrefs.GetInt("Eclipse.ChestStarClaimed",0)==1;
             CharacterStars=resume?Mathf.Max(0,PlayerPrefs.GetInt("Eclipse.CharacterStars",0)):0;
@@ -132,13 +135,18 @@ namespace Eclipse
         static string RoomName(int number)=>number==1?"Crimson Forest":number==2?"Ruined Shrine":number==3?"Drowned Aqueduct":"Silent Archive";
         void BuildRoom(int number)
         {
-            roomNumber=number;expeditionCheckpoint=false;memoryRevealed=false;lanternTime=0;
+            roomNumber=number;furthestRoom=Mathf.Max(furthestRoom,number);expeditionCheckpoint=false;memoryRevealed=false;lanternTime=0;
             roomRoot=new GameObject(number.ToString("00")+" - "+RoomName(number));
             roomRoot.transform.SetParent(transform,false);
             level=roomRoot.AddComponent<EclipseIllustratedLevel>();
             level.Build(view,material,number);
             if(number==1)level.ShowChest(chestOpened,chestStarClaimed);
             if(combat)BuildArena();
+            RefreshTraversal();
+        }
+        void RefreshTraversal()
+        {
+            if(player)player.SetTraversalUnlocks(chestOpened||furthestRoom>=2,chestOpened||furthestRoom>=2,furthestRoom>=2,wardenCleared||furthestRoom>=3);
         }
         void BuildArena()
         {
@@ -175,7 +183,7 @@ namespace Eclipse
                     player.ArriveAtGate(pendingArrival,pendingForward?1f:-1f);
                     level.Focus(player.transform);
                     follow.SnapNextFrame();
-                    Notify(RoomName(pendingRoom));
+                    Notify(pendingRoom==2&&pendingForward?"RUINED SHRINE / SLIDE UNLOCKED":RoomName(pendingRoom));
                     SaveProgress();
                 }
                 if(transitionTime>=.48f)
@@ -201,23 +209,22 @@ namespace Eclipse
                 combat.Damage(away);
             }
             if(archiveClaimed&&!combat.HasScythe){combat.Collect(EclipseWeapon.Scythe);SaveProgress();}
-            if(arena&&arena.BossDefeated&&!wardenCleared){wardenCleared=true;CharacterStars++;SaveProgress();Notify("Warden defeated / Character Star +1");}
+            if(arena&&arena.BossDefeated&&!wardenCleared){wardenCleared=true;CharacterStars++;RefreshTraversal();SaveProgress();Notify("WARDEN DEFEATED / GRAPPLE UNLOCKED");}
             lanternTime=Mathf.Max(0,lanternTime-Time.deltaTime);lanternCooldown=Mathf.Max(0,lanternCooldown-Time.deltaTime);
-            var k=Keyboard.current;
-            if(combat.Weapon!=EclipseWeapon.Lantern){lanternTime=0;if(k!=null&&k.fKey.wasPressedThisFrame)Notify("Equip the lantern with 6 first.");}
-            if(k!=null&&(k.fKey.wasPressedThisFrame||k.jKey.wasPressedThisFrame)&&combat.Weapon==EclipseWeapon.Lantern&&lanternCooldown<=0)
+            if(combat.Weapon!=EclipseWeapon.Lantern){lanternTime=0;if(EclipseInput.Pressed(EclipseAction.Lantern))Notify("Equip the lantern with 6 first.");}
+            if((EclipseInput.Pressed(EclipseAction.Lantern)||EclipseInput.Pressed(EclipseAction.Attack))&&combat.Weapon==EclipseWeapon.Lantern&&lanternCooldown<=0)
             {
                 lanternTime=4f;lanternCooldown=7f;Notify("LANTERN / Hidden memories respond to light.");
             }
             if(roomNumber==2&&!memoryClaimed&&lanternTime>0&&Near(855,594,3f,3f))memoryRevealed=true;
             if(roomNumber==4&&!archiveClaimed&&lanternTime>0&&Near(825,340,3f,3f))memoryRevealed=true;
             level.SetLantern(lanternTime>0,memoryRevealed&&(roomNumber==2&&!memoryClaimed||roomNumber==4&&!archiveClaimed));
-            if(k==null||!k.eKey.wasPressedThisFrame)return;
+            if(!EclipseInput.Pressed(EclipseAction.Interact))return;
             if(roomNumber==1)
             {
                 if(Near(316,775)&&!chestOpened)
                 {
-                    chestOpened=true;level.ShowChest(true,chestStarClaimed);SaveProgress();Notify("A character star appeared. Press E to collect.");
+                    chestOpened=true;RefreshTraversal();level.ShowChest(true,chestStarClaimed);SaveProgress();Notify("SPRINT + LEDGE CLIMB UNLOCKED / Collect the star");
                 }
                 else if(Near(316,775)&&chestOpened&&!chestStarClaimed)
                 {
@@ -313,7 +320,7 @@ namespace Eclipse
             EclipseGlyphText.Draw(new Rect(24,18,700,34),"E C L I P S E   /   "+RoomName(roomNumber).ToUpperInvariant(),24,Rose);
             var text=new GUIStyle(GUI.skin.label){fontSize=13};
             text.normal.textColor=Color.white;
-            EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"A/D Move   SPACE x2 / Wall Jump   SHIFT Dash   W/S+J Up/Pogo   K Heavy   L Skill   Q Bind   E Interact   1-5 Weapon   6 Lantern",17,Color.white,false);
+            EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"MOVE / JUMP / DASH     ATTACK / HEAVY / SKILL     SEE SETTINGS FOR BINDINGS",17,Color.white,false);
             EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Cross the eastern ruins":"OBJECTIVE  /  Open the treasure chest"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Cross the ruined aqueduct":"OBJECTIVE / Recover the archive memory",16,Color.white);
             if(combat)
             {
@@ -349,6 +356,8 @@ namespace Eclipse
                 string bindState=combat.Health>=EclipseCombat.MaxHealth?"FULL HP":combat.EclipseEnergy>=EclipseCombat.BindCost?"READY":"NEED 50%";
                 EclipseGlyphText.Draw(new Rect(24,207,520,26),"ENERGY / "+combat.EclipseEnergy+"%   Q BIND / "+bindState,16,Rose);
             }
+            string traversal=(player.SprintUnlocked?"SPRINT":"SPRINT LOCKED")+" / "+(player.LedgeUnlocked?"LEDGE":"LEDGE LOCKED")+" / "+(player.SlideUnlocked?"SLIDE":"SLIDE LOCKED")+" / "+(player.GrappleUnlocked?"GRAPPLE":"GRAPPLE LOCKED");
+            EclipseGlyphText.Draw(new Rect(24,260,Screen.width-48,24),traversal,14,Rose);
             if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,234,350,25),"AIR STEP",19,Rose);
             if(roomNumber==2&&arena&&arena.BossHealth>0&&Mathf.Abs(player.transform.position.x-9.6f)<8f)
                 EclipseGlyphText.Draw(new Rect(0,Screen.height-200*Mathf.Clamp(Screen.height/720f,.75f,1.5f),Screen.width,32),"THE ECLIPSE WARDEN  /  "+arena.BossHealth+" / "+arena.BossMaxHealth+(arena.BossStaggered?"  /  STAGGERED":"  /  STAGGER "+Mathf.RoundToInt(arena.BossStaggerProgress*100)+"%"),19,Rose,true,TextAnchor.MiddleCenter);
@@ -381,6 +390,7 @@ namespace Eclipse
             }
             var center=new GUIStyle(GUI.skin.label){fontSize=16,alignment=TextAnchor.MiddleCenter};
             center.normal.textColor=Rose;
+            if(prompt.Length>0)prompt=prompt.Replace("[ E ]","[ "+EclipseInput.KeyLabel(EclipseAction.Interact)+" / "+EclipseInput.PadLabel(EclipseAction.Interact)+" ]").Replace("[ 6, F ]","[ "+EclipseInput.KeyLabel(EclipseAction.EquipLantern)+", "+EclipseInput.KeyLabel(EclipseAction.Lantern)+" ]");
             if(prompt.Length>0)EclipseGlyphText.Draw(new Rect(0,Screen.height-116*Mathf.Clamp(Screen.height/720f,.75f,1.5f),Screen.width,35),prompt,18,Rose,true,TextAnchor.MiddleCenter);
             if(combat && combat.NoticeTime>0)EclipseGlyphText.Draw(new Rect(0,Screen.height*.32f,Screen.width,40),combat.Notice,18,Rose,true,TextAnchor.MiddleCenter);
             if(noticeTime>0)EclipseGlyphText.Draw(new Rect(0,Screen.height*.25f,Screen.width,40),notice,18,Rose,true,TextAnchor.MiddleCenter);

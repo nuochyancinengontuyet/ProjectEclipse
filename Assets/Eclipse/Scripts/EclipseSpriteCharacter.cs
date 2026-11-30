@@ -19,7 +19,7 @@ namespace Eclipse
         EclipsePlayer player;
         EclipseCombat combat;
         Rigidbody2D body;
-        float runClock, landingTime, echoClock, poseStretch;
+        float runClock, landingTime, echoClock, poseStretch,moveLean,moveCompression;
         int lastLanding;
 
         public bool Build(Material shared)
@@ -93,13 +93,15 @@ namespace Eclipse
                 landingTime=.13f;
             }
             int next;
-            if(player.Dashing)next=7;
+            if(player.Sliding||player.Grappling)next=7;
+            else if(player.Hanging||player.Climbing)next=5;
+            else if(player.Dashing)next=7;
             else if(player.WallSliding)next=5;
             else if(!player.Grounded)next=velocity.y>.1f?5:6;
             else if(landingTime>.07f){next=0;runClock=0;}
             else if(moving)
             {
-                runClock+=dt*Mathf.Clamp(Mathf.Abs(velocity.x)/7f,.55f,1.25f);
+                runClock+=dt*Mathf.Clamp(Mathf.Abs(velocity.x)/7f,.25f,1.65f);
                 next=runCycle[Mathf.FloorToInt(runClock*12f)%runCycle.Length];
             }
             else {next=0;runClock=0;}
@@ -116,16 +118,33 @@ namespace Eclipse
             visual.flipX=(attacking?combat.AttackFacing:player.WallSliding?-player.WallDir:player.Facing)<0;
             if(heldLantern){heldLantern.enabled=combat&&combat.Weapon==EclipseWeapon.Lantern;float side=player.Facing;heldLantern.transform.localPosition=new Vector3(side*.48f,.02f+Mathf.Sin(Time.time*7)*.045f,0);heldLantern.transform.localScale=Vector3.one*.83f;heldLantern.flipX=side<0;}
             float attackTilt=!unique&&attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
-            visual.transform.localRotation=Quaternion.Euler(0,0,attackTilt);
+            float targetLean=0,targetCompression=0;
+            if(!attacking)
+            {
+                if(player.Sliding){targetLean=-player.Facing*17f;targetCompression=.48f;}
+                else if(player.Grappling)targetLean=-player.Facing*13f;
+                else if(player.Hanging||player.Climbing)targetLean=-player.Facing*4f;
+                else if(player.Grounded)
+                {
+                    float intent=player.MoveIntent;
+                    float acc=player.AccelerationBlend;
+                    targetLean=-Mathf.Clamp(acc*13f+velocity.x*.8f,-17f,17f);
+                    if(player.TurnBlend>0)targetLean=player.Facing*18f*player.TurnBlend;
+                    targetCompression=Mathf.Abs(intent)<.1f&&moving?.08f:player.Sprinting?.06f:0;
+                }
+            }
+            moveLean=Mathf.Lerp(moveLean,targetLean,Mathf.Clamp01(dt*15f));
+            moveCompression=Mathf.Lerp(moveCompression,targetCompression,Mathf.Clamp01(dt*18f));
+            visual.transform.localRotation=Quaternion.Euler(0,0,attacking?attackTilt:moveLean);
             visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):combat&&combat.Binding?Color.Lerp(Color.white,new Color(1f,.58f,.80f),.5f+.5f*Mathf.Sin(Time.time*26f)):Color.white;
             float squash=landingTime>0 && player.Grounded ?
                 (.12f+.09f*player.LandingStrength)*Mathf.Pow(landingTime/.13f,2):0;
             float targetStretch=player.Dashing?-.10f:!player.Grounded?Mathf.Clamp(velocity.y*.009f,-.08f,.10f):0;
             poseStretch=Mathf.MoveTowards(poseStretch,targetStretch,dt*1.8f);
-            visual.transform.localScale=new Vector3(VisualScale*(1+squash*.4f-poseStretch*.4f),VisualScale*(1-squash+poseStretch),1);
+            visual.transform.localScale=new Vector3(VisualScale*(1+squash*.4f-poseStretch*.4f+moveCompression*.25f),VisualScale*(1-squash+poseStretch-moveCompression),1);
             landingTime=Mathf.Max(0,landingTime-dt);
             echoClock-=dt;
-            if((player.Dashing||(attacking&&combat.AttackProgress>.23f))&&echoClock<=0&&dt>0)
+            if((player.Dashing||player.Grappling||player.Sliding||(attacking&&combat.AttackProgress>.23f))&&echoClock<=0&&dt>0)
             {
                 echoClock=.045f;
                 var ghost=new GameObject("Noa crimson echo").AddComponent<SpriteRenderer>();
