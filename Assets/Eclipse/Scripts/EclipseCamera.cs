@@ -30,7 +30,7 @@ namespace Eclipse
             float halfW = cam.orthographicSize * cam.aspect;
             float halfH = cam.orthographicSize;
             float left=EclipseIllustratedLevel.LeftBound-.8f,right=EclipseIllustratedLevel.RightBound+.8f;
-            float x = halfW*2 >= right-left ? (left+right)*.5f : Mathf.Clamp(target.position.x + (player ? player.Facing*.65f : .65f), left + halfW, right - halfW);
+            float x = halfW*2 >= right-left ? (left+right)*.5f : Mathf.Clamp(target.position.x + (player ? player.Facing*1.15f : 1.15f), left + halfW, right - halfW);
             float lo = EclipseIllustratedLevel.Floor - EclipseIllustratedLevel.Height * (166f/941f) + halfH;
             float hi = EclipseIllustratedLevel.Pixel(0,EclipseIllustratedLevel.SkyTopPixel).y - halfH;
             float y = lo > hi ? .14f : Mathf.Clamp(target.position.y + 1.05f, lo, hi);
