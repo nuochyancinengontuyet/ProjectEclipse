@@ -43,6 +43,8 @@ Ten original creatures now appear on the existing expedition terraces in rooms 1
 - Room 3: Shadow Stalker (fast pursuit within its territory), Ruin Spider (wall latch and pounce).
 - Room 4: Crystal Guardian (exposed core after casting; heavy hits penetrate), Eclipse Phantom (fade, relocate, materialize before striking).
 
-The prototype creature art is generated from ten separate original silhouettes, four pose frames each, plus ten synthesized audio motifs. These are first-pass procedural assets, not finished hand-painted sprite sheets. Hidden enemies are excluded from all player attack targeting but remain alive for guard objectives. The Bell Keeper has a finite summon budget and checks terrain and nearby colliders before spawning.
+The creature art uses two original illustrated 4 × 5 sprite atlases (40 poses total), with stable pivots and separate idle, locomotion and attack frames, plus ten synthesized audio motifs. Hit reactions and death fading are state-driven. Hidden enemies are excluded from all player attack targeting but remain alive for guard objectives. The Bell Keeper has a finite summon budget and checks terrain and nearby colliders before spawning.
 
 Playtest checklist: encounter each type, verify its warning and recovery, strike from point blank with every weapon, check the worm warning at its destination, check that a hidden phantom cannot absorb a projectile, interrupt the spider during its climb, and verify that the keeper cannot exceed two successful summons.
+
+Movement collision hardening: full player collider sweeps now guard normal motion, dash, slide, grapple and ledge traversal; the old ceiling-corner teleport has been removed. Continuous collision detection stays enabled. Runtime playtest required for narrow shafts, ceilings, bridges and moving platforms.

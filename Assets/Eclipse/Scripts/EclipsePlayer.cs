@@ -81,6 +81,50 @@ namespace Eclipse
         Vector2 spawn;
         float incomingFallSpeed;
         readonly ContactPoint2D[] contacts = new ContactPoint2D[16];
+        readonly RaycastHit2D[] terrainHits=new RaycastHit2D[24];
+        ContactFilter2D terrainFilter;
+        const float CollisionSkin=.012f;
+        // Sweep the actual collider, not a reduced probe. Ignore tangent contacts
+        // so touching the ground never prevents lateral movement.
+        Vector2 SafeMotion(Vector2 displacement)
+        {
+            float length=displacement.magnitude;
+            if(length<.00001f)return displacement;
+            Vector2 direction=displacement/length;
+            int count=box.Cast(direction,terrainFilter,terrainHits,length+CollisionSkin,true);
+            float travel=length;
+            for(int i=0;i<count;i++)
+            {
+                var hit=terrainHits[i];
+                if(!hit.collider||hit.distance<=.001f||Vector2.Dot(direction,hit.normal)>-.05f)continue;
+                travel=Mathf.Min(travel,Mathf.Max(0,hit.distance+.004f));
+            }
+            return direction*travel;
+        }
+        void SetSafeVelocity(Vector2 velocity)
+        {
+            float dt=Time.fixedDeltaTime;
+            Vector2 displacement=velocity*dt;
+            // Include the next gravity increment in the sweep, then subtract it
+            // only if an upward/downward collision actually shortens the step.
+            Vector2 gravity=Physics2D.gravity*body.gravityScale*dt*dt;
+            Vector2 predicted=displacement+gravity;
+            Vector2 allowed=SafeMotion(predicted);
+            if((allowed-predicted).sqrMagnitude>.0000001f)
+            {
+                // Preserve motion parallel to a wall or floor where possible.
+                Vector2 x=SafeMotion(new Vector2(predicted.x,0));
+                Vector2 y=SafeMotion(new Vector2(0,predicted.y));
+                Vector2 separated=x+y;
+                allowed=SafeMotion(separated);
+                body.linearVelocity=(allowed-gravity)/dt;
+            }
+            else body.linearVelocity=velocity;
+        }
+        bool ClearStandingAt(Vector2 position)
+        {
+            return !Physics2D.OverlapCapsule(position+standingOffset,standingSize-Vector2.one*.018f,CapsuleDirection2D.Vertical,0,SolidMask);
+        }
         public int LandingSequence { get; private set; }
         public float LandingStrength { get; private set; }
         public Vector2 LandingPoint { get; private set; }
@@ -93,6 +137,7 @@ namespace Eclipse
             body = GetComponent<Rigidbody2D>();
             box = GetComponent<CapsuleCollider2D>();
             spawn = body.position;standingSize=box.size;standingOffset=box.offset;
+            terrainFilter=new ContactFilter2D();terrainFilter.SetLayerMask(SolidMask);terrainFilter.useTriggers=false;body.collisionDetectionMode=CollisionDetectionMode2D.Continuous;
         }
 
         void Update()
@@ -144,8 +189,8 @@ namespace Eclipse
             if (!grounded && box)
             {
                 Vector2 castSize = new Vector2(box.size.x * .82f, box.size.y * .68f);
-                var right=Physics2D.BoxCast(box.bounds.center,castSize,0f,Vector2.right,.14f,1<<0);
-                var left=Physics2D.BoxCast(box.bounds.center,castSize,0f,Vector2.left,.14f,1<<0);
+                var right=Physics2D.CapsuleCast(box.bounds.center,castSize,CapsuleDirection2D.Vertical,0f,Vector2.right,.14f,1<<0);
+                var left=Physics2D.CapsuleCast(box.bounds.center,castSize,CapsuleDirection2D.Vertical,0f,Vector2.left,.14f,1<<0);
                 bool rightWall=right&&right.normal.x<-.55f;
                 bool leftWall=left&&left.normal.x>.55f;
                 // Ignore the wall we just kicked from, not the opposite wall in a narrow shaft.
@@ -166,14 +211,14 @@ namespace Eclipse
             if(KnockedBack)
             {
                 knockbackTime=Mathf.Max(0,knockbackTime-dt);
-                body.gravityScale=3;dashQueued=false;jumpBuffer=0;WallSliding=false;return;
+                body.gravityScale=3;dashQueued=false;jumpBuffer=0;WallSliding=false;SetSafeVelocity(body.linearVelocity);return;
             }
             if (Binding)
             {
                 body.gravityScale = 0.15f;
                 incomingFallSpeed = 0;
                 dashQueued = false; jumpBuffer = 0;
-                body.linearVelocity = Vector2.Lerp(body.linearVelocity, Vector2.zero, dt * 16f);
+                SetSafeVelocity(Vector2.Lerp(body.linearVelocity, Vector2.zero, dt * 16f));
                 return;
             }
             dashBuffer=Mathf.Max(0,dashBuffer-dt);
@@ -189,7 +234,7 @@ namespace Eclipse
             {
                 body.gravityScale = 0;
                 incomingFallSpeed = 0;
-                body.linearVelocity = new Vector2(facing * dashSpeed, 0);
+                SetSafeVelocity(new Vector2(facing * dashSpeed, 0));
                 dashTime = Mathf.Max(0, dashTime - dt);
                 return;
             }
@@ -245,33 +290,9 @@ namespace Eclipse
             float maxFall = WallSliding ? -3.8f : -21f;
             v.y = Mathf.Max(v.y, maxFall);
             incomingFallSpeed = Mathf.Max(0, -v.y - Physics2D.gravity.y * body.gravityScale * dt);
-            if(v.y>0&&!Grounded&&!crouched)CorrectCeilingCorner(v,dt);
-            body.linearVelocity = v;
+            SetSafeVelocity(v);
         }
 
-        // If the upper corner barely clips an overhang, nudge around its edge. The
-        // lateral path and upward destination must both be free; never pass through a solid.
-        void CorrectCeilingCorner(Vector2 v,float dt)
-        {
-            Vector2 center=box.bounds.center;
-            Vector2 size=box.size-new Vector2(.035f,.04f);
-            float rise=Mathf.Min(.30f,v.y*dt+.035f);
-            var ceiling=Physics2D.CapsuleCast(center,size,CapsuleDirection2D.Vertical,0,Vector2.up,rise,1<<0);
-            if(!ceiling||ceiling.normal.y>-.45f)return;
-            float prefer=Mathf.Abs(v.x)>.1f?Mathf.Sign(v.x):facing;
-            for(int i=1;i<=5;i++)
-            {
-                float distance=i*.044f;
-                for(int side=0;side<2;side++)
-                {
-                    Vector2 offset=Vector2.right*distance*prefer*(side==0?1:-1);
-                    if(Physics2D.CapsuleCast(center,size,CapsuleDirection2D.Vertical,0,offset.normalized,distance,1<<0))continue;
-                    if(Physics2D.OverlapCapsule(center+offset,size,CapsuleDirection2D.Vertical,0,1<<0))continue;
-                    if(Physics2D.CapsuleCast(center+offset,size,CapsuleDirection2D.Vertical,0,Vector2.up,rise,SolidMask))continue;
-                    body.position+=offset;return;
-                }
-            }
-        }
         void StartSlide()
         {
             crouched=true;slideTime=.42f;
@@ -281,8 +302,7 @@ namespace Eclipse
         }
         bool CanStand()
         {
-            Vector2 center=body.position+standingOffset+Vector2.up*.03f;
-            return !Physics2D.OverlapCapsule(center,standingSize-new Vector2(.05f,.10f),CapsuleDirection2D.Vertical,0,1<<0);
+            return ClearStandingAt(body.position);
         }
         void Stand(){box.size=standingSize;box.offset=standingOffset;crouched=false;slideTime=0;}
         bool TryHang(float side)
@@ -293,10 +313,12 @@ namespace Eclipse
             Vector2 probe=new Vector2(wall.point.x+side*.32f,p.y+.92f);
             var top=Physics2D.Raycast(probe,Vector2.down,.85f,WalkableMask);
             if(!top||top.normal.y<.65f)return false;
-            Vector2 stand=top.point+Vector2.up*(standingSize.y*.5f+.055f);
-            if(Physics2D.OverlapCapsule(stand,standingSize-new Vector2(.07f,.09f),CapsuleDirection2D.Vertical,0,SolidMask))return false;
+            Vector2 stand=top.point+Vector2.up*(standingSize.y*.5f+.055f)-standingOffset;
+            if(!ClearStandingAt(stand))return false;
+            Vector2 hang=new Vector2(wall.point.x-side*(standingSize.x*.5f+.065f),top.point.y-.37f);
+            if(!ClearStandingAt(hang)||(SafeMotion(hang-p)-(hang-p)).sqrMagnitude>.0001f)return false;
             ledgeTarget=stand;ledgeSide=side;Hanging=true;Climbing=false;
-            body.position=new Vector2(wall.point.x-side*(standingSize.x*.5f+.065f),top.point.y-.37f);
+            body.position=hang;
             body.linearVelocity=Vector2.zero;body.gravityScale=0;WallSliding=false;airJumpUsed=false;airDashUsed=false;jumpBuffer=0;return true;
         }
         void TryGrapple()
@@ -320,16 +342,16 @@ namespace Eclipse
                 slideTime=Mathf.Max(0,slideTime-dt);
                 if(slideTime<=0&&CanStand()){Stand();return false;}
                 body.gravityScale=3;
-                body.linearVelocity=new Vector2(slideTime>0?facing*Mathf.Lerp(4f,10.8f,slideTime/.42f):axis*2.6f,body.linearVelocity.y);
+                SetSafeVelocity(new Vector2(slideTime>0?facing*Mathf.Lerp(4f,10.8f,slideTime/.42f):axis*2.6f,body.linearVelocity.y));
                 return true;
             }
             if(Grappling)
             {
                 jumpBuffer=0;dashBuffer=0;dashQueued=false;WallSliding=false;
                 grappleTime-=dt;Vector2 delta=grappleTarget-body.position;
-                if(grappleTime<=0||delta.magnitude<.8f||Physics2D.BoxCast(body.position,standingSize*.8f,0,delta.normalized,.32f,1<<0))
-                {grappleTime=0;if(grappleLine)grappleLine.enabled=false;body.gravityScale=3;body.linearVelocity=new Vector2(facing*3.5f,5.5f);airJumpUsed=false;airDashUsed=false;return true;}
-                body.gravityScale=0;body.linearVelocity=delta.normalized*17f;
+                if(grappleTime<=0||delta.magnitude<.8f||Physics2D.CapsuleCast(body.position,standingSize*.8f,CapsuleDirection2D.Vertical,0,delta.normalized,.32f,1<<0))
+                {grappleTime=0;if(grappleLine)grappleLine.enabled=false;body.gravityScale=3;SetSafeVelocity(new Vector2(facing*3.5f,5.5f));airJumpUsed=false;airDashUsed=false;return true;}
+                body.gravityScale=0;SetSafeVelocity(delta.normalized*17f);
                 if(grappleLine){grappleLine.SetPosition(0,transform.position);grappleLine.SetPosition(1,grappleTarget);}
                 return true;
             }
@@ -347,7 +369,8 @@ namespace Eclipse
                 ledgeTime-=dt;body.gravityScale=0;body.linearVelocity=Vector2.zero;
                 Vector2 p=body.position;
                 Vector2 target=p.y<ledgeTarget.y-.04f?new Vector2(p.x,ledgeTarget.y):ledgeTarget;
-                body.MovePosition(Vector2.MoveTowards(p,target,8.5f*dt));
+                Vector2 step=Vector2.MoveTowards(p,target,8.5f*dt)-p;
+                body.MovePosition(p+SafeMotion(step));
                 if(Vector2.Distance(p,ledgeTarget)<.09f||ledgeTime<=0)
                 {Climbing=false;ledgeLock=.35f;body.gravityScale=3;}
                 return true;

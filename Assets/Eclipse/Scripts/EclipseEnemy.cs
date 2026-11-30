@@ -41,7 +41,7 @@ namespace Eclipse
         AudioSource creatureAudio;
         BoxCollider2D creatureBox;
         int phase,summons;
-        float phaseTime,clock;
+        float phaseTime,clock,deathClock;
         bool concealed,hitOnce;
         Vector2 lockedPoint;
         SpriteRenderer[] illusions;
@@ -182,8 +182,10 @@ namespace Eclipse
             if(NewCreature)
             {
                 creatureArt=arena.GetComponent<EclipseCreatureArt>();if(!creatureArt)creatureArt=arena.gameObject.AddComponent<EclipseCreatureArt>();
-                visual.sprite=creatureArt.Frame(variant,0);visual.transform.localPosition=variant==9?new Vector3(0,.28f,0):Vector3.zero;
-                visual.transform.localScale=new Vector3(1.25f,1.25f,1);
+                visual.sprite=creatureArt.Frame(variant,0)??combat.EnemyIdle;
+                visual.transform.localPosition=Spectral?Vector3.zero:new Vector3(0,-collider.size.y*.5f,0);
+                float artScale=new[]{1.55f,1.60f,1.45f,1.65f,1.55f,1.60f,1.65f,1.65f,1.60f,1.55f}[variant-8];
+                visual.transform.localScale=new Vector3(artScale,artScale,1);
                 if(variant==9){burrowTell=DrawBar("Burrow warning",0,0,new Vector2(1.5f,.1f),new Color(1,.25f,.45f,.8f),13);burrowTell.enabled=false;}
                 creatureAudio=gameObject.AddComponent<AudioSource>();creatureAudio.playOnAwake=false;creatureAudio.spatialBlend=0;var existingAudio=owner.GetComponent<AudioSource>();if(existingAudio){creatureAudio.outputAudioMixerGroup=existingAudio.outputAudioMixerGroup;creatureAudio.volume=existingAudio.volume;}
             }
@@ -198,7 +200,7 @@ namespace Eclipse
             if(IsBoss){DrawBar("Stagger frame",0,1.95f,new Vector2(2.7f,.10f),new Color(.12f,.08f,.18f),14);poiseBar=DrawBar("Stagger meter",0,1.95f,new Vector2(0,.065f),new Color(.65f,.83f,1),15);marker=DrawBar("Slam warning",0,0,new Vector2(3.6f,.13f),new Color(1,.18f,.32f,.75f),16);marker.enabled=false;slamIcon=DrawIcon("Slam danger",WorldIcon.Warning,0,0,.55f,16);slamIcon.enabled=false;}
             for(int i=0;i<MaxHealth;i++)
             {
-                float spacing=IsBoss ? .15f:.27f;float x=(i-(MaxHealth-1)*.5f)*spacing;float y=IsBoss?1.75f:NewCreature?.80f:.97f;
+                float spacing=IsBoss ? .15f:.27f;float x=(i-(MaxHealth-1)*.5f)*spacing;float y=IsBoss?1.75f:NewCreature?1.16f:.97f;
                 DrawBar("Health frame",x,y,new Vector2(spacing*.92f,.105f),new Color(.10f,.02f,.05f),14);
                 bars[i]=DrawBar("Health pip",x,y,new Vector2(spacing*.74f,.065f),new Color(.96f,.24f,.39f),15);
             }
@@ -372,7 +374,17 @@ namespace Eclipse
             if(!visual)return;
             if(NewCreature)
             {
-                visual.flipX=direction<0;visual.sprite=creatureArt.Frame(variant,phase==1||variant==16&&phase==2?3:Mathf.FloorToInt(clock*7)%3);
+                if(!Alive)
+                {
+                    deathClock+=Time.deltaTime;float fade=Mathf.Clamp01(1-deathClock/.32f);
+                    visual.color=new Color(1,.35f,.45f,fade);
+                    visual.transform.localRotation=Quaternion.Euler(0,0,-direction*deathClock*65f);
+                    return;
+                }
+                bool attackPose=phase==1||phase==2&&(variant==8||variant==11||variant==12||variant==14||variant==15||variant==16)||phase==3&&(variant==9||variant==17);
+                bool moving=body.linearVelocity.sqrMagnitude>.12f||Spectral||variant==15&&phase==1;
+                int pose=flash>0?2:attackPose?3:moving?1+Mathf.FloorToInt(clock*(variant==12?10f:6f))%2:0;
+                visual.flipX=direction<0;visual.sprite=creatureArt.Frame(variant,pose)??combat.EnemyIdle;
                 visual.color=flash>0?new Color(1,.5f,.55f):phase==1?new Color(1,.72f,.66f):Color.white;
                 visual.transform.localRotation=Quaternion.Euler(0,0,variant==15&&phase==1?-direction*90:0);
                 if(variant==17&&phase==1)visual.color=new Color(1,1,1,Mathf.Max(.22f,phaseTime/.55f));
@@ -417,7 +429,7 @@ namespace Eclipse
             combat.Impact(damage>1 ? .9f:.45f);
             if(IsBoss&&!wasEnraged&&Enraged&&Alive)combat.DungeonNotice("THE WARDEN AWAKENS / PHASE II");
             if(NewCreature)Cue();else combat.EnemyHitSound();
-            if(Health==0){body.simulated=false;if(IsBoss){combat.DungeonNotice("WARDEN DEFEATED");visual.enabled=false;foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())renderer.enabled=false;GetComponent<BoxCollider2D>().enabled=false;}else Destroy(gameObject);return true;}
+            if(Health==0){body.simulated=false;if(IsBoss){combat.DungeonNotice("WARDEN DEFEATED");visual.enabled=false;foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())renderer.enabled=false;GetComponent<BoxCollider2D>().enabled=false;}else if(NewCreature){creatureBox.enabled=false;Mirage(false);foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())if(renderer!=visual)renderer.enabled=false;Destroy(gameObject,.34f);}else Destroy(gameObject);return true;}
             if(IsBoss)
             {
                 flash=.15f;
