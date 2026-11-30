@@ -28,7 +28,7 @@ namespace Eclipse
         public void LightCheckpoint(){if(checkpointBeacon)checkpointBeacon.color=new Color(.63f,1f,.85f);}
 
         SpriteRenderer exitGate,exitArch,entryArch;
-        float gateReveal, chestReveal;
+        float gateReveal;
         readonly List<SpriteRenderer> driftingDust=new List<SpriteRenderer>();
         readonly List<Vector2> dustOrigins=new List<Vector2>();
         readonly List<SpriteRenderer> fogLayers=new List<SpriteRenderer>();
@@ -234,6 +234,8 @@ namespace Eclipse
                 int y=route[0,2];
                 Slab(texture,1710,y-100,1755,y-58,stone,"Low arch / slide or jump");
             }
+            // Off-route alcove above the midpoint, reached by turning back from the stepping stone.
+            Slab(texture,2415,route[4,2]-150,2545,route[4,2]-105,stone,"Hidden reliquary alcove");
             checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.85f,new Vector2(.5f,1.1f),10);
             checkpointBeacon.color=new Color(.55f,.68f,1);
         }
@@ -307,9 +309,20 @@ namespace Eclipse
         }
         public void Focus(Transform actor){focus=actor;UpdateMasks();}
         public static Vector2 Pixel(float x,float y)=>new Vector2((x/1672f-.5f)*Width,Floor+(775-y)*Height/941f);
-        SpriteRenderer chestRenderer, rewardStar;
+        sealed class ChestView
+        {
+            public int id;
+            public Vector2 position;
+            public bool opened,claimed,needsLight,discovered;
+            public float reveal,starAge;
+            public SpriteRenderer box,reward;
+        }
+        readonly List<ChestView> chests=new List<ChestView>();
         Sprite chestClosed,chestOpen,starSprite;
-        float starAge;
+        public static Vector2 MainChestPixel=>new Vector2(95,520);
+        public static int SecretChestCount=>12;
+        public static int ChestStars(int id)=>id==0?1:id%3==0?2:1;
+        public static int ChestEnergy(int id)=>id==0?0:id%3==0?35:20;
         bool lanternActive;
         float lanternBlend;
         int roomIndex;
@@ -325,25 +338,84 @@ namespace Eclipse
             }
             if(memoryMarker)memoryMarker.enabled=reveal;
         }
-        public void ShowChest(bool opened,bool claimed)
+        public void ConfigureChests(int room,bool mainOpened,bool mainClaimed,int openedMask,int claimedMask)
         {
-            if(!chestRenderer)
+            var t=LoadLayer("BlackChestReward");
+            if(!t||t.width!=768||t.height!=256){Debug.LogWarning("Black chest artwork missing.");return;}
+            chestClosed=Sprite.Create(t,new Rect(0,0,256,256),new Vector2(.5f,16f/256f),90f,0,SpriteMeshType.FullRect);
+            chestOpen=Sprite.Create(t,new Rect(256,0,256,256),new Vector2(.5f,16f/256f),90f,0,SpriteMeshType.FullRect);
+            starSprite=Sprite.Create(t,new Rect(512,0,256,256),new Vector2(.5f,.5f),256f,0,SpriteMeshType.FullRect);
+            ownedSprites.Add(chestClosed);ownedSprites.Add(chestOpen);ownedSprites.Add(starSprite);
+            if(room==1)AddChest(0,MainChestPixel,false,mainOpened,mainClaimed);
+            int first=(room-1)*3+1;
+            var route=Route(room);
+            Vector2 high=room==1?new Vector2(680,530):room==2?new Vector2(665,480):room==3?new Vector2(1460,365):new Vector2(610,460);
+            AddSecret(first,high,false,openedMask,claimedMask);
+            AddSecret(first+1,new Vector2(2480,route[4,2]-150),false,openedMask,claimedMask);
+            AddSecret(first+2,new Vector2(2830,route[5,2]-125),true,openedMask,claimedMask);
+        }
+        void AddSecret(int id,Vector2 pixel,bool needsLight,int openedMask,int claimedMask)
+        {
+            int flag=1<<(id-1);
+            AddChest(id,pixel,needsLight,(openedMask&flag)!=0,(claimedMask&flag)!=0);
+        }
+        void AddChest(int id,Vector2 pixel,bool needsLight,bool opened,bool claimed)
+        {
+            Vector2 position=Pixel(pixel.x,pixel.y);
+            var c=new ChestView{id=id,position=position,opened=opened,claimed=claimed,needsLight=needsLight,discovered=opened};
+            c.box=Draw(id==0?"Moon Seal reliquary":"Hidden reliquary "+id,opened?chestOpen:chestClosed,position,new Vector2(.26f,.26f),2);
+            c.reward=Draw("Reliquary reward "+id,starSprite,position+Vector2.up*.65f,Vector2.one,16);
+            c.box.enabled=c.reward.enabled=false;
+            chests.Add(c);
+        }
+        public void SetChestState(int id,bool opened,bool claimed)
+        {
+            foreach(var c in chests)
             {
-                var t=LoadLayer("BlackChestReward");
-                if(!t||t.width!=768||t.height!=256){Debug.LogWarning("Black chest artwork missing.");return;}
-                chestClosed=Sprite.Create(t,new Rect(0,0,256,256),new Vector2(.5f,16f/256f),90f,0,SpriteMeshType.FullRect);
-                chestOpen=Sprite.Create(t,new Rect(256,0,256,256),new Vector2(.5f,16f/256f),90f,0,SpriteMeshType.FullRect);
-                starSprite=Sprite.Create(t,new Rect(512,0,256,256),new Vector2(.5f,.5f),256f,0,SpriteMeshType.FullRect);
-                ownedSprites.Add(chestClosed);ownedSprites.Add(chestOpen);ownedSprites.Add(starSprite);
-                chestRenderer=Draw("Black wooden treasure chest",chestClosed,Pixel(316,778),new Vector2(.26f,.26f),2);
-                rewardStar=Draw("Character exchange star",starSprite,Pixel(316,775)+Vector2.up*.65f,Vector2.one,16);
-                rewardStar.enabled=false;
+                if(c.id!=id)continue;
+                if(opened&&!c.opened)c.starAge=0;
+                c.opened=opened;c.claimed=claimed;c.discovered|=opened;
+                c.box.sprite=opened?chestOpen:chestClosed;
+                if(claimed)c.reward.enabled=false;
+                break;
             }
-            chestRenderer.sprite=opened?chestOpen:chestClosed;
-            chestRenderer.enabled=chestReveal>.01f;
-            bool reveal=opened&&!claimed;
-            if(reveal&&!rewardStar.enabled)starAge=0;
-            rewardStar.enabled=reveal;
+        }
+        bool ChestInSight(ChestView c,float distance)
+        {
+            return focus&&Vector2.Distance(focus.position,c.position+Vector2.up*.4f)<distance
+                &&!Physics2D.Linecast(focus.position,c.position+Vector2.up*.4f,1<<0);
+        }
+        public int NearbyChest()
+        {
+            foreach(var c in chests)
+                if(!c.claimed&&c.discovered&&ChestInSight(c,1.35f))return c.id;
+            return -1;
+        }
+        public bool NearbySealedChest()
+        {
+            foreach(var c in chests)
+                if(c.needsLight&&!c.discovered&&ChestInSight(c,1.3f))return true;
+            return false;
+        }
+        void UpdateChests()
+        {
+            foreach(var c in chests)
+            {
+                if(!c.discovered&&ChestInSight(c,c.needsLight?2.15f:1.85f)&&(!c.needsLight||lanternActive))c.discovered=true;
+                float target=c.discovered&&ChestInSight(c,2.8f)?1:0;
+                c.reveal=Mathf.MoveTowards(c.reveal,target,Time.deltaTime*5f);
+                c.box.enabled=c.reveal>.01f;c.box.color=new Color(1,1,1,c.reveal);
+                c.reward.enabled=c.opened&&!c.claimed&&c.reveal>.01f;
+                if(c.reward.enabled)
+                {
+                    c.starAge+=Time.deltaTime;
+                    float rise=Mathf.SmoothStep(0,1,Mathf.Clamp01(c.starAge/.65f));
+                    c.reward.transform.position=c.position+Vector2.up*(.6f+rise*.65f+Mathf.Sin(c.starAge*3)*.10f);
+                    float size=.46f+.06f*Mathf.Sin(c.starAge*4);
+                    c.reward.transform.localScale=new Vector3(size,size,1);
+                    c.reward.color=new Color(1,1,1,Mathf.Clamp01(c.starAge*4)*c.reveal);
+                }
+            }
         }
         void Solid(string label,params Vector2[] pixels)
         {
@@ -380,15 +452,7 @@ namespace Eclipse
             if(view && skyLayer) skyLayer.position=new Vector3(skyOrigin.x+view.transform.position.x*.24f,skyOrigin.y+(view.transform.position.y-skyOrigin.y)*.20f,0);
             for(int i=0;i<fogLayers.Count;i++){var sr=fogLayers[i];if(sr)sr.transform.position=fogOrigins[i]+new Vector2(Mathf.Sin(Time.time*.17f+i)*2.1f,Mathf.Sin(Time.time*.23f+i)*.35f);}
             for(int i=0;i<driftingDust.Count;i++){var sr=driftingDust[i];if(!sr)continue;float t=Time.time*.48f+i*1.7f;sr.transform.position=dustOrigins[i]+new Vector2(Mathf.Sin(t)*.48f,Mathf.Cos(t*.7f)*.30f);sr.color=new Color(1,1,1,.38f+.22f*Mathf.Sin(t));}
-            if(rewardStar&&rewardStar.enabled)
-            {
-                starAge+=Time.deltaTime;
-                float rise=Mathf.SmoothStep(0,1,Mathf.Clamp01(starAge/.65f));
-                rewardStar.transform.position=Pixel(316,775)+Vector2.up*( .60f+rise*.65f+Mathf.Sin(starAge*3)*.10f);
-                float size=.46f+.06f*Mathf.Sin(starAge*4);
-                rewardStar.transform.localScale=new Vector3(size,size,1);
-                rewardStar.color=new Color(1,1,1,Mathf.Clamp01(starAge*4)*chestReveal);
-            }
+            if(focus)UpdateChests();
             lanternBlend=Mathf.MoveTowards(lanternBlend,lanternActive?1f:0f,Time.deltaTime*4f);
             if(memoryMarker&&memoryMarker.enabled)memoryMarker.transform.position=MemoryPoint+Vector2.up*(.55f+.09f*Mathf.Sin(Time.time*3f));
             UpdateMasks();
@@ -397,7 +461,6 @@ namespace Eclipse
         {
             if(!view||!focus)return;
             if(exitGate){float target=Vector2.Distance(focus.position,exitGate.transform.position)<4.0f?1:0;gateReveal=Mathf.MoveTowards(gateReveal,target,Time.deltaTime*3f);exitGate.enabled=gateReveal>.01f;exitGate.color=new Color(1,1,1,gateReveal);if(exitArch){exitArch.enabled=exitGate.enabled;exitArch.color=exitGate.color;}}
-            if(chestRenderer){float target=Vector2.Distance(focus.position,chestRenderer.transform.position)<2.8f?1:0;chestReveal=Mathf.MoveTowards(chestReveal,target,Time.deltaTime*4f);chestRenderer.enabled=chestReveal>.01f;chestRenderer.color=new Color(1,1,1,chestReveal);}
             darkness.position=new Vector3(focus.position.x,focus.position.y+.30f,0);
             float h=view.orthographicSize*2;
             float w=h*view.aspect;
