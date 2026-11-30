@@ -626,7 +626,7 @@ namespace Eclipse
             if(tab==1){FieldNotes();return;}
             string[] keys={
                 "MenuPoster","CrimsonForestArtwork","CrimsonForestSky","CrimsonShrine",
-                "EclipseRoomPaintings","EclipseRuinsDecor",
+                "EclipseRoomPaintings","EclipseRuinsDecor","CrimsonForestHD","RuinedShrineHD","DrownedAqueductHD","SilentArchiveHD","ForsakenVillageHD","MirrorCavernsHD","EclipseCitadelHD",
                 "NoaAnimation","NoaAttacks","NoaSwordCombo","NoaAxeCombo",
                 "NoaBowCombo","NoaStarCombo","NoaScytheCombo","CombatSprites",
                 "CrowFlight","OpenedChest","BlackChestReward",

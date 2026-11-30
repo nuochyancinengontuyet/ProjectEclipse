@@ -55,7 +55,7 @@ namespace Eclipse
         Color roomDetailColor;
         Camera view;
         Transform focus, darkness, edgeShade, skyLayer;
-        Vector2 skyOrigin;
+        float skyAspect=16f/9f;
         Material material;
         Sprite artSprite;
         readonly List<Sprite> ownedSprites=new List<Sprite>();
@@ -71,16 +71,16 @@ namespace Eclipse
 
             var spot=MakeMask(256,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
-                float a=Mathf.SmoothStep(0,.86f,Mathf.Clamp01((r-.08f)/.42f));
-                return new Color(.018f,.004f,.013f,a*.78f);
+                float a=Mathf.SmoothStep(0,.45f,Mathf.Clamp01((r-.12f)/.56f));
+                return new Color(.025f,.015f,.035f,a*.58f);
             });
             darkness=Draw("Player-centered darkness",spot,Vector2.zero,new Vector2(18,15),25).transform;
             var frame=MakeMask(256,(u,v)=>{
-                float vertical=Mathf.SmoothStep(0,.99f,Mathf.Clamp01((Mathf.Abs(v)-.49f)/.48f));
-                float side=Mathf.SmoothStep(0,.55f,Mathf.Clamp01((Mathf.Abs(u)-.75f)/.25f));
-                return new Color(0,0,0,1-(1-vertical)*(1-side));
+                float vertical=Mathf.SmoothStep(0,.18f,Mathf.Clamp01((Mathf.Abs(v)-.60f)/.40f));
+                float side=Mathf.SmoothStep(0,.12f,Mathf.Clamp01((Mathf.Abs(u)-.80f)/.20f));
+                return new Color(.035f,.018f,.045f,1-(1-vertical)*(1-side));
             });
-            edgeShade=Draw("Black cinematic frame",frame,Vector2.zero,Vector2.one,26).transform;
+            edgeShade=Draw("Soft cinematic vignette",frame,Vector2.zero,Vector2.one,26).transform;
         }
         // Original modular ruins: the painted silhouettes and colliders share the same coordinates.
         void BuildArchitecture(int room)
@@ -94,8 +94,23 @@ namespace Eclipse
                 return Color.Lerp(new Color(.025f,.018f,.045f),dusk,Mathf.Clamp01(.16f+glow*.75f+mist));
             });
             Draw("Atmospheric gradient",backdrop,Pixel(EndPixel*.5f,(941+SkyTopPixel)*.5f),new Vector2(EndPixel/1672f*Width,(941-SkyTopPixel)*Height/941f),-40);
-            var painting=LoadLayer("EclipseRoomPaintings");
-            if(painting&&painting.width%2==0&&painting.height%2==0){int w=painting.width/2,h=painting.height/2;var bg=Sprite.Create(painting,new Rect(((room-1)%2)*w,(1-((room-1)/2)%2)*h,w,h),new Vector2(.5f,.5f),w);ownedSprites.Add(bg);skyOrigin=Pixel(activeEnd*.5f,470);skyLayer=Draw("Painted gothic room",bg,skyOrigin,new Vector2((RightBound-LeftBound)*1.38f,(RightBound-LeftBound)*1.38f*h/w),-39).transform;}
+            string[] panoramaNames={"CrimsonForestHD","RuinedShrineHD","DrownedAqueductHD","SilentArchiveHD","ForsakenVillageHD","MirrorCavernsHD","EclipseCitadelHD"};
+            var painting=LoadLayer(panoramaNames[Mathf.Clamp(room-1,0,panoramaNames.Length-1)]);
+            Rect paintRect;
+            if(painting)paintRect=new Rect(0,0,painting.width,painting.height);
+            else
+            {
+                painting=LoadLayer("EclipseRoomPaintings");
+                int w=painting?painting.width/2:0,h=painting?painting.height/2:0;
+                paintRect=new Rect(((room-1)%2)*w,(1-((room-1)/2)%2)*h,w,h);
+            }
+            if(painting&&paintRect.width>0&&paintRect.height>0)
+            {
+                var bg=Sprite.Create(painting,paintRect,new Vector2(.5f,.5f),paintRect.width,0,SpriteMeshType.FullRect);
+                ownedSprites.Add(bg);skyAspect=paintRect.width/paintRect.height;
+                skyLayer=Draw("Full-coverage painted panorama",bg,Vector2.zero,Vector2.one,-39).transform;
+                UpdatePanorama();
+            }
             var moon=MakeMask(128,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
                 float ring=Mathf.Clamp01(1-Mathf.Abs(r-.63f)*18f);
@@ -553,13 +568,29 @@ namespace Eclipse
             ownedTextures.Add(t);ownedSprites.Add(s);return s;
         }
         void LateUpdate(){
-            if(view && skyLayer) skyLayer.position=new Vector3(skyOrigin.x+view.transform.position.x*.24f,skyOrigin.y+(view.transform.position.y-skyOrigin.y)*.20f,0);
+            UpdatePanorama();
             for(int i=0;i<fogLayers.Count;i++){var sr=fogLayers[i];if(sr)sr.transform.position=fogOrigins[i]+new Vector2(Mathf.Sin(Time.time*.17f+i)*2.1f,Mathf.Sin(Time.time*.23f+i)*.35f);}
             for(int i=0;i<driftingDust.Count;i++){var sr=driftingDust[i];if(!sr)continue;float t=Time.time*.48f+i*1.7f;sr.transform.position=dustOrigins[i]+new Vector2(Mathf.Sin(t)*.48f,Mathf.Cos(t*.7f)*.30f);sr.color=new Color(1,1,1,.38f+.22f*Mathf.Sin(t));}
             if(focus)UpdateChests();
             lanternBlend=Mathf.MoveTowards(lanternBlend,lanternActive?1f:0f,Time.deltaTime*4f);
             if(memoryMarker&&memoryMarker.enabled)memoryMarker.transform.position=MemoryPoint+Vector2.up*(.55f+.09f*Mathf.Sin(Time.time*3f));
             UpdateMasks();
+        }
+        // Cover the entire viewport, including during camera shakes, zoom and aspect-ratio changes.
+        // Use the image's true aspect ratio once; Sprite.Create already incorporates it.
+        void UpdatePanorama()
+        {
+            if(!view||!skyLayer)return;
+            float h=view.orthographicSize*2f,w=h*view.aspect;
+            float width=Mathf.Max(w*1.22f,h*skyAspect*1.22f);
+            float height=width/skyAspect;
+            float xProgress=Mathf.InverseLerp(LeftBound,RightBound,view.transform.position.x);
+            float yProgress=Mathf.InverseLerp(Pixel(0,1000).y,Pixel(0,SkyTopPixel).y,view.transform.position.y);
+            // Limited parallax travel uses only overscan, so no image edge can enter the camera view.
+            float shiftX=(.5f-xProgress)*(width-w)*.82f;
+            float shiftY=(.5f-yProgress)*(height-h)*.82f;
+            skyLayer.position=new Vector3(view.transform.position.x+shiftX,view.transform.position.y+shiftY,0);
+            skyLayer.localScale=new Vector3(width,width,1);
         }
         void UpdateMasks()
         {
