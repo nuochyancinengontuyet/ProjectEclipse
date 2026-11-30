@@ -13,8 +13,8 @@ namespace Eclipse
         Sprite[] attacks, swordCombo, starCombo,axeCombo,bowCombo,scytheCombo;
         Texture2D swordComboSheet, starComboSheet,axeSheet,bowSheet,scytheSheet;
         public const float VisualScale=2f;
-        Sprite[] poses,lilyCombat,lilyExtra,noaSignature;
-        Texture2D lilyCombatSheet,lilyExtraSheet,noaSignatureSheet;
+        Sprite[] poses,lilyCombat,lilyExtra,lilyGrace,noaSignature;
+        Texture2D lilyCombatSheet,lilyExtraSheet,lilyGraceSheet,noaSignatureSheet;
         bool lily;
         SpriteRenderer visual,heldLantern,solarWard;
         Texture2D wardTexture;
@@ -33,8 +33,8 @@ namespace Eclipse
             if(heldLantern){heldLantern.gameObject.SetActive(false);Destroy(heldLantern.gameObject);}
             if(solarWard){solarWard.gameObject.SetActive(false);Destroy(solarWard.gameObject);}
             Release();echoes.Clear();
-            visual=null;heldLantern=null;solarWard=null;poses=null;attacks=null;swordCombo=null;starCombo=null;axeCombo=null;bowCombo=null;scytheCombo=null;lilyCombat=null;lilyExtra=null;noaSignature=null;
-            sheet=blinkTexture=attackSheet=swordComboSheet=starComboSheet=axeSheet=bowSheet=scytheSheet=lilyCombatSheet=lilyExtraSheet=noaSignatureSheet=wardTexture=heldAtlas=null;
+            visual=null;heldLantern=null;solarWard=null;poses=null;attacks=null;swordCombo=null;starCombo=null;axeCombo=null;bowCombo=null;scytheCombo=null;lilyCombat=null;lilyExtra=null;lilyGrace=null;noaSignature=null;
+            sheet=blinkTexture=attackSheet=swordComboSheet=starComboSheet=axeSheet=bowSheet=scytheSheet=lilyCombatSheet=lilyExtraSheet=lilyGraceSheet=noaSignatureSheet=wardTexture=heldAtlas=null;
             wardSprite=heldSprite=null;
             Motion.Play(NoaPose.Idle,0);
             if(!Build(shared))Debug.LogError("Unable to load character sprite atlas.");
@@ -83,6 +83,7 @@ namespace Eclipse
             {
                 lilyCombat=LoadCombo("LilyCombat",out lilyCombatSheet,5);
                 lilyExtra=LoadCombo("LilyExtra",out lilyExtraSheet,2);
+                lilyGrace=LoadCombo("LilyGrace",out lilyGraceSheet,2);
                 swordCombo=LoadCombo("LilySwordCombo",out swordComboSheet);
                 starCombo=LoadCombo("LilyStarCombo",out starComboSheet);
                 axeCombo=LoadCombo("LilyAxeCombo",out axeSheet,5);
@@ -202,12 +203,14 @@ namespace Eclipse
                 visual.sprite=lilyCombat[((int)w-1)*4+combat.PoseFrame];
                 unique=true;
             }
+            else if(lily&&lilyGrace!=null&&(Motion.State==NoaPose.WallSlide||Motion.State==NoaPose.Hang))visual.sprite=lilyGrace[Mathf.FloorToInt(Motion.Age*5f)%4];
+            else if(lily&&lilyGrace!=null&&Motion.State==NoaPose.Pickup)visual.sprite=lilyGrace[4+Mathf.Clamp(Mathf.FloorToInt(Motion.Age/.36f*4),0,3)];
             else if(lily&&lilyExtra!=null&&LilyExtraFrame(Motion.State)>=0)visual.sprite=lilyExtra[LilyExtraFrame(Motion.State)];
             else if(Motion.State==NoaPose.DrawBow&&bowCombo!=null)visual.sprite=bowCombo[12+Mathf.Min(1,Mathf.FloorToInt(combat.BowCharge*2))];
             else if(unique)visual.sprite=combo[row*4+combat.PoseFrame];
             else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,combat.PoseFrame)];
             else visual.sprite=poses[lily?LilyMotionFrame(Motion.State,next):next];
-            visual.flipX=(attacking?combat.AttackFacing:player.WallSliding?-player.WallDir:player.Facing)<0;
+            visual.flipX=(attacking?combat.AttackFacing:player.WallSliding?(lily&&lilyGrace!=null?player.WallDir:-player.WallDir):player.Facing)<0;
             if(solarWard){solarWard.enabled=combat.ShieldRemaining>0;solarWard.transform.localScale=Vector3.one*(1.18f+.035f*Mathf.Sin(Time.time*6));solarWard.transform.localRotation=Quaternion.Euler(0,0,Time.time*26);solarWard.color=new Color(1f,1f,1f,.60f+.22f*Mathf.Sin(Time.time*5));}
             if(heldLantern){heldLantern.enabled=combat&&combat.Weapon==EclipseWeapon.Lantern;float side=player.Facing;heldLantern.transform.localPosition=new Vector3(side*.48f,.02f+Mathf.Sin(Time.time*7)*.045f,0);heldLantern.transform.localScale=Vector3.one*.83f;heldLantern.flipX=side<0;}
             float attackTilt=(!unique||lily)&&attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
@@ -226,13 +229,13 @@ namespace Eclipse
                     targetCompression=Mathf.Abs(intent)<.1f&&moving?.08f:player.Sprinting?.06f:0;
                 }
             }
-            targetCompression+=Motion.Compression;
+            targetCompression+=lily&&lilyGrace!=null&&Motion.State==NoaPose.Pickup?0:Motion.Compression;
             switch(Motion.State)
             {
                 case NoaPose.Death:targetLean=lily?0:player.Facing*72;break;
                 case NoaPose.Stun:case NoaPose.Knockback:targetLean=player.Facing*22;break;
                 case NoaPose.Knockdown:targetLean=player.Facing*45;break;
-                case NoaPose.OpenChest:case NoaPose.Pickup:targetLean=-player.Facing*12;break;
+                case NoaPose.OpenChest:case NoaPose.Pickup:targetLean=lily&&Motion.State==NoaPose.Pickup?0:-player.Facing*12;break;
                 case NoaPose.Rest:targetLean=-player.Facing*5;break;
             }
             moveLean=Mathf.Lerp(moveLean,targetLean,Mathf.Clamp01(dt*15f));
@@ -305,8 +308,8 @@ namespace Eclipse
         {
             foreach(var echo in echoes)if(echo.renderer)Destroy(echo.renderer.gameObject);
             if(poses!=null)foreach(var pose in new HashSet<Sprite>(poses))if(pose)Destroy(pose);
-            foreach(var frames in new[]{lilyCombat,lilyExtra,noaSignature})if(frames!=null)foreach(var sprite in frames)if(sprite)Destroy(sprite);
-            if(noaSignatureSheet)Destroy(noaSignatureSheet);if(lilyCombatSheet)Destroy(lilyCombatSheet);if(lilyExtraSheet)Destroy(lilyExtraSheet);
+            foreach(var frames in new[]{lilyCombat,lilyExtra,lilyGrace,noaSignature})if(frames!=null)foreach(var sprite in frames)if(sprite)Destroy(sprite);
+            if(noaSignatureSheet)Destroy(noaSignatureSheet);if(lilyCombatSheet)Destroy(lilyCombatSheet);if(lilyExtraSheet)Destroy(lilyExtraSheet);if(lilyGraceSheet)Destroy(lilyGraceSheet);
             if(attacks!=null)foreach(var pose in attacks)if(pose)Destroy(pose);
             if(swordCombo!=null)foreach(var sprite in swordCombo)if(sprite)Destroy(sprite);
             if(starCombo!=null)foreach(var sprite in starCombo)if(sprite)Destroy(sprite);

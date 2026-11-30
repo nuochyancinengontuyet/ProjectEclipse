@@ -13,7 +13,7 @@ namespace Eclipse
             Blue=new Color32(77,102,175,255), Paper=new Color32(249,245,243,255);
         Page page, next;
         PrototypeRoom room;
-        Texture2D homePoster, lilyHomePoster, lilyGreyPoster;
+        Texture2D homePoster, lilyHomePoster, lilyGreyPoster, lilySelectionPoster;
         Texture2D poster, greyPoster, softPoster, strip, cursor;
         readonly List<Texture2D> owned=new List<Texture2D>();
         readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
@@ -56,6 +56,13 @@ namespace Eclipse
                 lilyHomePoster.Apply();lilyHomePoster.filterMode=FilterMode.Bilinear;lilyHomePoster.wrapMode=TextureWrapMode.Clamp;
                 owned.Add(lilyHomePoster);lilyGreyPoster=CopyTint(lilyHomePoster);
                 gallery["LilyArtwork"]=lilyArtwork;
+                // Character cards use the same 380 x 230 composition, with a portrait crop
+                // anchored at the top so Lily's face is not lost in a landscape frame.
+                int cardHeight=Mathf.Min(lilyArtwork.height,Mathf.RoundToInt(lilyArtwork.width*230f/380f));
+                lilySelectionPoster=new Texture2D(lilyArtwork.width,cardHeight,TextureFormat.RGBA32,false);
+                lilySelectionPoster.SetPixels(lilyArtwork.GetPixels(0,lilyArtwork.height-cardHeight,lilyArtwork.width,cardHeight));
+                lilySelectionPoster.Apply();lilySelectionPoster.filterMode=FilterMode.Bilinear;lilySelectionPoster.wrapMode=TextureWrapMode.Clamp;
+                owned.Add(lilySelectionPoster);
             }
             if(homePoster)greyPoster=CopyTint(homePoster);
             strip=new Texture2D(128,1,TextureFormat.RGBA32,false);
@@ -597,7 +604,7 @@ namespace Eclipse
                 bool selected=chosenHero==hero;
                 Fill(new Rect(rect.x-2,rect.y-2,rect.width+4,rect.height+4),selected?Salmon:Paper*.38f);
                 Fill(rect,Navy);
-                Image(new Rect(rect.x,rect.y,rect.width,230),Gallery(i==0?"MenuPoster":"LilyArtwork"),ScaleMode.ScaleToFit);
+                Image(new Rect(rect.x,rect.y,rect.width,230),i==0?Gallery("MenuPoster"):lilySelectionPoster?lilySelectionPoster:Gallery("LilyArtwork"),ScaleMode.ScaleAndCrop);
                 Text(new Rect(rect.x+12,rect.y+231,rect.width-24,34),hero.ToString().ToUpperInvariant(),26,Paper,true,TextAnchor.MiddleCenter);
                 Text(new Rect(rect.x+12,rect.y+266,rect.width-24,25),i==0?"CRIMSON ECLIPSE / Burst damage":"SOLAR BLOOM / Damage + ward",16,i==0?Salmon:new Color(1f,.82f,.3f),true,TextAnchor.MiddleCenter);
                 Text(new Rect(rect.x+12,rect.y+291,rect.width-24,25),"30% energy / "+(i==0?"12s":"15s")+" cooldown",14,Paper,false,TextAnchor.MiddleCenter);
@@ -623,7 +630,7 @@ namespace Eclipse
                 "NoaAnimation","NoaAttacks","NoaSwordCombo","NoaAxeCombo",
                 "NoaBowCombo","NoaStarCombo","NoaScytheCombo","CombatSprites",
                 "CrowFlight","OpenedChest","BlackChestReward",
-                "EclipseEquipmentIcons","EclipseWorldIcons","LilyArtwork","LilyAnimation","LilyCombat","LilyExtra","LilySwordCombo","LilyStarCombo","LilyAxeCombo","LilyBowCombo","LilyScytheCombo","NoaSignature"
+                "EclipseEquipmentIcons","EclipseWorldIcons","LilyArtwork","LilyAnimation","LilyCombat","LilyExtra","LilyGrace","LilySwordCombo","LilyStarCombo","LilyAxeCombo","LilyBowCombo","LilyScytheCombo","NoaSignature"
             };
             int pages=Mathf.Max(1,Mathf.CeilToInt(keys.Length/6f));
             galleryPage=Mathf.Clamp(galleryPage,0,pages-1);

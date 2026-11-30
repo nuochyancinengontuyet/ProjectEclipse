@@ -355,7 +355,7 @@ namespace Eclipse
         public void ShowPose(NoaPose pose,float duration)
         {
             var art=GetComponent<EclipseSpriteCharacter>();
-            if(art)art.Motion.Play(pose,duration);
+            if(art){var combat=GetComponent<EclipseCombat>();art.Motion.Play(pose,pose==NoaPose.Pickup&&combat&&combat.IsLily?.36f:duration);}
         }
         public void RespawnAfterDeath()
         {
