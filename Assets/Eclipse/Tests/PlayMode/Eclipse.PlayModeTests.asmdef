@@ -1,0 +1,5 @@
+{
+  "name": "Eclipse.PlayModeTests",
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}
