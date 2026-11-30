@@ -55,7 +55,7 @@ namespace Eclipse
         void Walk(float speed)
         {
             if((direction<0&&body.position.x<=minX)||(direction>0&&body.position.x>=maxX)
-                ||!Physics2D.Raycast(body.position+Vector2.right*direction*.52f,Vector2.down,1.05f,1<<0)
+                ||!Physics2D.Raycast(body.position+Vector2.right*direction*.52f,Vector2.down,1.05f,EclipsePlayer.WalkableMask)
                 ||Physics2D.Raycast(body.position,Vector2.right*direction,.55f,1<<0))speed=0;
             body.linearVelocity=new Vector2(direction*speed,body.linearVelocity.y);
         }
@@ -67,7 +67,7 @@ namespace Eclipse
         void Hide(bool value)
         {
             concealed=value;creatureBox.enabled=!value;visual.enabled=!value;
-            if(!value){var playerBox=combat.GetComponent<BoxCollider2D>();if(playerBox)Physics2D.IgnoreCollision(creatureBox,playerBox);}
+            if(!value){var playerBox=combat.GetComponent<CapsuleCollider2D>();if(playerBox)Physics2D.IgnoreCollision(creatureBox,playerBox);}
             body.gravityScale=value||Spectral?0:3;
             foreach(var r in GetComponentsInChildren<SpriteRenderer>())if(r!=visual&&r!=burrowTell)r.enabled=!value;
             if(!value)for(int i=0;i<bars.Length;i++)bars[i].enabled=i<Health;
@@ -75,7 +75,7 @@ namespace Eclipse
         bool SafePoint(float x,out Vector2 p)
         {
             x=Mathf.Clamp(x,minX,maxX);
-            var ground=Physics2D.Raycast(new Vector2(x,home.y+1.3f),Vector2.down,3.5f,1<<0);
+            var ground=Physics2D.Raycast(new Vector2(x,home.y+1.3f),Vector2.down,3.5f,EclipsePlayer.WalkableMask);
             p=ground?ground.point+Vector2.up*(creatureBox.size.y*.5f+.06f):home;
             return ground&&!Physics2D.OverlapBox(p,creatureBox.size*.92f,0,1<<0);
         }
@@ -170,7 +170,7 @@ namespace Eclipse
                 collider.size=silhouettes[variant-8];
                 if(!Spectral){transform.position+=Vector3.up*(collider.size.y*.5f-.36f);home=transform.position;}
             }
-            creatureBox=collider;var playerCollider=owner.GetComponent<BoxCollider2D>();
+            creatureBox=collider;var playerCollider=owner.GetComponent<CapsuleCollider2D>();
             if(playerCollider)Physics2D.IgnoreCollision(collider,playerCollider);
             body=gameObject.AddComponent<Rigidbody2D>();body.gravityScale=Flying||Spectral?0:3;body.freezeRotation=true;
             body.collisionDetectionMode=CollisionDetectionMode2D.Continuous;body.interpolation=RigidbodyInterpolation2D.Interpolate;
@@ -241,7 +241,7 @@ namespace Eclipse
             {
                 lungeTime-=dt;
                 bool wall=(body.position.x<=minX&&attackDirection<0)||(body.position.x>=maxX&&attackDirection>0);
-                if(Charger&&!Physics2D.Raycast(body.position+Vector2.right*attackDirection*.65f,Vector2.down,1.1f,1<<0))wall=true;
+                if(Charger&&!Physics2D.Raycast(body.position+Vector2.right*attackDirection*.65f,Vector2.down,1.1f,EclipsePlayer.WalkableMask))wall=true;
                 body.linearVelocity=new Vector2(wall?0:attackDirection*(Charger?10f:Enraged?8f:6f),body.linearVelocity.y);
                 if(Mathf.Abs(delta.x)<1.45f&&Mathf.Abs(delta.y)<1.25f&&!Physics2D.Linecast(body.position,combat.transform.position,1<<0))combat.Damage(attackDirection,this);
                 if(lungeTime<=0||wall){lunging=false;recovery=Enraged ? .40f:.70f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);}
@@ -279,13 +279,13 @@ namespace Eclipse
             float speed=nearby?(IsBoss?(Enraged?3.8f:2.6f):MaxHealth>3?2.8f:2.1f):1.05f;
             if((body.position.x<minX&&direction<0)||(body.position.x>maxX&&direction>0))speed=0;
             Vector2 edge=body.position+new Vector2(direction*(IsBoss ? .85f:.54f),0);
-            bool hasGround=Physics2D.Raycast(edge,Vector2.down,IsBoss?1.45f:1.0f,1<<0);if(!hasGround&&Mathf.Abs(body.linearVelocity.y)<.15f){if(!nearby)direction=-direction;speed=0;}
+            bool hasGround=Physics2D.Raycast(edge,Vector2.down,IsBoss?1.45f:1.0f,EclipsePlayer.WalkableMask);if(!hasGround&&Mathf.Abs(body.linearVelocity.y)<.15f){if(!nearby)direction=-direction;speed=0;}
             body.linearVelocity=new Vector2(direction*speed,body.linearVelocity.y);
         }
         void BeginSlam()
         {
             pattern++;slamX=Mathf.Clamp(combat.transform.position.x,minX+.8f,maxX-.8f);
-            var ground=Physics2D.Raycast(new Vector2(slamX,body.position.y+1f),Vector2.down,5f,1<<0);
+            var ground=Physics2D.Raycast(new Vector2(slamX,body.position.y+1f),Vector2.down,5f,EclipsePlayer.WalkableMask);
             if(!ground){recovery=.6f;return;}
             target=ground.point;slam=1;slamTime=.60f;marker.enabled=true;marker.transform.position=target+Vector2.up*.07f;
             combat.EnemyAttackSound();body.linearVelocity=new Vector2(0,body.linearVelocity.y);
@@ -305,7 +305,7 @@ namespace Eclipse
             }
             else
             {
-                var ground=Physics2D.Raycast(body.position,Vector2.down,.83f,1<<0);
+                var ground=Physics2D.Raycast(body.position,Vector2.down,.83f,EclipsePlayer.WalkableMask);
                 if(ground){arena.WardenImpact(new Vector2(body.position.x,ground.point.y));combat.Impact(.9f);body.linearVelocity=Vector2.zero;slamTime=0;}
                 if(slamTime<=0){slam=0;marker.enabled=false;recovery=Enraged?.65f:1f;}
             }
@@ -346,7 +346,7 @@ namespace Eclipse
             {
                 hopTime-=dt;
                 if(!Physics2D.Linecast(body.position,combat.transform.position,1<<0)&&delta.magnitude<.90f)combat.Damage(attackDirection,this);
-                bool landed=hopTime<.45f&&body.linearVelocity.y<=0&&Physics2D.Raycast(body.position,Vector2.down,.50f,1<<0);
+                bool landed=hopTime<.45f&&body.linearVelocity.y<=0&&Physics2D.Raycast(body.position,Vector2.down,.50f,EclipsePlayer.WalkableMask);
                 if(landed||hopTime<=0){hopping=false;recovery=1.1f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);}
                 return;
             }
@@ -363,7 +363,7 @@ namespace Eclipse
             }
             body.linearVelocity=new Vector2(0,body.linearVelocity.y);
             if(recovery>0||delta.magnitude>4.5f||Physics2D.Linecast(body.position,combat.transform.position,1<<0))return;
-            if(!Physics2D.Raycast(body.position,Vector2.down,.60f,1<<0))return;
+            if(!Physics2D.Raycast(body.position,Vector2.down,.60f,EclipsePlayer.WalkableMask))return;
             direction=delta.x>=0?1:-1;attackDirection=direction;target=combat.transform.position;
             attacking=true;windup=.5f;combat.EnemyAttackSound();
         }

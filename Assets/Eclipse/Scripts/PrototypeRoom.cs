@@ -54,7 +54,7 @@ namespace Eclipse
             var camera = new GameObject("Camera").AddComponent<Camera>();
             camera.tag = "MainCamera";
             camera.orthographic = true;
-            camera.orthographicSize = 4.55f;
+            camera.orthographicSize = 5.25f;
             view=camera;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.025f, 0.005f, 0.015f);
@@ -69,8 +69,8 @@ namespace Eclipse
             sr.drawMode = SpriteDrawMode.Simple;
             actor.transform.localScale = Vector3.one;
             sr.enabled = false;
-            var box = actor.AddComponent<BoxCollider2D>();
-            box.size = new Vector2(0.48f, 1.64f);
+            var box = actor.AddComponent<CapsuleCollider2D>();
+            box.size = new Vector2(EclipsePlayer.BodyWidth, EclipsePlayer.BodyHeight);
             var frictionless = new PhysicsMaterial2D("Noa - low friction") {friction=0,bounciness=0};
             box.sharedMaterial=frictionless;
             var body = actor.AddComponent<Rigidbody2D>();
@@ -148,7 +148,7 @@ namespace Eclipse
                 resume?PlayerPrefs.GetInt("Eclipse.Health",10):10,resume&&PlayerPrefs.GetInt("Eclipse.Axe",0)==1,resume&&PlayerPrefs.GetInt("Eclipse.Bow",0)==1,resume&&PlayerPrefs.GetInt("Eclipse.Scythe",0)==1,resume?PlayerPrefs.GetInt("Eclipse.Energy",0):0);
             roomRoot.SetActive(false);Destroy(roomRoot);
             BuildRoom(number);
-            Vector2 spawn=GatePosition(EclipseIllustratedLevel.EntryPixel(number))+Vector2.up*1.01f;
+            Vector2 spawn=GatePosition(EclipseIllustratedLevel.EntryPixel(number))+Vector2.up*EclipsePlayer.SpawnLift;
             player.SetCheckpoint(spawn);level.Focus(player.transform);follow.SnapNextFrame();
             SetMenuPaused(false);SaveProgress();
         }
@@ -231,7 +231,7 @@ namespace Eclipse
             Vector2 checkpoint=EclipseIllustratedLevel.CheckpointPixel(roomNumber);
             if(roomNumber<=4&&!expeditionCheckpoint&&Near(checkpoint.x,checkpoint.y,.8f,1.5f)&&player.Grounded)
             {
-                expeditionCheckpoint=true;player.RememberCheckpoint(GatePosition(checkpoint)+Vector2.up*1.01f);level.LightCheckpoint();Notify("EXPEDITION CHECKPOINT / Activated");
+                expeditionCheckpoint=true;player.RememberCheckpoint(GatePosition(checkpoint)+Vector2.up*EclipsePlayer.SpawnLift);level.LightCheckpoint();Notify("EXPEDITION CHECKPOINT / Activated");
             }
             if(level.TouchesThorn(player.transform.position))
             {
@@ -263,7 +263,7 @@ namespace Eclipse
                 int destination=branch.Other(roomNumber);
                 BeginTransition(destination,roomNumber==branch.A,branch.Door(destination));return;
             }
-            if(roomNumber==5&&Near(390,727)){player.RememberCheckpoint(GatePosition(new Vector2(390,727))+Vector2.up*1.01f);combat.RestAtShrine();Notify("Rested at the village shrine");SaveProgress();return;}
+            if(roomNumber==5&&Near(390,727)){player.RememberCheckpoint(GatePosition(new Vector2(390,727))+Vector2.up*EclipsePlayer.SpawnLift);combat.RestAtShrine();Notify("Rested at the village shrine");SaveProgress();return;}
             int chest=level.NearbyChest();
             if(chest>=0){InteractChest(chest);return;}
             if(roomNumber>=5)return;
@@ -334,7 +334,7 @@ namespace Eclipse
             player.ShowPose(NoaPose.Door,.28f);
             pendingForward=forward;
             Vector2 gate=entrance??(forward?EclipseIllustratedLevel.EntryPixel(next):EclipseIllustratedLevel.ExitPixel(next));
-            pendingArrival=GatePosition(gate)+Vector2.up*1.01f;
+            pendingArrival=GatePosition(gate)+Vector2.up*EclipsePlayer.SpawnLift;
             transitioning=true;switched=false;transitionTime=0;pendingRoom=next;
             combat.SetArena(null);
             player.enabled=false;

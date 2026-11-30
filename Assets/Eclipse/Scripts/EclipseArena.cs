@@ -115,11 +115,13 @@ namespace Eclipse
                 int kind=i==3?(room==1?12:room==3?10:3):encounter[room-1,i];
                 float l=route[i,0],r=route[i,1],y=route[i,2];
                 Vector2 center=EclipseIllustratedLevel.Pixel((l+r)*.5f,y);
-                float left=EclipseIllustratedLevel.Pixel(l+25,y).x,right=EclipseIllustratedLevel.Pixel(r-25,y).x;
+                float left=EclipseIllustratedLevel.Pixel(l+25,y).x,right=EclipseIllustratedLevel.Pixel(r-(i==2||i==5||i==6?65:25),y).x;
+                if(right<left)right=left;
+                center.x=(left+right)*.5f;
                 AddEnemy(center.x,center.y,left,right,kind);
             }
             // Extra guardian at the far end, away from the gate and the checkpoint.
-            Vector2 guard=EclipseIllustratedLevel.Pixel(3190,route[7,2]);
+            Vector2 guard=EclipseIllustratedLevel.Pixel(route[7,1]-65,route[7,2]);
             AddEnemy(guard.x,guard.y,guard.x-.7f,guard.x+.7f,room==1?0:room==2?4:room==3?7:6);
         }
         void MakeArrow(){const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;bool core=Mathf.Abs(v)<.06f&&u>-.84f&&u<.83f;bool head=u>.40f&&u<.87f&&Mathf.Abs(v)<(.87f-u)*.47f;bool feather=u<-.48f&&u>-.83f&&Mathf.Abs(v)<.15f;float glow=Mathf.Clamp01(1-Mathf.Abs(v)*5)*Mathf.Clamp01(1-Mathf.Abs(u));p[y*n+x]=core||head||feather?new Color(.86f,.96f,1):new Color(.25f,.63f,1,glow*.32f);}t.SetPixels(p);t.Apply();iconTextures.Add(t);arrowSprite=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);}
@@ -393,13 +395,16 @@ namespace Eclipse
             if(!character)return origin+swordOffset;
             Vector2 grip=character.SwordGrip(kind,combo,facing);
             // The horizontal blade sweeps across the enemy body, below the raised wrist.
-            if(horizontalSword)return new Vector2(grip.x+facing*.38f,origin.y-.28f);
+            if(horizontalSword)return new Vector2(grip.x+facing*.38f*EclipsePlayer.HeroScale,origin.y-.28f*EclipsePlayer.HeroScale);
             return grip+swordOffset;
         }
         void LateUpdate()
         {
-            if(swingArt&&character&&combat.Attacking&&combat.ActiveWeapon==EclipseWeapon.Knife&&combat.PoseFrame==2)
+            if(!swingArt||!combat.Attacking||combat.PoseFrame!=2)return;
+            if(combat.ActiveWeapon==EclipseWeapon.Knife&&character)
                 swingArt.transform.position=SwordSlashCenter(combat.transform.position,combat.AttackFacing,combat.AttackKind,combat.ComboStep);
+            else if(combat.ActiveWeapon==EclipseWeapon.Axe||combat.ActiveWeapon==EclipseWeapon.Scythe)
+                swingArt.transform.position=(Vector2)combat.transform.position+swordOffset;
         }
         bool groundImpact;
         SpriteRenderer chargeGlow;
@@ -472,7 +477,7 @@ namespace Eclipse
         // overlapping enemies can be on either side of a player during a dash or turn.
         bool CloseContact(EclipseEnemy enemy,float padding=.18f)
         {
-            var playerBox=combat.GetComponent<BoxCollider2D>();
+            var playerBox=combat.GetComponent<CapsuleCollider2D>();
             var target=enemy.GetComponent<BoxCollider2D>();
             if(!playerBox||!target||!enemy.Targetable)return false;
             Bounds body=playerBox.bounds;
@@ -515,9 +520,9 @@ namespace Eclipse
         bool TouchesSlash(EclipseEnemy enemy,float facing,int dirY,float radius,float halfAngle,float padding=.12f)
         {
             var box=enemy.GetComponent<BoxCollider2D>();if(!box||!enemy.Targetable)return false;
-            Vector2 origin=combat.GetComponent<BoxCollider2D>().bounds.center;
+            Vector2 origin=combat.GetComponent<CapsuleCollider2D>().bounds.center;
+            if(CloseContact(enemy))return ClearStrike(origin,enemy);
             if(!ClearStrike(origin,enemy))return false;
-            if(CloseContact(enemy))return true;
             Bounds bounds=box.bounds;bounds.Expand(new Vector3(padding*2,padding*2,0));
             Vector2 axis=dirY==0?Vector2.right*facing:Vector2.up*dirY;
             if(FanTouches(bounds,origin,axis,radius,halfAngle))return true;
@@ -544,7 +549,7 @@ namespace Eclipse
         HashSet<EclipseEnemy> ResolvePointBlank(Vector2 muzzle,float facing,int damage)
         {
             var victims=new HashSet<EclipseEnemy>();
-            Vector2 origin=combat.GetComponent<BoxCollider2D>().bounds.center;
+            Vector2 origin=combat.GetComponent<CapsuleCollider2D>().bounds.center;
             EclipseEnemy closest=null;float best=float.PositiveInfinity;
             foreach(var enemy in enemies)
             {
@@ -569,24 +574,25 @@ namespace Eclipse
         {
             Vector2 origin=combat.transform.position;
             int style=kind==EclipseAttackKind.Heavy?4:kind==EclipseAttackKind.Skill?5:Mathf.Clamp(combo,0,3);
-            float size=kind==EclipseAttackKind.Skill?5f:kind==EclipseAttackKind.Heavy?3.9f:combo==3?4.5f:3.3f;
+            float size=(kind==EclipseAttackKind.Skill?5f:kind==EclipseAttackKind.Heavy?3.9f:combo==3?4.5f:3.3f)*EclipsePlayer.HeroScale;
             bool spin=kind==EclipseAttackKind.Skill;
             Vector2 slashPos=spin?origin:dirY==1?origin+Vector2.up*.85f:dirY==-1?origin+new Vector2(direction*.22f,-.82f):origin+Vector2.right*direction*.75f;
             float angle=spin?0f:dirY==1?90f*direction:dirY==-1?-90f*direction:0f;
             if(!character)character=combat.GetComponent<EclipseSpriteCharacter>();
-            swordOffset=slashPos-origin;
+            swordOffset=(slashPos-origin)*EclipsePlayer.HeroScale;
             horizontalSword=kind==EclipseAttackKind.Normal&&dirY==0&&(combo==1||combo==2);
             slashPos=SwordSlashCenter(origin,direction,kind,combo);
             if(dirY<0)GroundBurst(origin,size*.55f);
             if(first)PoseEffect(style,slashPos,direction,size,.21f,WeaponTint(),angle);
             if(first)Burst(slashPos,direction,kind==EclipseAttackKind.Normal?5:10,false);
+            if(swingArt)swingArt.transform.position=slashPos;
             SampleSlash(slashPos);
             bool hitAny=false;
             foreach(var enemy in enemies)
             {
                 if(!enemy||!enemy.Targetable||swingHits.Contains(enemy))continue;
                 Vector2 delta=(Vector2)enemy.transform.position-origin;
-                float reach=spin?2.7f:kind==EclipseAttackKind.Heavy?2.85f:combo==3?3.25f:2.35f;
+                float reach=(spin?2.7f:kind==EclipseAttackKind.Heavy?2.85f:combo==3?3.25f:2.35f)*EclipsePlayer.HeroScale;
                 float half=spin?180f:combo==3&&kind==EclipseAttackKind.Normal?55f:82f;
                 if(!TouchesSlash(enemy,direction,dirY,reach,half))continue;
                 if(swingHits.Add(enemy)&&enemy.Hit(delta.x>=0?1:-1,spin?2:damage))
@@ -626,14 +632,17 @@ namespace Eclipse
                 Burst(p,facing,heavy?14:7,false);return;
             }
             bool scythe=weapon==EclipseWeapon.Scythe;
-            float range=scythe?(skill?5f:heavy?3.4f:2.7f):(skill?4.1f:heavy?2.8f:2.2f);
+            float range=(scythe?(skill?5f:heavy?3.4f:2.7f):(skill?4.1f:heavy?2.8f:2.2f))*EclipsePlayer.HeroScale;
             int damage=skill?(scythe?4:3):heavy?3:scythe?(combo==4?3:1):combo==2?4:2;
             Color tint=scythe?new Color(.67f,.23f,1,.8f):new Color(1,.56f,.19f,.8f);
             int style=scythe?(skill?26:heavy?25:20+Mathf.Clamp(combo,0,4)):(skill?14:heavy?13:10+Mathf.Clamp(combo,0,2));
             Vector2 slashPos=skill?origin:dirY==1?origin+Vector2.up*.85f:dirY==-1?origin+new Vector2(facing*.22f,-.85f):origin+Vector2.right*facing*.65f;
             float angle=skill?0f:dirY==1?90f*facing:dirY==-1?-90f*facing:0f;
+            slashPos=origin+(slashPos-origin)*EclipsePlayer.HeroScale;
+            swordOffset=slashPos-origin;
             if(dirY<0||!scythe&&(heavy||skill||combo==2))GroundBurst(origin+Vector2.right*facing*.4f,range*.75f);
             if(first)PoseEffect(style,slashPos,facing,range*1.55f,skill ? .33f:.24f,tint,angle);
+            if(swingArt)swingArt.transform.position=slashPos;
             SampleSlash(slashPos);
             if(first)Burst(slashPos,facing,skill?24:12,false);
             if(first&&weapon==EclipseWeapon.Axe&&skill){Vector2 point=origin+Vector2.right*facing*1.15f;var wave=Art("Rift shockwave",AttackShape(15),point,1.9f,12);wave.flipX=facing<0;wave.color=new Color(1,.65f,.23f,.85f);AddEdge(wave);projectiles.Add(new Projectile{sr=wave,velocity=Vector2.right*facing*9f,damage=2,radius=.40f,life=.55f,arrow=true});}
@@ -653,8 +662,8 @@ namespace Eclipse
         }
         public void Throw(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0,int dirY=0)
         {
-            var box=combat.GetComponent<BoxCollider2D>();
-            Vector2 p=new Vector2(combat.transform.position.x+direction*.36f,box.bounds.min.y+.52f);
+            var box=combat.GetComponent<CapsuleCollider2D>();
+            Vector2 p=new Vector2(combat.transform.position.x+direction*.36f*EclipsePlayer.HeroScale,box.bounds.min.y+.52f*EclipsePlayer.HeroScale);
             Vector2 aim=dirY!=0?new Vector2(direction*.45f,dirY).normalized:Vector2.right*direction;
             float best=10f;
             foreach(var enemy in enemies)

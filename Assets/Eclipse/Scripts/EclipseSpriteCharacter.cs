@@ -12,7 +12,7 @@ namespace Eclipse
         Texture2D sheet,attackSheet;
         Sprite[] attacks, swordCombo, starCombo,axeCombo,bowCombo,scytheCombo;
         Texture2D swordComboSheet, starComboSheet,axeSheet,bowSheet,scytheSheet;
-        public const float VisualScale=2f;
+        public const float VisualScale=2f*EclipsePlayer.HeroScale;
         Sprite[] poses,lilyCombat,lilyExtra,lilyGrace,noaSignature;
         Texture2D lilyCombatSheet,lilyExtraSheet,lilyGraceSheet,noaSignatureSheet;
         bool lily;
@@ -102,7 +102,7 @@ namespace Eclipse
             player=GetComponent<EclipsePlayer>();body=GetComponent<Rigidbody2D>();combat=GetComponent<EclipseCombat>();
             var artwork=new GameObject(combat.HeroName+" - sprite animation");
             artwork.transform.SetParent(transform,false);
-            artwork.transform.localPosition=new Vector3(0,-GetComponent<BoxCollider2D>().size.y*.5f+.025f,0);
+            artwork.transform.localPosition=new Vector3(0,-GetComponent<CapsuleCollider2D>().size.y*.5f+.025f,0);
             visual=artwork.AddComponent<SpriteRenderer>();
             visual.sprite=poses[0];visual.sortingOrder=8;
             if(shared)visual.sharedMaterial=shared;
@@ -211,8 +211,8 @@ namespace Eclipse
             else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,combat.PoseFrame)];
             else visual.sprite=poses[lily?LilyMotionFrame(Motion.State,next):next];
             visual.flipX=(attacking?combat.AttackFacing:player.WallSliding?(lily&&lilyGrace!=null?player.WallDir:-player.WallDir):player.Facing)<0;
-            if(solarWard){solarWard.enabled=combat.ShieldRemaining>0;solarWard.transform.localScale=Vector3.one*(1.18f+.035f*Mathf.Sin(Time.time*6));solarWard.transform.localRotation=Quaternion.Euler(0,0,Time.time*26);solarWard.color=new Color(1f,1f,1f,.60f+.22f*Mathf.Sin(Time.time*5));}
-            if(heldLantern){heldLantern.enabled=combat&&combat.Weapon==EclipseWeapon.Lantern;float side=player.Facing;heldLantern.transform.localPosition=new Vector3(side*.48f,.02f+Mathf.Sin(Time.time*7)*.045f,0);heldLantern.transform.localScale=Vector3.one*.83f;heldLantern.flipX=side<0;}
+            if(solarWard){solarWard.enabled=combat.ShieldRemaining>0;solarWard.transform.localScale=Vector3.one*(1.18f*EclipsePlayer.HeroScale+.035f*Mathf.Sin(Time.time*6));solarWard.transform.localRotation=Quaternion.Euler(0,0,Time.time*26);solarWard.color=new Color(1f,1f,1f,.60f+.22f*Mathf.Sin(Time.time*5));}
+            if(heldLantern){heldLantern.enabled=combat&&combat.Weapon==EclipseWeapon.Lantern;float side=player.Facing;heldLantern.transform.localPosition=new Vector3(side*.48f*EclipsePlayer.HeroScale,.02f+Mathf.Sin(Time.time*7)*.045f,0);heldLantern.transform.localScale=Vector3.one*.83f*EclipsePlayer.HeroScale;heldLantern.flipX=side<0;}
             float attackTilt=(!unique||lily)&&attacking&&combat.AttackKind==EclipseAttackKind.Normal?Mathf.Sin(combat.AttackProgress*Mathf.PI)*(combat.ComboStep==1?10:combat.ComboStep==2?-8:0)*combat.AttackFacing:0;
             float targetLean=0,targetCompression=0;
             if(!attacking)

@@ -3,14 +3,16 @@ using UnityEngine.InputSystem;
 
 namespace Eclipse
 {
-    [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D))]
+    [RequireComponent(typeof(Rigidbody2D), typeof(CapsuleCollider2D))]
     public sealed class EclipsePlayer : MonoBehaviour
     {
+        public const float HeroScale=.76f, BodyHeight=1.40f, BodyWidth=.48f, SpawnLift=BodyHeight*.5f+.06f;
+        public const int SolidMask=1<<0, WalkableMask=SolidMask|(1<<8);
         [SerializeField] float speed = 7f, jumpSpeed = 13.1f, dashSpeed = 18f;
         EclipseCombat movementCombat;
         bool CanCancelAttack(){if(!movementCombat)movementCombat=GetComponent<EclipseCombat>();return !movementCombat||movementCombat.AllowMovementCancel();}
         Rigidbody2D body;
-        BoxCollider2D box;
+        CapsuleCollider2D box;
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
         bool dashQueued, airDashUsed, airJumpUsed;
         float dashBuffer;
@@ -89,7 +91,7 @@ namespace Eclipse
         void Awake()
         {
             body = GetComponent<Rigidbody2D>();
-            box = GetComponent<BoxCollider2D>();
+            box = GetComponent<CapsuleCollider2D>();
             spawn = body.position;standingSize=box.size;standingOffset=box.offset;
         }
 
@@ -243,7 +245,7 @@ namespace Eclipse
             float maxFall = WallSliding ? -3.8f : -21f;
             v.y = Mathf.Max(v.y, maxFall);
             incomingFallSpeed = Mathf.Max(0, -v.y - Physics2D.gravity.y * body.gravityScale * dt);
-            if(v.y>0&&!grounded&&!crouched)CorrectCeilingCorner(v,dt);
+            if(v.y>0&&!Grounded&&!crouched)CorrectCeilingCorner(v,dt);
             body.linearVelocity = v;
         }
 
@@ -254,18 +256,18 @@ namespace Eclipse
             Vector2 center=box.bounds.center;
             Vector2 size=box.size-new Vector2(.035f,.04f);
             float rise=Mathf.Min(.30f,v.y*dt+.035f);
-            var ceiling=Physics2D.BoxCast(center,size,0,Vector2.up,rise,1<<0);
+            var ceiling=Physics2D.CapsuleCast(center,size,CapsuleDirection2D.Vertical,0,Vector2.up,rise,1<<0);
             if(!ceiling||ceiling.normal.y>-.45f)return;
             float prefer=Mathf.Abs(v.x)>.1f?Mathf.Sign(v.x):facing;
-            for(int i=1;i<=4;i++)
+            for(int i=1;i<=5;i++)
             {
-                float distance=i*.045f;
+                float distance=i*.044f;
                 for(int side=0;side<2;side++)
                 {
                     Vector2 offset=Vector2.right*distance*prefer*(side==0?1:-1);
-                    if(Physics2D.BoxCast(center,size,0,offset.normalized,distance,1<<0))continue;
-                    if(Physics2D.OverlapBox(center+offset,size,0,1<<0))continue;
-                    if(Physics2D.BoxCast(center+offset,size,0,Vector2.up,rise,1<<0))continue;
+                    if(Physics2D.CapsuleCast(center,size,CapsuleDirection2D.Vertical,0,offset.normalized,distance,1<<0))continue;
+                    if(Physics2D.OverlapCapsule(center+offset,size,CapsuleDirection2D.Vertical,0,1<<0))continue;
+                    if(Physics2D.CapsuleCast(center+offset,size,CapsuleDirection2D.Vertical,0,Vector2.up,rise,SolidMask))continue;
                     body.position+=offset;return;
                 }
             }
@@ -273,28 +275,28 @@ namespace Eclipse
         void StartSlide()
         {
             crouched=true;slideTime=.42f;
-            box.size=new Vector2(standingSize.x,.72f);
-            box.offset=standingOffset+Vector2.down*(standingSize.y-.72f)*.5f;
+            box.size=new Vector2(standingSize.x,.55f);
+            box.offset=standingOffset+Vector2.down*(standingSize.y-.55f)*.5f;
             CancelStrike();body.linearVelocity=new Vector2(facing*10.8f,body.linearVelocity.y);
         }
         bool CanStand()
         {
             Vector2 center=body.position+standingOffset+Vector2.up*.03f;
-            return !Physics2D.OverlapBox(center,standingSize- new Vector2(.05f,.10f),0,1<<0);
+            return !Physics2D.OverlapCapsule(center,standingSize-new Vector2(.05f,.10f),CapsuleDirection2D.Vertical,0,1<<0);
         }
         void Stand(){box.size=standingSize;box.offset=standingOffset;crouched=false;slideTime=0;}
         bool TryHang(float side)
         {
             Vector2 p=body.position;
-            var wall=Physics2D.Raycast(p+Vector2.up*.38f,Vector2.right*side,.50f,1<<0);
-            if(!wall||Physics2D.Raycast(p+Vector2.up*1.04f,Vector2.right*side,.72f,1<<0))return false;
-            Vector2 probe=new Vector2(wall.point.x+side*.32f,p.y+1.12f);
-            var top=Physics2D.Raycast(probe,Vector2.down,.85f,1<<0);
+            var wall=Physics2D.Raycast(p+Vector2.up*.30f,Vector2.right*side,.50f,1<<0);
+            if(!wall||Physics2D.Raycast(p+Vector2.up*.83f,Vector2.right*side,.72f,1<<0))return false;
+            Vector2 probe=new Vector2(wall.point.x+side*.32f,p.y+.92f);
+            var top=Physics2D.Raycast(probe,Vector2.down,.85f,WalkableMask);
             if(!top||top.normal.y<.65f)return false;
             Vector2 stand=top.point+Vector2.up*(standingSize.y*.5f+.055f);
-            if(Physics2D.OverlapBox(stand,standingSize-new Vector2(.07f,.09f),0,1<<0))return false;
+            if(Physics2D.OverlapCapsule(stand,standingSize-new Vector2(.07f,.09f),CapsuleDirection2D.Vertical,0,SolidMask))return false;
             ledgeTarget=stand;ledgeSide=side;Hanging=true;Climbing=false;
-            body.position=new Vector2(wall.point.x-side*(standingSize.x*.5f+.065f),top.point.y-.47f);
+            body.position=new Vector2(wall.point.x-side*(standingSize.x*.5f+.065f),top.point.y-.37f);
             body.linearVelocity=Vector2.zero;body.gravityScale=0;WallSliding=false;airJumpUsed=false;airDashUsed=false;jumpBuffer=0;return true;
         }
         void TryGrapple()

@@ -33,16 +33,26 @@ namespace Eclipse
                 var route=(int[,])Routes[room].Clone();
                 for(int i=1;i<route.GetLength(0);i++)
                 {
-                    int needed=100-(route[i,0]-route[i-1,1]);
+                    int needed=85-(route[i,0]-route[i-1,1]);
                     if(needed<=0)continue;
-                    // Preserve at least 65 pixels of landing surface; widen by trimming
+                    // Preserve at least 80 pixels of landing surface; widen by trimming
                     // the adjacent edges, never moving platforms or their vertical heights.
-                    int leftRoom=Mathf.Max(0,route[i-1,1]-route[i-1,0]-65);
-                    int rightRoom=Mathf.Max(0,route[i,1]-route[i,0]-65);
+                    int leftRoom=Mathf.Max(0,route[i-1,1]-route[i-1,0]-80);
+                    int rightRoom=Mathf.Max(0,route[i,1]-route[i,0]-80);
                     int left=Mathf.Min(leftRoom,needed/2);
                     int right=Mathf.Min(rightRoom,needed-left);
                     left+=Mathf.Min(leftRoom-left,needed-left-right);
                     route[i-1,1]-=left;route[i,0]+=right;
+                }
+                // Expand important landing surfaces into unused space without closing a traversal gap.
+                foreach(int i in new[]{0,2,4,5,7,8,9,10,11})
+                {
+                    int desired=i==4?185: i==7?530:175;
+                    int extra=Mathf.Max(0,desired-(route[i,1]-route[i,0]));
+                    int left=i==0?0:Mathf.Min(extra/2,Mathf.Max(0,route[i,0]-route[i-1,1]-78));
+                    int right=i==route.GetLength(0)-1?0:Mathf.Min(extra-left,Mathf.Max(0,route[i+1,0]-route[i,1]-78));
+                    route[i,0]-=left;route[i,1]+=right;
+                    if(i==4)route[i,0]-=Mathf.Min(30,Mathf.Max(0,route[i,0]-route[i-1,1]-48));
                 }
                 result[room]=route;
             }
@@ -158,8 +168,8 @@ namespace Eclipse
                 Color c=Color.Lerp(stone*.72f,stone*1.34f,grain);
                 if(mortar<.035f)c*=.55f;
                 float fracture=Mathf.Abs(Mathf.Repeat(x*7+y*3+Mathf.PerlinNoise(x*12,y*8)*.75f,1)-.5f);if(fracture<.025f&&Mathf.PerlinNoise(x*8,y*7)>.53f)c*=.50f;
-                if(y>.78f&&Mathf.PerlinNoise(x*25,y*18)>.60f)c=Color.Lerp(c,room==3?new Color(.22f,.55f,.60f):new Color(.28f,.34f,.24f),.48f);
-                if(y>.91f)c=Color.Lerp(c,dusk*1.38f,(y-.91f)/.09f);
+                if(Mathf.PerlinNoise(x*25,y*18)>.76f)c=Color.Lerp(c,room==3?new Color(.22f,.55f,.60f):new Color(.28f,.34f,.24f),.25f);
+
                 c.a=1;return c;
             });
             Sprite doorArt=texture;
@@ -320,7 +330,7 @@ namespace Eclipse
             // Optional ledges allow an alternate aerial route without changing the main path.
             Slab(texture,1770,route[0,2]-300,1900,route[0,2]-275,stone,"Overlook");
             Slab(texture,2030,route[1,2]-300,2150,route[1,2]-275,stone,"Upper bypass");
-            Slab(texture,route[5,0],route[5,2]-190,route[5,1],route[5,2]-150,stone,"High bypass");
+            Slab(texture,route[5,0],route[5,2]-225,route[5,1],route[5,2]-195,stone,"High bypass");
             // Moving platforms and grappling anchors complement the original route.
             var anchor=worldIcons.Get(WorldIcon.Grapple);
             for(int i=1;i<route.GetLength(0);i++)
@@ -355,8 +365,8 @@ namespace Eclipse
             }
 
             // An elevated bypass above the middle landing offers a second route.
-            Slab(texture,route[8,1]-80,route[8,2]-180,route[8,1]+20,route[8,2]-150,stone,"Broken parapet");
-            Slab(texture,route[9,0]-35,route[9,2]-183,route[9,0]+115,route[9,2]-150,stone,"Watchtower balcony");
+            Slab(texture,route[8,1]-80,route[8,2]-225,route[8,1]+20,route[8,2]-195,stone,"Broken parapet");
+            Slab(texture,route[9,0]-35,route[9,2]-225,route[9,0]+115,route[9,2]-195,stone,"Watchtower balcony");
             for(int i=2;i<=6;i+=4)
             {
                 float x=(route[i-1,1]+route[i,0])*.5f;
@@ -369,7 +379,7 @@ namespace Eclipse
             }
             // Off-route alcove above the midpoint, reached by turning back from the stepping stone.
             Slab(texture,2415,route[4,2]-195,2545,route[4,2]-150,stone,"Hidden reliquary alcove");
-            checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.85f,new Vector2(1.3f,1.3f),10);
+            checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.58f,new Vector2(.95f,.95f),4);
             checkpointBeacon.color=Color.white;
         }
         void AddAnchor(Sprite sprite,float x,float y)
@@ -435,9 +445,25 @@ namespace Eclipse
         void Slab(Sprite texture,float x1,float top,float x2,float bottom,Color stone,string label)
         {
             Vector2 a=Pixel(x1,top),b=Pixel(x2,bottom);
-            Draw(label,texture,(a+b)*.5f,new Vector2(b.x-a.x,a.y-b.y),-5);
-            if(bottom-top<100){var rim=Draw(label+" carved cornice",texture,Pixel((x1+x2)*.5f,top+4),new Vector2(b.x-a.x,.15f),-4);rim.color=Color.Lerp(Color.white,roomDetailColor,.42f);}
-            Solid(label+" collider",new Vector2(x1,top),new Vector2(x2,top),new Vector2(x2,bottom),new Vector2(x1,bottom));
+            float width=b.x-a.x,height=a.y-b.y;
+            var masonry=Draw(label,texture,(a+b)*.5f,new Vector2(2.8f,1.65f),-5);
+            masonry.drawMode=SpriteDrawMode.Tiled;
+            masonry.size=new Vector2(width/2.8f,height/1.65f);
+            // A continuous lit coping and underside shadow distinguish solid foreground from scenery.
+            var rim=Draw(label+" carved cornice",texture,Pixel((x1+x2)*.5f,top+3),new Vector2(width,.11f),-4);
+            rim.color=Color.Lerp(Color.white,roomDetailColor,.22f)*1.40f;
+            var shadow=Draw(label+" underside",texture,Pixel((x1+x2)*.5f,bottom-3),new Vector2(width,.10f),-4);
+            shadow.color=new Color(.43f,.35f,.48f);
+            bool oneWay=bottom-top<=75&&!label.Contains("Door sill")&&!label.Contains("Vault ceiling")&&!label.Contains("crawlway");
+            if(oneWay)
+            {
+                var g=new GameObject(label+" one-way surface");g.transform.SetParent(transform,false);
+                g.layer=8;g.transform.position=new Vector3((a.x+b.x)*.5f,a.y-.09f,0);
+                var collider=g.AddComponent<BoxCollider2D>();collider.size=new Vector2(width,.18f);
+                var effector=g.AddComponent<PlatformEffector2D>();effector.useOneWay=true;effector.useOneWayGrouping=true;effector.surfaceArc=160;
+                collider.usedByEffector=true;
+            }
+            else Solid(label+" collider",new Vector2(x1,top),new Vector2(x2,top),new Vector2(x2,bottom),new Vector2(x1,bottom));
         }
         Texture2D LoadLayer(string name)
         {
@@ -494,7 +520,7 @@ namespace Eclipse
             Vector2 high=room==1?new Vector2(680,530):room==2?new Vector2(665,480):room==3?new Vector2(1460,365):new Vector2(610,460);
             AddSecret(first,high,false,openedMask,claimedMask);
             AddSecret(first+1,new Vector2(2480,route[4,2]-195),false,openedMask,claimedMask);
-            AddSecret(first+2,new Vector2((route[5,0]+route[5,1])*.5f,route[5,2]-190),true,openedMask,claimedMask);
+            AddSecret(first+2,new Vector2((route[5,0]+route[5,1])*.5f,route[5,2]-225),true,openedMask,claimedMask);
         }
         void AddSecret(int id,Vector2 pixel,bool needsLight,int openedMask,int claimedMask)
         {
