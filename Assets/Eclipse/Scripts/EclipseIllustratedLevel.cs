@@ -26,6 +26,7 @@ namespace Eclipse
         public static int[,] Route(int room)=>Routes[Mathf.Clamp(room-1,0,3)];
         static readonly int[] ThornTerraces={2,5,6,8,10};
         SpriteRenderer checkpointBeacon;
+        EclipseWorldIcons worldIcons;
         readonly List<SpriteRenderer> grappleMarkers=new List<SpriteRenderer>();
         public void SetGrappleAvailable(bool available)
         {
@@ -51,6 +52,7 @@ namespace Eclipse
         public void Build(Camera camera, Material shared, int room=1)
         {
             view=camera; material=shared;roomIndex=room;
+            worldIcons=gameObject.AddComponent<EclipseWorldIcons>();
             BuildArchitecture(room);
             Wall(LeftBound); Wall(RightBound);
             if(room==1)gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
@@ -191,7 +193,7 @@ namespace Eclipse
                 float tooth=1-Mathf.Abs(Mathf.Repeat(x*5,1)*2-1);
                 return y<tooth?Color.Lerp(new Color(.16f,.045f,.09f),new Color(.95f,.32f,.43f),y):Color.clear;
             });
-            var beacon=MakeMask(96,(u,v)=>{float r=Mathf.Abs(u)+Mathf.Abs(v);return new Color(.78f,.88f,1,Mathf.Clamp01((1-r)*2.4f));});
+            var beacon=worldIcons.Get(WorldIcon.Checkpoint);
             for(int i=0;i<route.GetLength(0);i++)
             {
                 int l=route[i,0],r=route[i,1],y=route[i,2],b=route[i,3];
@@ -213,11 +215,7 @@ namespace Eclipse
             Slab(texture,2030,route[1,2]-300,2150,route[1,2]-275,stone,"Upper bypass");
             Slab(texture,2760,route[5,2]-125,2890,route[5,2]-85,stone,"High bypass");
             // Moving platforms and grappling anchors complement the original route.
-            var anchor=MakeMask(96,(u,v)=>{
-                float r=Mathf.Sqrt(u*u+v*v);
-                float a=Mathf.Clamp01(1-Mathf.Abs(r-.58f)*15f);
-                return new Color(.95f,.78f,.56f,Mathf.Max(a,Mathf.Clamp01(1-r*3f)*.8f));
-            });
+            var anchor=worldIcons.Get(WorldIcon.Grapple);
             for(int i=1;i<route.GetLength(0);i++)
             {
                 if(i==8||i==10)
@@ -264,12 +262,12 @@ namespace Eclipse
             }
             // Off-route alcove above the midpoint, reached by turning back from the stepping stone.
             Slab(texture,2415,route[4,2]-150,2545,route[4,2]-105,stone,"Hidden reliquary alcove");
-            checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.85f,new Vector2(.5f,1.1f),10);
-            checkpointBeacon.color=new Color(.55f,.68f,1);
+            checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.85f,new Vector2(1.3f,1.3f),10);
+            checkpointBeacon.color=Color.white;
         }
         void AddAnchor(Sprite sprite,float x,float y)
         {
-            var marker=Draw("Grapple anchor",sprite,Pixel(x,y),new Vector2(.55f,.55f),12);
+            var marker=Draw("Grapple anchor",sprite,Pixel(x,y),new Vector2(.8f,.8f),12);
             marker.gameObject.AddComponent<EclipseAnchor>();
             grappleMarkers.Add(marker);
             marker.enabled=false;
@@ -368,8 +366,8 @@ namespace Eclipse
             lanternActive=active;
             if(reveal&&!memoryMarker)
             {
-                var sprite=MakeMask(64,(u,v)=>{float r=Mathf.Abs(u)+Mathf.Abs(v);return new Color(.67f,.86f,1f,Mathf.Clamp01((.85f-r)*3f));});
-                memoryMarker=Draw("Hidden memory crystal",sprite,MemoryPoint+Vector2.up*.55f,new Vector2(.55f,.75f),16);
+                var sprite=worldIcons.Get(WorldIcon.Memory);
+                memoryMarker=Draw("Hidden memory crystal",sprite,MemoryPoint+Vector2.up*.55f,new Vector2(.95f,.95f),16);
             }
             if(memoryMarker)memoryMarker.enabled=reveal;
         }

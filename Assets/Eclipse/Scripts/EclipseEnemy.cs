@@ -14,7 +14,7 @@ namespace Eclipse
         float slamTime,slamX,poise,poiseDelay,stagger;
         Vector2 target;
         EclipseArena arena;
-        SpriteRenderer marker,poiseBar;
+        SpriteRenderer marker,poiseBar,slamIcon;
         public bool Staggered=>stagger>0;
         public float StaggerProgress=>Mathf.Clamp01(poise/7f);
         bool Flying=>variant==3;
@@ -51,18 +51,26 @@ namespace Eclipse
             if(Flying){visual.transform.localPosition=Vector3.zero;visual.transform.localScale=new Vector3(1.4f,1.4f,1);visual.sprite=arena.CrowFrame(0);}
             if(Shielded)
             {
-                accessory=DrawBar("Iron shield",.53f,0,new Vector2(.28f,.85f),new Color(.62f,.75f,.85f),9);
+                accessory=DrawIcon("Iron shield",WorldIcon.Shield,.53f,.02f,1.05f,9);
                 accessory.transform.localRotation=Quaternion.Euler(0,0,-12);
             }
-            if(Charger)accessory=DrawBar("Burning crest",0,.67f,new Vector2(.36f,.12f),new Color(1,.48f,.2f),9);
-            if(Hopper)accessory=DrawBar("Jade crest",0,.52f,new Vector2(.26f,.10f),new Color(.45f,1,.72f),9);
-            if(IsBoss){DrawBar("Stagger frame",0,1.95f,new Vector2(2.7f,.10f),new Color(.12f,.08f,.18f),14);poiseBar=DrawBar("Stagger meter",0,1.95f,new Vector2(0,.065f),new Color(.65f,.83f,1),15);marker=DrawBar("Slam warning",0,0,new Vector2(3.6f,.13f),new Color(1,.18f,.32f,.75f),16);marker.enabled=false;}
+            if(Charger)accessory=DrawIcon("Ash Charger crest",WorldIcon.Charger,0,.66f,.48f,12);
+            if(Hopper)accessory=DrawIcon("Grave Hopper crest",WorldIcon.Hopper,0,.64f,.48f,12);
+            if(Caster)accessory=DrawIcon("Void Acolyte crest",WorldIcon.Caster,0,.64f,.48f,12);
+            if(IsBoss){DrawBar("Stagger frame",0,1.95f,new Vector2(2.7f,.10f),new Color(.12f,.08f,.18f),14);poiseBar=DrawBar("Stagger meter",0,1.95f,new Vector2(0,.065f),new Color(.65f,.83f,1),15);marker=DrawBar("Slam warning",0,0,new Vector2(3.6f,.13f),new Color(1,.18f,.32f,.75f),16);marker.enabled=false;slamIcon=DrawIcon("Slam danger",WorldIcon.Warning,0,0,.55f,16);slamIcon.enabled=false;}
             for(int i=0;i<MaxHealth;i++)
             {
                 float spacing=IsBoss ? .15f:.27f;float x=(i-(MaxHealth-1)*.5f)*spacing;float y=IsBoss?1.75f:.97f;
                 DrawBar("Health frame",x,y,new Vector2(spacing*.92f,.105f),new Color(.10f,.02f,.05f),14);
                 bars[i]=DrawBar("Health pip",x,y,new Vector2(spacing*.74f,.065f),new Color(.96f,.24f,.39f),15);
             }
+        }
+        SpriteRenderer DrawIcon(string label,WorldIcon icon,float x,float y,float size,int order)
+        {
+            var r=DrawBar(label,x,y,new Vector2(size,size),Color.white,order);
+            var atlas=arena.GetComponent<EclipseWorldIcons>();
+            r.sprite=atlas?atlas.Get(icon):null;
+            return r;
         }
         SpriteRenderer DrawBar(string label,float x,float y,Vector2 size,Color color,int order)
         {
@@ -231,6 +239,7 @@ namespace Eclipse
             }
             visual.flipX=direction<0;
             visual.sprite=Flying?arena.CrowFrame(Mathf.FloorToInt(Time.time*12f)%6):attacking||lunging||hopping||slam!=0||recovery>.52f?combat.EnemyAttack:combat.EnemyIdle;
+            if(slamIcon){slamIcon.enabled=Alive&&slam!=0;slamIcon.transform.position=target+Vector2.up*.48f;}
             if(poiseBar){float p=StaggerProgress;poiseBar.transform.localScale=new Vector3(2.65f*p,.065f,1);poiseBar.transform.localPosition=new Vector3(-1.325f+1.325f*p,1.95f,0);}
             visual.color=Staggered?new Color(.68f,.72f,.85f):slam!=0?new Color(1,.35f,.40f):flash>0?new Color(1,.48f,.6f):attacking?new Color(1,.76f,.76f):lunging?new Color(1,.38f,.46f):Enraged?new Color(.95f,.58f,.65f):IsBoss?new Color(.72f,.86f,1):Flying?new Color(1,.47f,.57f):Caster?new Color(.67f,.55f,1):Charger?new Color(1,.55f,.27f):Shielded?new Color(.62f,.75f,.85f):Hopper?new Color(.48f,.95f,.71f):Color.white;
         }
