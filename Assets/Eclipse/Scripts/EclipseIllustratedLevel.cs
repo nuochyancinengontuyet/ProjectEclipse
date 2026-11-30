@@ -33,6 +33,16 @@ namespace Eclipse
             foreach(var marker in grappleMarkers)if(marker)marker.enabled=available;
         }
 
+        public bool DiscoverIcon(Camera camera,out WorldIcon icon)
+        {
+            icon=WorldIcon.Grapple;
+            foreach(var marker in grappleMarkers)
+                if(EclipseFieldNotes.Observe(icon,marker,camera))return true;
+            icon=WorldIcon.Checkpoint;
+            if(EclipseFieldNotes.Observe(icon,checkpointBeacon,camera))return true;
+            icon=WorldIcon.Memory;
+            return EclipseFieldNotes.Observe(icon,memoryMarker,camera);
+        }
         public void LightCheckpoint(){if(checkpointBeacon)checkpointBeacon.color=new Color(.63f,1f,.85f);}
 
         SpriteRenderer exitGate,exitArch,entryArch;

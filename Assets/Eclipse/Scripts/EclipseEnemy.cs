@@ -243,6 +243,15 @@ namespace Eclipse
             if(poiseBar){float p=StaggerProgress;poiseBar.transform.localScale=new Vector3(2.65f*p,.065f,1);poiseBar.transform.localPosition=new Vector3(-1.325f+1.325f*p,1.95f,0);}
             visual.color=Staggered?new Color(.68f,.72f,.85f):slam!=0?new Color(1,.35f,.40f):flash>0?new Color(1,.48f,.6f):attacking?new Color(1,.76f,.76f):lunging?new Color(1,.38f,.46f):Enraged?new Color(.95f,.58f,.65f):IsBoss?new Color(.72f,.86f,1):Flying?new Color(1,.47f,.57f):Caster?new Color(.67f,.55f,1):Charger?new Color(1,.55f,.27f):Shielded?new Color(.62f,.75f,.85f):Hopper?new Color(.48f,.95f,.71f):Color.white;
         }
+        public bool DiscoverIcon(Camera camera,out WorldIcon icon)
+        {
+            icon=WorldIcon.Warning;
+            if(!Alive)return false;
+            if(EclipseFieldNotes.Observe(icon,slamIcon,camera))return true;
+            if(!accessory)return false;
+            icon=Shielded?WorldIcon.Shield:Charger?WorldIcon.Charger:Hopper?WorldIcon.Hopper:WorldIcon.Caster;
+            return EclipseFieldNotes.Observe(icon,accessory,camera);
+        }
         public Color HitTint=>IsBoss?Color.red:Shielded?Color.cyan:Caster?new Color(.8f,.35f,1):Hopper?Color.green:Charger?new Color(1,.5f,.1f):Flying?Color.magenta:Color.white;
         public float SparkLength=>Shielded||IsBoss?.28f:Flying?.08f:.16f;
         public bool Hit(float away,int damage=1,int staggerBonus=0)

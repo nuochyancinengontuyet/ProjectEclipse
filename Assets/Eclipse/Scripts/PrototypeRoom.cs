@@ -205,6 +205,13 @@ namespace Eclipse
                 }
                 return;
             }
+            WorldIcon discovered=default;
+            if((arena&&arena.DiscoverIcon(view,out discovered))||
+                (level&&level.DiscoverIcon(view,out discovered)))
+            {
+                if(noticeTime<=0)
+                    Notify("FIELD NOTE UNLOCKED / "+EclipseFieldNotes.Title(discovered)+" / Memories");
+            }
             Vector2 checkpoint=EclipseIllustratedLevel.CheckpointPixel(roomNumber);
             if(!expeditionCheckpoint&&Near(checkpoint.x,checkpoint.y,.8f,1.5f)&&player.Grounded)
             {

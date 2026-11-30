@@ -37,6 +37,13 @@ namespace Eclipse
         readonly List<EclipseEnemy> enemies=new List<EclipseEnemy>();
         EclipseCombat combat;
         EclipseEnemy boss;
+        public bool DiscoverIcon(Camera camera,out WorldIcon icon)
+        {
+            foreach(var enemy in enemies)
+                if(enemy&&enemy.DiscoverIcon(camera,out icon))return true;
+            icon=default;
+            return false;
+        }
         public bool BossDefeated=>boss&&boss.Defeated;
         public int BossHealth=>boss?boss.Health:0;
         public int BossMaxHealth=>boss?boss.MaxHealth:0;

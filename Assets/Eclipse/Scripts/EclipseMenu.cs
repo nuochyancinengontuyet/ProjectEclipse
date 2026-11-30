@@ -482,6 +482,44 @@ namespace Eclipse
             if(!gallery.TryGetValue(key,out var t)){t=Load(key);gallery[key]=t;}
             return t;
         }
+        readonly Texture2D[] fieldIcons=new Texture2D[8];
+        Texture2D FieldIcon(int index)
+        {
+            if(fieldIcons[index])return fieldIcons[index];
+            var atlas=Gallery("EclipseWorldIcons");
+            if(!atlas)return null;
+            var texture=new Texture2D(256,256,TextureFormat.RGBA32,false);
+            texture.SetPixels(atlas.GetPixels(index%4*256,(1-index/4)*256,256,256));
+            texture.Apply();
+            texture.filterMode=FilterMode.Bilinear;
+            owned.Add(texture);
+            return fieldIcons[index]=texture;
+        }
+        void FieldNotes()
+        {
+            for(int i=0;i<4;i++)
+            {
+                int index=galleryPage*4+i;
+                var icon=(WorldIcon)index;
+                bool known=EclipseFieldNotes.Known(icon);
+                var card=new Rect(235+(i%2)*405,235+(i/2)*165,395,150);
+                Fill(card,new Color(.07f,.09f,.16f,.9f));
+                Fill(new Rect(card.x,card.y,card.width,1),new Color(1,.8f,.85f,.35f));
+                if(!known)
+                {
+                    Text(card,"UNDISCOVERED",18,new Color(.65f,.66f,.74f),true,TextAnchor.MiddleCenter);
+                    continue;
+                }
+                Image(new Rect(card.x+10,card.y+24,82,98),FieldIcon(index),ScaleMode.ScaleToFit);
+                Text(new Rect(card.x+100,card.y+15,285,30),EclipseFieldNotes.Title(icon),19,Salmon);
+                string[] description=EclipseFieldNotes.Description(icon);
+                for(int line=0;line<description.Length;line++)
+                    Text(new Rect(card.x+100,card.y+54+line*25,285,24),description[line],14,Paper,false);
+            }
+            Text(new Rect(0,582,1280,42),(galleryPage+1)+" / 2",20,Paper,true,TextAnchor.MiddleCenter);
+            if(QuietButton(new Rect(520,582,60,42),"<",galleryPage>0))galleryPage--;
+            if(QuietButton(new Rect(700,582,60,42),">",galleryPage<1))galleryPage++;
+        }
         void Memories()
         {
             if(expanded!=null)
@@ -493,8 +531,8 @@ namespace Eclipse
             }
             int archive=ChoicePair(new Rect(385,179,510,38),"Illustrations","Field notes",archiveSelection);
             if(archive>=0&&archive!=tab){tab=archive;galleryPage=0;}
-            string[] keys=tab==0?new[]{"MenuPoster","CrimsonForestArtwork","CrimsonForestSky","CrimsonShrine","NoaAnimation","CombatSprites","CrowFlight","OpenedChest"}:
-                new[]{"CrimsonForestArtwork","CrimsonShrine","CombatSprites","NoaAnimation","CrowFlight","OpenedChest"};
+            if(tab==1){FieldNotes();return;}
+            string[] keys={"MenuPoster","CrimsonForestArtwork","CrimsonForestSky","CrimsonShrine","NoaAnimation","CombatSprites","CrowFlight","OpenedChest"};
             for(int i=0;i<6;i++)
             {
                 int index=galleryPage*6+i;var r=new Rect(235+(i%3)*275,235+(i/3)*161,260,145);
@@ -508,7 +546,7 @@ namespace Eclipse
                 }
                 else Text(r,"UNRECOVERED",15,Salmon,true,TextAnchor.MiddleCenter);
             }
-            int pages=tab==0?2:1;
+            int pages=2;
             Text(new Rect(0,582,1280,42),(galleryPage+1)+" / "+pages,20,Paper,true,TextAnchor.MiddleCenter);
             var prev=new Rect(520,582,60,42);var forward=new Rect(700,582,60,42);
             if(QuietButton(prev,"<",galleryPage>0))galleryPage--;
