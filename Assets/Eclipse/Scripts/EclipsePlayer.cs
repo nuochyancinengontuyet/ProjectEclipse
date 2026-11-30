@@ -191,7 +191,7 @@ namespace Eclipse
             }
             else if (recoilTime <= 0 && wallJumpLock <= 0)
             {
-                float target=(Sprinting?10.4f:speed)*axis+platformVelocity.x;
+                float target=(Wading?speed*.60f:Sprinting?10.4f:speed)*axis+platformVelocity.x;
                 float acceleration=grounded?(Mathf.Abs(axis)<.1f?56f:Mathf.Sign(v.x-platformVelocity.x)!=Mathf.Sign(axis)?78f:46f):72f;
                 float before=v.x;
                 v.x=Mathf.MoveTowards(v.x,target,acceleration*dt);
@@ -348,6 +348,7 @@ namespace Eclipse
             body.gravityScale=3;
             body.linearVelocity=new Vector2(Mathf.Sign(direction)*5.7f,3.0f);
         }
+        public bool Wading {get;set;}
         public bool WallKicking=>wallJumpLock>0;
         public void ShowPose(NoaPose pose,float duration)
         {

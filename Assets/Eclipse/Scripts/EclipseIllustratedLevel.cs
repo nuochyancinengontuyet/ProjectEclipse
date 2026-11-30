@@ -13,7 +13,8 @@ namespace Eclipse
         public const float EndPixel=5850f;
         public const float SkyTopPixel=-520f;
         public static float LeftBound=>Pixel(0,775).x;
-        public static float RightBound=>Pixel(EndPixel,775).x;
+        static float activeEnd=EndPixel;
+        public static float RightBound=>Pixel(activeEnd,775).x;
         public static Vector2 CheckpointPixel(int room)=>new Vector2(2510,Route(room)[4,2]);
         public static Vector2 ExitPixel(int room)=>new Vector2(EndPixel-120,Route(room)[Route(room).GetLength(0)-1,2]);
         // x start, x end, surface height, bottom. Each row is a traversable island.
@@ -63,8 +64,9 @@ namespace Eclipse
         {
             view=camera; material=shared;roomIndex=room;
             worldIcons=gameObject.AddComponent<EclipseWorldIcons>();
+            activeEnd=room>=5?1640:EndPixel;
             BuildArchitecture(room);
-            Wall(LeftBound); Wall(RightBound);
+            Wall(LeftBound); Wall(room>=5?Pixel(1640,0).x:RightBound);
             if(room==1)gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
 
             var spot=MakeMask(256,(u,v)=>{
@@ -93,7 +95,7 @@ namespace Eclipse
             });
             Draw("Atmospheric gradient",backdrop,Pixel(EndPixel*.5f,(941+SkyTopPixel)*.5f),new Vector2(EndPixel/1672f*Width,(941-SkyTopPixel)*Height/941f),-40);
             var painting=LoadLayer("EclipseRoomPaintings");
-            if(painting&&painting.width%2==0&&painting.height%2==0){int w=painting.width/2,h=painting.height/2;var bg=Sprite.Create(painting,new Rect(((room-1)%2)*w,(1-(room-1)/2)*h,w,h),new Vector2(.5f,.5f),w);ownedSprites.Add(bg);skyOrigin=Pixel(EndPixel*.5f,470);skyLayer=Draw("Painted gothic room",bg,skyOrigin,new Vector2((RightBound-LeftBound)*1.38f,(RightBound-LeftBound)*1.38f*h/w),-39).transform;}
+            if(painting&&painting.width%2==0&&painting.height%2==0){int w=painting.width/2,h=painting.height/2;var bg=Sprite.Create(painting,new Rect(((room-1)%2)*w,(1-((room-1)/2)%2)*h,w,h),new Vector2(.5f,.5f),w);ownedSprites.Add(bg);skyOrigin=Pixel(activeEnd*.5f,470);skyLayer=Draw("Painted gothic room",bg,skyOrigin,new Vector2((RightBound-LeftBound)*1.38f,(RightBound-LeftBound)*1.38f*h/w),-39).transform;}
             var moon=MakeMask(128,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
                 float ring=Mathf.Clamp01(1-Mathf.Abs(r-.63f)*18f);
@@ -121,6 +123,21 @@ namespace Eclipse
                 if(y>.91f)c=Color.Lerp(c,dusk*1.38f,(y-.91f)/.09f);
                 c.a=1;return c;
             });
+            Sprite doorArt=texture;
+            var atlas=LoadLayer("EclipseRuinsDecor");
+            if(atlas&&atlas.width==1024&&atlas.height==512)
+            {
+                doorArt=Sprite.Create(atlas,new Rect(0,256,256,256),new Vector2(.5f,16f/256f),256,0,SpriteMeshType.FullRect);
+                ownedSprites.Add(doorArt);
+            }
+            foreach(var passage in EclipsePassage.All)
+            {
+                if(!passage.Includes(room))continue;
+                Vector2 at=passage.Door(room);
+                Draw("Branch passage",doorArt,Pixel(at.x,at.y),new Vector2(2.15f,2.8f),-7);
+                Slab(texture,at.x-35,at.y+1,at.x+35,at.y+13,stone,"Door sill");
+            }
+            if(room>=5){BuildBranch(room,texture,stone);return;}
             float ground=room==1?775:727;
             // Real gaps in the lower route encourage jumps and connect to the upper terraces.
             float gapA=room==1?710:room==2?435:680;
@@ -194,6 +211,47 @@ namespace Eclipse
             exitGate.enabled=false;
             var motes=MakeMask(32,(u,v)=>{float r=Mathf.Sqrt(u*u+v*v);return new Color(.85f,.72f,.94f,Mathf.Pow(Mathf.Clamp01(1-r),2));});
             var random=new System.Random(room*193);for(int i=0;i<70;i++){Vector2 p=Pixel((float)random.NextDouble()*EndPixel,(float)random.NextDouble()*800);float size=.045f+(float)random.NextDouble()*.12f;dustOrigins.Add(p);driftingDust.Add(Draw("Floating dust",motes,p,new Vector2(size,size),-3));}
+        }
+        GameObject crackedWall;
+        public void RemoveCrackedWall(){if(crackedWall)crackedWall.SetActive(false);}
+        void BuildBranch(int room,Sprite texture,Color stone)
+        {
+            Slab(texture,0,727,1640,941,stone,"Lower passage");
+            if(room==5)
+            {
+                Slab(texture,440,625,650,657,stone,"Village steps");
+                Slab(texture,735,525,955,565,stone,"Bell keeper balcony");
+                Slab(texture,1030,430,1330,475,stone,"Belfry");
+                Draw("Rest shrine",worldIcons.Get(WorldIcon.Checkpoint),Pixel(390,675),Vector2.one*1.4f,4);
+            }
+            else if(room==6)
+            {
+                Slab(texture,280,525,700,570,stone,"Cavern roof");
+                Slab(texture,695,401,935,447,stone,"Mirror gallery");
+                Slab(texture,1100,310,1430,354,stone,"Upper mirror chamber");
+                var lift=Draw("Crystal lift",texture,Pixel(235,703),new Vector2(1.8f,.25f),-4);
+                lift.gameObject.AddComponent<BoxCollider2D>();
+                lift.gameObject.AddComponent<EclipseMovingPlatform>().Setup(Vector2.up*3.7f,4f);
+                Draw("Flooded lower tunnel",texture,Pixel(625,692),new Vector2(8.3f,1.25f),9).color=new Color(.25f,.75f,.92f,.36f);
+                Slab(texture,780,565,925,658,stone,"Low flooded crawlway");
+                Slab(texture,980,540,1640,580,stone,"Vault ceiling");
+                var seal=Draw("Fractured vault seal",texture,Pixel(1000,653.5f),new Vector2(.52f,147*Width/1672f),3);
+                seal.color=new Color(.77f,.55f,.82f);seal.gameObject.AddComponent<BoxCollider2D>();crackedWall=seal.gameObject;
+                AddAnchor(worldIcons.Get(WorldIcon.Grapple),1020,250);
+            }
+            else
+            {
+                Slab(texture,350,605,560,649,stone,"Guard balcony");
+                Slab(texture,880,490,1020,525,stone,"Broken bridge pier");
+                Slab(texture,1240,400,1510,438,stone,"Citadel battlements");
+                for(int i=0;i<3;i++)
+                {
+                    var tread=Draw("Loose bridge stone",texture,Pixel(650+i*84,570-i*24),new Vector2(1.15f,.24f),-4);
+                    tread.gameObject.AddComponent<BoxCollider2D>();
+                    tread.gameObject.AddComponent<EclipseCrumblingFloor>();
+                }
+                AddAnchor(worldIcons.Get(WorldIcon.Grapple),1150,310);
+            }
         }
         void BuildExpedition(int room,Sprite texture,Color stone)
         {
@@ -284,6 +342,7 @@ namespace Eclipse
         }
         public bool TouchesThorn(Vector2 playerPosition)
         {
+            if(roomIndex>=5)return false;
             var r=Route(roomIndex);
             foreach(int i in ThornTerraces)
             {
@@ -363,7 +422,7 @@ namespace Eclipse
         readonly List<ChestView> chests=new List<ChestView>();
         Sprite chestClosed,chestOpen,starSprite;
         public static Vector2 MainChestPixel=>new Vector2(95,520);
-        public static int SecretChestCount=>12;
+        public static int SecretChestCount=>14;
         public static int ChestStars(int id)=>id==0?1:id%3==0?2:1;
         public static int ChestEnergy(int id)=>id==0?0:id%3==0?35:20;
         bool lanternActive;
@@ -389,6 +448,7 @@ namespace Eclipse
             chestOpen=Sprite.Create(t,new Rect(256,0,256,256),new Vector2(.5f,16f/256f),90f,0,SpriteMeshType.FullRect);
             starSprite=Sprite.Create(t,new Rect(512,0,256,256),new Vector2(.5f,.5f),256f,0,SpriteMeshType.FullRect);
             ownedSprites.Add(chestClosed);ownedSprites.Add(chestOpen);ownedSprites.Add(starSprite);
+            if(room>=5){if(room==6)AddSecret(13,new Vector2(1350,727),false,openedMask,claimedMask);if(room==7)AddSecret(14,new Vector2(965,490),false,openedMask,claimedMask);return;}
             if(room==1)AddChest(0,MainChestPixel,false,mainOpened,mainClaimed);
             int first=(room-1)*3+1;
             var route=Route(room);

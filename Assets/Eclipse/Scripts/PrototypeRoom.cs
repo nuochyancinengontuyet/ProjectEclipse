@@ -17,6 +17,7 @@ namespace Eclipse
         bool wardenCleared, memoryClaimed, memoryRevealed, archiveClaimed;
         float lanternTime, lanternCooldown;
         GameObject roomRoot;
+        bool villageShortcut,vaultBroken;
         int roomNumber=1, pendingRoom;
         int furthestRoom=1;
         bool pendingForward;
@@ -95,6 +96,8 @@ namespace Eclipse
         public void SaveProgress()
         {
             if(!combat)return;
+            PlayerPrefs.SetInt("Eclipse.VillageShortcut",villageShortcut?1:0);
+            PlayerPrefs.SetInt("Eclipse.VaultBroken",vaultBroken?1:0);
             PlayerPrefs.SetInt("Eclipse.Save",1);
             PlayerPrefs.SetInt("Eclipse.Room",roomNumber);
             PlayerPrefs.SetInt("Eclipse.FurthestRoom",furthestRoom);
@@ -115,8 +118,10 @@ namespace Eclipse
         }
         public void StartFromMenu(bool resume)
         {
-            int number=resume?Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Room",1),1,4):1;
-            furthestRoom=resume?Mathf.Max(number,PlayerPrefs.GetInt("Eclipse.FurthestRoom",number)):1;
+            int number=resume?Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Room",1),1,7):1;
+            villageShortcut=resume&&PlayerPrefs.GetInt("Eclipse.VillageShortcut")==1;
+            vaultBroken=resume&&PlayerPrefs.GetInt("Eclipse.VaultBroken")==1;
+            furthestRoom=resume?Mathf.Max(number<=4?number:1,PlayerPrefs.GetInt("Eclipse.FurthestRoom",number)):1;
             chestOpened=resume&&PlayerPrefs.GetInt("Eclipse.Chest",0)==1;
             chestStarClaimed=resume&&PlayerPrefs.GetInt("Eclipse.ChestStarClaimed",0)==1;
             secretOpenedMask=resume?PlayerPrefs.GetInt("Eclipse.SecretOpened",0):0;
@@ -138,14 +143,15 @@ namespace Eclipse
             SetMenuPaused(false);SaveProgress();
         }
 
-        static string RoomName(int number)=>number==1?"Crimson Forest":number==2?"Ruined Shrine":number==3?"Drowned Aqueduct":"Silent Archive";
+        static string RoomName(int number)=>number==1?"Crimson Forest":number==2?"Ruined Shrine":number==3?"Drowned Aqueduct":number==4?"Silent Archive":number==5?"Forsaken Village":number==6?"Mirror Caverns":"Eclipse Citadel";
         void BuildRoom(int number)
         {
-            roomNumber=number;furthestRoom=Mathf.Max(furthestRoom,number);expeditionCheckpoint=false;memoryRevealed=false;lanternTime=0;
+            roomNumber=number;if(number<=4)furthestRoom=Mathf.Max(furthestRoom,number);expeditionCheckpoint=false;memoryRevealed=false;lanternTime=0;
             roomRoot=new GameObject(number.ToString("00")+" - "+RoomName(number));
             roomRoot.transform.SetParent(transform,false);
             level=roomRoot.AddComponent<EclipseIllustratedLevel>();
             level.Build(view,material,number);
+            if(vaultBroken)level.RemoveCrackedWall();
             level.ConfigureChests(number,chestOpened,chestStarClaimed,secretOpenedMask,secretClaimedMask);
             if(combat)BuildArena();
             RefreshTraversal();
@@ -213,7 +219,7 @@ namespace Eclipse
                     Notify("FIELD NOTE UNLOCKED / "+EclipseFieldNotes.Title(discovered)+" / Memories");
             }
             Vector2 checkpoint=EclipseIllustratedLevel.CheckpointPixel(roomNumber);
-            if(!expeditionCheckpoint&&Near(checkpoint.x,checkpoint.y,.8f,1.5f)&&player.Grounded)
+            if(roomNumber<=4&&!expeditionCheckpoint&&Near(checkpoint.x,checkpoint.y,.8f,1.5f)&&player.Grounded)
             {
                 expeditionCheckpoint=true;player.RememberCheckpoint(GatePosition(checkpoint)+Vector2.up*1.01f);level.LightCheckpoint();Notify("EXPEDITION CHECKPOINT / Activated");
             }
@@ -233,9 +239,24 @@ namespace Eclipse
             if(roomNumber==2&&!memoryClaimed&&lanternTime>0&&Near(855,594,3f,3f))memoryRevealed=true;
             if(roomNumber==4&&!archiveClaimed&&lanternTime>0&&Near(825,340,3f,3f))memoryRevealed=true;
             level.SetLantern(lanternTime>0,memoryRevealed&&(roomNumber==2&&!memoryClaimed||roomNumber==4&&!archiveClaimed));
+            player.Wading=roomNumber==6&&Near(625,707,4.15f,.99f);
+            if(roomNumber==6&&!vaultBroken&&combat.Attacking&&combat.PoseFrame==2&&EclipseCombat.IsMelee(combat.ActiveWeapon)&&Near(1000,664,1.7f,1.4f)
+                &&(GatePosition(new Vector2(1000,664)).x-player.transform.position.x)*combat.AttackFacing>=0)
+            {vaultBroken=true;level.RemoveCrackedWall();SaveProgress();Notify("The fractured seal gives way.");}
             if(!EclipseInput.Pressed(EclipseAction.Interact))return;
+            var branch=NearbyPassage();
+            if(branch!=null)
+            {
+                string locked=PassageLock(branch);
+                if(locked!=null){Notify(locked);return;}
+                if(roomNumber==3&&branch.Other(3)==5)villageShortcut=true;
+                int destination=branch.Other(roomNumber);
+                BeginTransition(destination,roomNumber==branch.A,branch.Door(destination));return;
+            }
+            if(roomNumber==5&&Near(390,727)){player.RememberCheckpoint(GatePosition(new Vector2(390,727))+Vector2.up*1.01f);combat.RestAtShrine();Notify("Rested at the village shrine");SaveProgress();return;}
             int chest=level.NearbyChest();
             if(chest>=0){InteractChest(chest);return;}
+            if(roomNumber>=5)return;
             if(roomNumber==1)
             {
                 if(NearExit())
@@ -265,6 +286,7 @@ namespace Eclipse
         bool ChestOpened(int id)=>id==0?chestOpened:(secretOpenedMask&(1<<(id-1)))!=0;
         void InteractChest(int id)
         {
+            if(id==14&&!ChestOpened(id)&&arena.GuardsRemain){Notify("Defeat the battlement guards to unseal the chest.");return;}
             if(!ChestOpened(id))
             {
                 if(id==0){chestOpened=true;RefreshTraversal();Notify("MOON SEAL / SPRINT + LEDGE + GRAPPLE UNLOCKED");}
@@ -283,12 +305,25 @@ namespace Eclipse
             level.SetChestState(id,true,true);SaveProgress();
             Notify("CHARACTER STARS +"+stars+(energy>0?" / ENERGY +"+energy:""));
         }
-        void BeginTransition(int next,bool forward)
+        EclipsePassage NearbyPassage()
         {
-            if(transitioning||next!=roomNumber+(forward?1:-1))return;
+            foreach(var passage in EclipsePassage.All)
+                if(passage.Includes(roomNumber)&&NearGate(passage.Door(roomNumber)))return passage;
+            return null;
+        }
+        string PassageLock(EclipsePassage passage)
+        {
+            if(passage.A==3&&roomNumber==5&&!villageShortcut)return "Unbar this passage from the aqueduct.";
+            if(passage.A==5&&!player.GrappleUnlocked)return "A grapple thread is needed.";
+            if(passage.A==7&&!wardenCleared)return "The Warden seals the citadel gate.";
+            return null;
+        }
+        void BeginTransition(int next,bool forward,Vector2? entrance=null)
+        {
+            if(transitioning||(!entrance.HasValue&&next!=roomNumber+(forward?1:-1)))return;
             player.ShowPose(NoaPose.Door,.28f);
             pendingForward=forward;
-            Vector2 gate=forward?EclipseIllustratedLevel.EntryPixel(next):EclipseIllustratedLevel.ExitPixel(next);
+            Vector2 gate=entrance??(forward?EclipseIllustratedLevel.EntryPixel(next):EclipseIllustratedLevel.ExitPixel(next));
             pendingArrival=GatePosition(gate)+Vector2.up*1.01f;
             transitioning=true;switched=false;transitionTime=0;pendingRoom=next;
             combat.SetArena(null);
@@ -350,7 +385,7 @@ namespace Eclipse
             var text=new GUIStyle(GUI.skin.label){fontSize=13};
             text.normal.textColor=Color.white;
             EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"MOVE / JUMP / DASH     ATTACK / HEAVY / SKILL     SEE SETTINGS FOR BINDINGS",17,Color.white,false);
-            EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Cross the eastern ruins":"OBJECTIVE / Seek the Moon Seal above the ruins"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Cross the ruined aqueduct":"OBJECTIVE / Recover the archive memory",16,Color.white);
+            EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Cross the eastern ruins":"OBJECTIVE / Seek the Moon Seal above the ruins"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Cross the ruined aqueduct":roomNumber==4?"OBJECTIVE / Recover the archive memory":roomNumber==5?"Explore the village belfry":roomNumber==6?"Explore the flooded vault":"Cross the broken battlements",16,Color.white);
             if(combat)
             {
                 var original=GUI.color;
@@ -416,6 +451,9 @@ namespace Eclipse
                 else if(!archiveClaimed&&!memoryRevealed&&Near(825,340,3f,3f))prompt="[ 6, F ] Illuminate the archive";
                 else if(NearExit())prompt="[ E ] Inspect archive exit";
             }
+            if(roomNumber>=5)prompt=roomNumber==5&&Near(390,727)?"[ E ] Rest at the shrine":roomNumber==6&&!vaultBroken&&Near(1000,664,2,2)?"Strike the fractured seal":"";
+            var passage=NearbyPassage();
+            if(passage!=null)prompt="[ E ] "+(PassageLock(passage)??RoomName(passage.Other(roomNumber)));
             if(prompt.Length==0&&player.GrappleUnlocked&&!player.Grappling&&EclipseAnchor.Find(player.transform.position,player.Facing,out _))
                 prompt="[ "+EclipseInput.KeyLabel(EclipseAction.Grapple)+" / "+EclipseInput.PadLabel(EclipseAction.Grapple)+" ] Grapple to the golden anchor";
             int nearbyChest=level.NearbyChest();

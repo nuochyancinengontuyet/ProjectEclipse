@@ -44,6 +44,7 @@ namespace Eclipse
             icon=default;
             return false;
         }
+        public bool GuardsRemain=>enemies.Exists(enemy=>enemy&&enemy.Alive);
         public bool BossDefeated=>boss&&boss.Defeated;
         public int BossHealth=>boss?boss.Health:0;
         public int BossMaxHealth=>boss?boss.MaxHealth:0;
@@ -56,6 +57,17 @@ namespace Eclipse
             foreach(int id in new[]{0,1,2,3,4,5,10,11,12,13,14,20,21,22,23,24,25,26})AttackShape(id);
             projectileFilter=new ContactFilter2D();projectileFilter.SetLayerMask((1<<0)|(1<<2));projectileFilter.useTriggers=false;
             MakeWeaponIcon(EclipseWeapon.Axe);MakeWeaponIcon(EclipseWeapon.Bow);MakeWeaponIcon(EclipseWeapon.Scythe);MakeArrow();
+            if(room>=5)
+            {
+                if(room==7)
+                {
+                    Vector2 guard=EclipseIllustratedLevel.Pixel(460,605);
+                    AddEnemy(guard.x,guard.y,guard.x-1.3f,guard.x+1.3f,6);
+                    Vector2 perch=EclipseIllustratedLevel.Pixel(930,490);
+                    AddEnemy(perch.x,perch.y,perch.x-.7f,perch.x+.7f,4);
+                }
+                return;
+            }
             if(room==1)
             {
                 AddPickup(EclipseWeapon.Axe,-8.8f,EclipseIllustratedLevel.Floor+.55f);

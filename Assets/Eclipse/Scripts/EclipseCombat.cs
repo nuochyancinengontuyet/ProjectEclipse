@@ -9,6 +9,7 @@ namespace Eclipse
     // Persistent player health and inventory. Room transitions do not refill health.
     public sealed class EclipseCombat : MonoBehaviour
     {
+        public void RestAtShrine(){Health=MaxHealth;}
         public const int MaxHealth=10;
         public const int BindCost=50;
         public const int BindHealAmount=3;
