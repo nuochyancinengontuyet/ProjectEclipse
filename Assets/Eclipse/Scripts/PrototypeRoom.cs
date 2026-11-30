@@ -18,6 +18,9 @@ namespace Eclipse
         float lanternTime, lanternCooldown;
         GameObject roomRoot;
         int roomNumber=1, pendingRoom;
+        bool pendingForward;
+        Vector2 pendingArrival;
+        RigidbodyInterpolation2D previousInterpolation;
         bool expeditionCheckpoint;
         bool chestOpened, chestStarClaimed, transitioning, switched;
         public int CharacterStars {get;private set;}
@@ -168,9 +171,8 @@ namespace Eclipse
                 {
                     switched=true;
                     roomRoot.SetActive(false);Destroy(roomRoot);
-                    int previous=roomNumber;BuildRoom(pendingRoom);
-                    Vector2 destination=GatePosition(pendingRoom>previous?EclipseIllustratedLevel.EntryPixel(pendingRoom):EclipseIllustratedLevel.ExitPixel(pendingRoom));
-                    player.SetCheckpoint(destination+Vector2.up*1.01f);
+                    BuildRoom(pendingRoom);
+                    player.ArriveAtGate(pendingArrival,pendingForward?1f:-1f);
                     level.Focus(player.transform);
                     follow.SnapNextFrame();
                     Notify(RoomName(pendingRoom));
@@ -178,7 +180,13 @@ namespace Eclipse
                 }
                 if(transitionTime>=.48f)
                 {
-                    transitioning=false;player.GetComponent<Rigidbody2D>().simulated=true;player.enabled=true;
+                    var rigid=player.GetComponent<Rigidbody2D>();
+                    rigid.simulated=true;
+                    // Reapply the arrival after physics is enabled so no old-room pose survives.
+                    player.ArriveAtGate(pendingArrival,pendingForward?1f:-1f);
+                    rigid.interpolation=previousInterpolation;
+                    follow.SnapNextFrame();
+                    transitioning=false;player.enabled=true;
                 }
                 return;
             }
@@ -218,34 +226,40 @@ namespace Eclipse
                 }
                 else if(NearExit())
                 {
-                    if(chestOpened)BeginTransition(2);
+                    if(chestOpened)BeginTransition(2,true);
                     else Notify("The gate needs the Moon Seal in the treasure chest.");
                 }
             }
             else if(roomNumber==2)
             {
-                if(NearEntry())BeginTransition(1);
+                if(NearEntry())BeginTransition(1,false);
                 else if(memoryRevealed&&!memoryClaimed&&Near(855,594)){memoryClaimed=true;CharacterStars++;level.SetLantern(lanternTime>0,false);SaveProgress();Notify("Hidden memory recovered / Character Star +1");}
-                else if(NearExit()){if(wardenCleared)BeginTransition(3);else Notify("Defeat the Eclipse Warden first.");}
+                else if(NearExit()){if(wardenCleared)BeginTransition(3,true);else Notify("Defeat the Eclipse Warden first.");}
             }
             else if(roomNumber==3)
             {
-                if(NearEntry())BeginTransition(2);
-                else if(NearExit())BeginTransition(4);
+                if(NearEntry())BeginTransition(2,false);
+                else if(NearExit())BeginTransition(4,true);
             }
             else
             {
-                if(NearEntry())BeginTransition(3);
+                if(NearEntry())BeginTransition(3,false);
                 else if(memoryRevealed&&!archiveClaimed&&Near(825,340)){archiveClaimed=true;CharacterStars++;combat.Collect(EclipseWeapon.Scythe);level.SetLantern(lanternTime>0,false);SaveProgress();Notify("Archive memory recovered / Character Star +1");}
                 else if(NearExit())Notify(archiveClaimed?"Archive complete / To be continued":"Find the memory above the archive.");
             }
         }
-        void BeginTransition(int next)
+        void BeginTransition(int next,bool forward)
         {
+            if(transitioning||next!=roomNumber+(forward?1:-1))return;
+            pendingForward=forward;
+            Vector2 gate=forward?EclipseIllustratedLevel.EntryPixel(next):EclipseIllustratedLevel.ExitPixel(next);
+            pendingArrival=GatePosition(gate)+Vector2.up*1.01f;
             transitioning=true;switched=false;transitionTime=0;pendingRoom=next;
             combat.SetArena(null);
             player.enabled=false;
-            var rigid=player.GetComponent<Rigidbody2D>();rigid.linearVelocity=Vector2.zero;rigid.simulated=false;
+            var rigid=player.GetComponent<Rigidbody2D>();
+            previousInterpolation=rigid.interpolation;rigid.interpolation=RigidbodyInterpolation2D.None;
+            rigid.linearVelocity=Vector2.zero;rigid.simulated=false;
         }
 
         GameObject Shape(string label, Vector2 position, Vector2 size, Color color, int order)

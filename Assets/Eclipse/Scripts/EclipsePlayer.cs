@@ -219,6 +219,16 @@ namespace Eclipse
 
         public void RememberCheckpoint(Vector2 position){spawn=position;}
 
+        public void ArriveAtGate(Vector2 position,float travelDirection)
+        {
+            facing=Mathf.Sign(travelDirection);axis=0;jumpHeld=false;
+            SetCheckpoint(position);
+            // The body may be disabled during a room transition; synchronize the visible pose too.
+            transform.position=new Vector3(position.x,position.y,transform.position.z);
+            body.position=position;
+            Physics2D.SyncTransforms();
+        }
+
         public void SetCheckpoint(Vector2 position)
         {
             spawn=position;
