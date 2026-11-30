@@ -13,6 +13,7 @@ namespace Eclipse
             Blue=new Color32(77,102,175,255), Paper=new Color32(249,245,243,255);
         Page page, next;
         PrototypeRoom room;
+        Texture2D homePoster, bannerPaper;
         Texture2D poster, greyPoster, softPoster, strip, cursor;
         readonly List<Texture2D> owned=new List<Texture2D>();
         readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
@@ -38,9 +39,11 @@ namespace Eclipse
             poster=Load("MenuPoster");
             if(poster)
             {
+                homePoster=poster;
+                bannerPaper=BuildBannerPaper(homePoster);
                 // Compose the graphic mask in memory; the original poster asset is unchanged.
                 poster=BuildMenuPosterMask(poster);
-                greyPoster=CopyTint(poster);
+                greyPoster=CopyTint(homePoster);
                 softPoster=BuildGlassTexture(poster);
             }
             strip=new Texture2D(128,1,TextureFormat.RGBA32,false);
@@ -72,6 +75,25 @@ namespace Eclipse
             var t=new Texture2D(2,2,TextureFormat.RGBA32,false);
             if(!ImageConversion.LoadImage(t,bytes.bytes,false)){Destroy(t);return null;}
             t.filterMode=FilterMode.Bilinear;t.wrapMode=TextureWrapMode.Clamp;owned.Add(t);return t;
+        }
+        Texture2D BuildBannerPaper(Texture2D source)
+        {
+            // Sample the salmon paper above Noa, away from the printed silhouettes.
+            const int width=137,height=41;
+            var texture=new Texture2D(width,height,TextureFormat.RGBA32,false);
+            Color tint=new Color32(248,106,117,255);
+            for(int y=0;y<height;y++)
+            for(int x=0;x<width;x++)
+            {
+                Color sample=source.GetPixelBilinear((300.5f+x)/1672f,1f-(12.5f+y)/941f);
+                float grain=sample.r-249f/255f;
+                texture.SetPixel(x,height-1-y,new Color(tint.r+grain,tint.g+grain,tint.b+grain,1));
+            }
+            texture.wrapMode=TextureWrapMode.Mirror;
+            texture.filterMode=FilterMode.Bilinear;
+            texture.Apply();
+            owned.Add(texture);
+            return texture;
         }
         // Borrow the paper grain from the dark area beside the lantern.
         Texture2D BuildMenuPosterMask(Texture2D source)
@@ -300,7 +322,12 @@ namespace Eclipse
             Fill(canvas,Navy);
             if(page==Page.Home)
             {
-                Image(canvas,intro<.65f?greyPoster:poster);
+                Image(canvas,intro<.65f?greyPoster:homePoster);
+                Rect banner=new Rect(0,0,620,720);
+                if(bannerPaper&&Event.current.type==EventType.Repaint)
+                    EclipseCanvasUi.Menu.Image(NativeRect(banner),bannerPaper,Color.white,ScaleMode.StretchToFill,
+                        new Rect(0,0,banner.width/bannerPaper.width,banner.height/bannerPaper.height));
+                else if(!bannerPaper)Fill(banner,new Color32(248,106,117,255));
                 if(intro>.65f)Home();
             }
             else
@@ -341,8 +368,8 @@ namespace Eclipse
             float jitter=intro<1.0f||Mathf.Repeat(t,4.2f)<.08f?Mathf.Sin(t*80)*3:0;
             Text(new Rect(logo.x-3+jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Blue);
             Text(new Rect(logo.x+3-jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Salmon);
-            Text(logo,"ECLIPSE",62,Paper);
-            Text(new Rect(80,164,400,28),"THE  /  CRIMSON  /  AFTERIMAGE",12,Salmon);
+            Text(logo,"ECLIPSE",62,Navy);
+            Text(new Rect(80,164,400,28),"THE  /  CRIMSON  /  AFTERIMAGE",12,Navy);
             string[] labels={pausedGame?"Resume":"Begin journey","Continue","Settings","Fleeting Memories","Backers","Exit"};
             for(int i=0;i<labels.Length;i++)
             {
@@ -351,7 +378,7 @@ namespace Eclipse
                 if(MenuButton(r,labels[i],enabled))ActivateHome(i);
                 if(controllerFocus&&menuIndex==i)Fill(new Rect(r.x-9,r.y,4,r.height),Salmon);
             }
-            Text(new Rect(74,642,460,30),"PROJECT ECLIPSE   /   DEVELOPMENT BUILD",12,Paper,false);
+            Text(new Rect(74,642,460,30),"PROJECT ECLIPSE   /   DEVELOPMENT BUILD",12,Navy,false);
             if(intro<1.0f)
             {
                 float y=Mathf.Repeat(intro*1300,720);
