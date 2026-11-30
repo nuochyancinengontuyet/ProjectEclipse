@@ -13,8 +13,7 @@ namespace Eclipse
             Blue=new Color32(77,102,175,255), Paper=new Color32(249,245,243,255);
         Page page, next;
         PrototypeRoom room;
-        Texture2D homePoster;
-        bool lilyHomeArtwork;
+        Texture2D homePoster, lilyHomePoster, lilyGreyPoster;
         Texture2D poster, greyPoster, softPoster, strip, cursor;
         readonly List<Texture2D> owned=new List<Texture2D>();
         readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
@@ -51,11 +50,11 @@ namespace Eclipse
             if(lilyArtwork)
             {
                 // Preserve Lily's face and the eclipse: crop at the top rather than the center.
-                int height=Mathf.Min(lilyArtwork.height,Mathf.RoundToInt(lilyArtwork.width*720f/660f));
-                homePoster=new Texture2D(lilyArtwork.width,height,TextureFormat.RGBA32,false);
-                homePoster.SetPixels(lilyArtwork.GetPixels(0,lilyArtwork.height-height,lilyArtwork.width,height));
-                homePoster.Apply();homePoster.filterMode=FilterMode.Bilinear;homePoster.wrapMode=TextureWrapMode.Clamp;
-                owned.Add(homePoster);lilyHomeArtwork=true;
+                int height=Mathf.Min(lilyArtwork.height,Mathf.RoundToInt(lilyArtwork.width*720f/620f));
+                lilyHomePoster=new Texture2D(lilyArtwork.width,height,TextureFormat.RGBA32,false);
+                lilyHomePoster.SetPixels(lilyArtwork.GetPixels(0,lilyArtwork.height-height,lilyArtwork.width,height));
+                lilyHomePoster.Apply();lilyHomePoster.filterMode=FilterMode.Bilinear;lilyHomePoster.wrapMode=TextureWrapMode.Clamp;
+                owned.Add(lilyHomePoster);lilyGreyPoster=CopyTint(lilyHomePoster);
                 gallery["LilyArtwork"]=lilyArtwork;
             }
             if(homePoster)greyPoster=CopyTint(homePoster);
@@ -322,9 +321,16 @@ namespace Eclipse
             Fill(canvas,Navy);
             if(page==Page.Home)
             {
-                Image(lilyHomeArtwork?new Rect(620,0,660,720):canvas,intro<.65f?greyPoster:homePoster);
+                // Keep Noa in the original right-hand composition; Lily replaces only the left banner.
+                Image(canvas,intro<.65f?greyPoster:homePoster);
                 Rect banner=new Rect(0,0,620,720);
-                Fill(banner,new Color32(19,23,48,255));
+                if(lilyHomePoster)
+                {
+                    Image(banner,intro<.65f?lilyGreyPoster:lilyHomePoster);
+                    // A translucent navy wash maintains readable menu text without hiding Lily.
+                    Fill(banner,new Color(.05f,.065f,.12f,.30f));
+                }
+                else Fill(banner,new Color32(19,23,48,255));
                 for(int i=10;i>=2;i--)
                     Fill(new Rect(banner.xMax-i*.5f,0,i,720),new Color(1,1,1,.018f));
                 Fill(new Rect(banner.xMax-1,0,2,720),new Color(1,.98f,.98f,.95f));
