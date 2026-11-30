@@ -19,6 +19,12 @@ namespace Eclipse
         public float StaggerProgress=>Mathf.Clamp01(poise/7f);
         bool Flying=>variant==3;
         bool Caster=>variant==4;
+        bool Charger=>variant==5;
+        bool Shielded=>variant==6;
+        bool Hopper=>variant==7;
+        SpriteRenderer accessory;
+        float hopTime;
+        bool hopping;
         bool lunging;
         float lungeTime;
         EclipseCombat combat;
@@ -31,7 +37,7 @@ namespace Eclipse
         bool attacking;
         public void Setup(EclipseCombat owner,float left,float right,int variant=0)
         {
-            combat=owner;this.variant=variant;arena=GetComponentInParent<EclipseArena>();minX=left;maxX=right;home=transform.position;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:variant==4?4:3;Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
+            combat=owner;this.variant=variant;arena=GetComponentInParent<EclipseArena>();minX=left;maxX=right;home=transform.position;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:variant==4?4:variant==5?4:variant==6?6:variant==7?3:3;Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
             gameObject.layer=2;
             var collider=gameObject.AddComponent<BoxCollider2D>();collider.size=IsBoss?new Vector2(1.55f,1.26f):new Vector2(.88f,.72f);
             var playerCollider=owner.GetComponent<BoxCollider2D>();
@@ -39,10 +45,17 @@ namespace Eclipse
             body=gameObject.AddComponent<Rigidbody2D>();body.gravityScale=Flying?0:3;body.freezeRotation=true;
             body.collisionDetectionMode=CollisionDetectionMode2D.Continuous;body.interpolation=RigidbodyInterpolation2D.Interpolate;
             var sprite=new GameObject("Masked forest spirit");sprite.transform.SetParent(transform,false);
-            sprite.transform.localPosition=new Vector3(0,-collider.size.y*.5f,0);float scale=IsBoss?2.65f:1.48f;sprite.transform.localScale=new Vector3(scale,scale,1);
+            sprite.transform.localPosition=new Vector3(0,-collider.size.y*.5f,0);float scale=IsBoss?2.65f:Shielded?1.75f:Hopper?1.20f:1.48f;sprite.transform.localScale=new Vector3(scale,scale,1);
             visual=sprite.AddComponent<SpriteRenderer>();visual.sprite=owner.EnemyIdle;visual.sortingOrder=7;
             if(owner.Material)visual.sharedMaterial=owner.Material;
             if(Flying){visual.transform.localPosition=Vector3.zero;visual.transform.localScale=new Vector3(1.4f,1.4f,1);visual.sprite=arena.CrowFrame(0);}
+            if(Shielded)
+            {
+                accessory=DrawBar("Iron shield",.53f,0,new Vector2(.28f,.85f),new Color(.62f,.75f,.85f),9);
+                accessory.transform.localRotation=Quaternion.Euler(0,0,-12);
+            }
+            if(Charger)accessory=DrawBar("Burning crest",0,.67f,new Vector2(.36f,.12f),new Color(1,.48f,.2f),9);
+            if(Hopper)accessory=DrawBar("Jade crest",0,.52f,new Vector2(.26f,.10f),new Color(.45f,1,.72f),9);
             if(IsBoss){DrawBar("Stagger frame",0,1.95f,new Vector2(2.7f,.10f),new Color(.12f,.08f,.18f),14);poiseBar=DrawBar("Stagger meter",0,1.95f,new Vector2(0,.065f),new Color(.65f,.83f,1),15);marker=DrawBar("Slam warning",0,0,new Vector2(3.6f,.13f),new Color(1,.18f,.32f,.75f),16);marker.enabled=false;}
             for(int i=0;i<MaxHealth;i++)
             {
@@ -62,7 +75,7 @@ namespace Eclipse
         {
             if(!Alive||!combat||!combat.GetComponent<EclipsePlayer>().enabled)return;
             float dt=Time.fixedDeltaTime;
-            if(body.position.y<-10f){body.position=home;body.linearVelocity=Vector2.zero;attacking=lunging=false;slam=0;if(marker)marker.enabled=false;stun=0;recovery=.4f;return;}
+            if(body.position.y<-10f){body.position=home;body.linearVelocity=Vector2.zero;attacking=lunging=hopping=false;slam=0;if(marker)marker.enabled=false;stun=0;recovery=.4f;return;}
             flash=Mathf.Max(0,flash-dt);recovery=Mathf.Max(0,recovery-dt);
             if(IsBoss)
             {
@@ -75,12 +88,14 @@ namespace Eclipse
             Vector2 delta=(Vector2)combat.transform.position-body.position;
             if(Flying){TickFlight(delta,dt);return;}
             if(Caster){TickCaster(delta,dt);return;}
+            if(Hopper){TickHopper(delta,dt);return;}
             bool nearby=Mathf.Abs(delta.y)<(IsBoss?2.5f:1.1f)&&Mathf.Abs(delta.x)<(IsBoss?9f:5.5f)&&!Physics2D.Linecast(body.position,combat.transform.position,1<<0);
             if(lunging)
             {
                 lungeTime-=dt;
                 bool wall=(body.position.x<=minX&&attackDirection<0)||(body.position.x>=maxX&&attackDirection>0);
-                body.linearVelocity=new Vector2(wall?0:attackDirection*(Enraged?8f:6f),body.linearVelocity.y);
+                if(Charger&&!Physics2D.Raycast(body.position+Vector2.right*attackDirection*.65f,Vector2.down,1.1f,1<<0))wall=true;
+                body.linearVelocity=new Vector2(wall?0:attackDirection*(Charger?10f:Enraged?8f:6f),body.linearVelocity.y);
                 if(Mathf.Abs(delta.x)<1.45f&&Mathf.Abs(delta.y)<1.25f&&!Physics2D.Linecast(body.position,combat.transform.position,1<<0))combat.Damage(attackDirection);
                 if(lungeTime<=0||wall){lunging=false;recovery=Enraged ? .40f:.70f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);}
                 return;
@@ -91,7 +106,7 @@ namespace Eclipse
                 if(windup<=0)
                 {
                     attacking=false;recovery=Enraged ? .45f:.7f;
-                    if(IsBoss&&pattern%3==2){lunging=true;lungeTime=Enraged ? .43f:.34f;return;}
+                    if(Charger||IsBoss&&pattern%3==2){lunging=true;lungeTime=Charger?.42f:Enraged?.43f:.34f;return;}
                     if(Mathf.Abs(delta.x)<(IsBoss?1.9f:1.25f)&&Mathf.Abs(delta.y)<(IsBoss?1.35f:.95f)&&Mathf.Sign(delta.x)==attackDirection
                         &&!Physics2D.Linecast(body.position,combat.transform.position,1<<0))
                         combat.Damage(attackDirection);
@@ -103,9 +118,9 @@ namespace Eclipse
             {
                 direction=delta.x>=0?1:-1;
                 if(IsBoss&&pattern%3==2&&Mathf.Abs(delta.x)<5.5f){BeginSlam();return;}
-                if(Mathf.Abs(delta.x)<(IsBoss?2.9f:1.05f))
+                if(Mathf.Abs(delta.x)<(IsBoss?2.9f:Charger?3.6f:1.05f))
                 {
-                    attacking=true;pattern++;windup=IsBoss?(Enraged ? .30f:.48f):MaxHealth>3 ? .42f:.32f;attackDirection=direction;
+                    attacking=true;pattern++;windup=IsBoss?(Enraged ? .30f:.48f):Charger?.58f:Shielded?.65f:MaxHealth>3 ? .42f:.32f;attackDirection=direction;
                     combat.EnemyAttackSound();body.linearVelocity=new Vector2(0,body.linearVelocity.y);return;
                 }
             }
@@ -178,17 +193,54 @@ namespace Eclipse
             if(recovery>0||delta.magnitude>7f||Physics2D.Linecast(body.position,combat.transform.position,1<<0))return;
             direction=delta.x>=0?1:-1;target=combat.transform.position;attacking=true;windup=.65f;combat.EnemyAttackSound();
         }
+        void TickHopper(Vector2 delta,float dt)
+        {
+            if(hopping)
+            {
+                hopTime-=dt;
+                if(!Physics2D.Linecast(body.position,combat.transform.position,1<<0)&&delta.magnitude<.90f)combat.Damage(attackDirection);
+                bool landed=hopTime<.45f&&body.linearVelocity.y<=0&&Physics2D.Raycast(body.position,Vector2.down,.50f,1<<0);
+                if(landed||hopTime<=0){hopping=false;recovery=1.1f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);}
+                return;
+            }
+            if(attacking)
+            {
+                windup-=dt;
+                if(windup<=0)
+                {
+                    attacking=false;hopping=true;hopTime=.9f;
+                    float x=Mathf.Clamp(target.x,minX,maxX);
+                    body.linearVelocity=new Vector2(Mathf.Clamp((x-body.position.x)/.65f,-5f,5f),9.8f);
+                }
+                return;
+            }
+            body.linearVelocity=new Vector2(0,body.linearVelocity.y);
+            if(recovery>0||delta.magnitude>4.5f||Physics2D.Linecast(body.position,combat.transform.position,1<<0))return;
+            if(!Physics2D.Raycast(body.position,Vector2.down,.60f,1<<0))return;
+            direction=delta.x>=0?1:-1;attackDirection=direction;target=combat.transform.position;
+            attacking=true;windup=.5f;combat.EnemyAttackSound();
+        }
         void LateUpdate()
         {
             if(!visual)return;
+            if(accessory&&Shielded)
+            {
+                accessory.enabled=Alive&&!attacking&&stun<=0;
+                accessory.transform.localPosition=new Vector3(direction*.53f,0,0);
+                accessory.transform.localRotation=Quaternion.Euler(0,0,-direction*12);
+            }
             visual.flipX=direction<0;
-            visual.sprite=Flying?arena.CrowFrame(Mathf.FloorToInt(Time.time*12f)%6):attacking||lunging||slam!=0||recovery>.52f?combat.EnemyAttack:combat.EnemyIdle;
+            visual.sprite=Flying?arena.CrowFrame(Mathf.FloorToInt(Time.time*12f)%6):attacking||lunging||hopping||slam!=0||recovery>.52f?combat.EnemyAttack:combat.EnemyIdle;
             if(poiseBar){float p=StaggerProgress;poiseBar.transform.localScale=new Vector3(2.65f*p,.065f,1);poiseBar.transform.localPosition=new Vector3(-1.325f+1.325f*p,1.95f,0);}
-            visual.color=Staggered?new Color(.68f,.72f,.85f):slam!=0?new Color(1,.35f,.40f):flash>0?new Color(1,.48f,.6f):attacking?new Color(1,.76f,.76f):lunging?new Color(1,.38f,.46f):Enraged?new Color(.95f,.58f,.65f):IsBoss?new Color(.72f,.86f,1):Flying?new Color(1,.47f,.57f):Caster?new Color(.67f,.55f,1):Color.white;
+            visual.color=Staggered?new Color(.68f,.72f,.85f):slam!=0?new Color(1,.35f,.40f):flash>0?new Color(1,.48f,.6f):attacking?new Color(1,.76f,.76f):lunging?new Color(1,.38f,.46f):Enraged?new Color(.95f,.58f,.65f):IsBoss?new Color(.72f,.86f,1):Flying?new Color(1,.47f,.57f):Caster?new Color(.67f,.55f,1):Charger?new Color(1,.55f,.27f):Shielded?new Color(.62f,.75f,.85f):Hopper?new Color(.48f,.95f,.71f):Color.white;
         }
         public bool Hit(float away,int damage=1)
         {
             if(!Alive)return false;
+            if(Shielded&&!attacking&&stun<=0&&damage==1&&Mathf.Sign(away)==-direction)
+            {
+                flash=.12f;combat.EnemyHitSound();combat.DungeonNotice("SHIELD / Heavy attack or strike from behind");return false;
+            }
             bool wasEnraged=Enraged;Health=Mathf.Max(0,Health-damage);for(int i=0;i<MaxHealth;i++)bars[i].enabled=i<Health;
             combat.Impact(damage>1 ? .9f:.45f);
             if(IsBoss&&!wasEnraged&&Enraged&&Alive)combat.DungeonNotice("THE WARDEN AWAKENS / PHASE II");
@@ -200,7 +252,7 @@ namespace Eclipse
                 if(!Staggered){poise+=damage;poiseDelay=2.5f;if(poise>=7f){poise=0;stagger=2.2f;attacking=lunging=false;slam=0;marker.enabled=false;recovery=.5f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);combat.DungeonNotice("WARDEN STAGGERED");}}
                 return true;
             }
-            attacking=lunging=false;windup=0;recovery=.3f;stun=.19f;flash=.15f;
+            attacking=lunging=hopping=false;windup=0;recovery=.3f;stun=.19f;flash=.15f;
             body.linearVelocity=new Vector2(away*(damage>1?7f:5.2f),damage>1?3.4f:2.4f);
             return true;
         }

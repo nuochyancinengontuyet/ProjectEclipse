@@ -18,6 +18,7 @@ namespace Eclipse
         float lanternTime, lanternCooldown;
         GameObject roomRoot;
         int roomNumber=1, pendingRoom;
+        bool expeditionCheckpoint;
         bool chestOpened, chestStarClaimed, transitioning, switched;
         public int CharacterStars {get;private set;}
         float transitionTime;
@@ -128,7 +129,7 @@ namespace Eclipse
         static string RoomName(int number)=>number==1?"Crimson Forest":number==2?"Ruined Shrine":number==3?"Drowned Aqueduct":"Silent Archive";
         void BuildRoom(int number)
         {
-            roomNumber=number;memoryRevealed=false;lanternTime=0;
+            roomNumber=number;expeditionCheckpoint=false;memoryRevealed=false;lanternTime=0;
             roomRoot=new GameObject(number.ToString("00")+" - "+RoomName(number));
             roomRoot.transform.SetParent(transform,false);
             level=roomRoot.AddComponent<EclipseIllustratedLevel>();
@@ -180,6 +181,16 @@ namespace Eclipse
                     transitioning=false;player.GetComponent<Rigidbody2D>().simulated=true;player.enabled=true;
                 }
                 return;
+            }
+            Vector2 checkpoint=EclipseIllustratedLevel.CheckpointPixel(roomNumber);
+            if(!expeditionCheckpoint&&Near(checkpoint.x,checkpoint.y,.8f,1.5f)&&player.Grounded)
+            {
+                expeditionCheckpoint=true;player.RememberCheckpoint(GatePosition(checkpoint)+Vector2.up*1.01f);level.LightCheckpoint();Notify("EXPEDITION CHECKPOINT / Activated");
+            }
+            if(level.TouchesThorn(player.transform.position))
+            {
+                float away=player.Facing>0?-1:1;
+                combat.Damage(away);
             }
             if(archiveClaimed&&!combat.HasScythe){combat.Collect(EclipseWeapon.Scythe);SaveProgress();}
             if(arena&&arena.BossDefeated&&!wardenCleared){wardenCleared=true;CharacterStars++;SaveProgress();Notify("Warden defeated / Character Star +1");}
@@ -289,7 +300,7 @@ namespace Eclipse
             var text=new GUIStyle(GUI.skin.label){fontSize=13};
             text.normal.textColor=Color.white;
             EclipseGlyphText.Draw(new Rect(24,53,Screen.width-48,26),"A/D Move   SPACE x2 / Wall Jump   SHIFT Dash   W/S+J Up/Pogo   K Heavy   L Skill   Q Bind   E Interact   1-5 Weapon   6 Lantern",17,Color.white,false);
-            EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Find the gate":"OBJECTIVE  /  Open the treasure chest"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Find the hidden passage":"OBJECTIVE / Recover the archive memory",16,Color.white);
+            EclipseGlyphText.Draw(new Rect(24,78,700,26),roomNumber==1?(chestOpened?"MOON SEAL  /  Cross the eastern ruins":"OBJECTIVE  /  Open the treasure chest"):roomNumber==2?"OBJECTIVE / Defeat the Warden":roomNumber==3?"OBJECTIVE / Cross the ruined aqueduct":"OBJECTIVE / Recover the archive memory",16,Color.white);
             if(combat)
             {
                 var original=GUI.color;

@@ -9,7 +9,24 @@ namespace Eclipse
         public const float Width=30f, Height=Width*941f/1672f;
         public const float Floor=-2.5f;
         public static Vector2 EntryPixel(int room)=>new Vector2(85,room==1?775:727);
-        public static Vector2 ExitPixel(int room)=>room==1?new Vector2(1135,500):room==2?new Vector2(1445,430):room==3?new Vector2(1380,365):new Vector2(1090,470);
+        // Keep the original map coordinates intact; the eastern expedition is a second full-sized section.
+        public const float EndPixel=3450f;
+        public static float LeftBound=>Pixel(0,775).x;
+        public static float RightBound=>Pixel(EndPixel,775).x;
+        public static Vector2 CheckpointPixel(int room)=>new Vector2(2510,Route(room)[4,2]);
+        public static Vector2 ExitPixel(int room)=>new Vector2(3330,Route(room)[7,2]);
+        // x start, x end, surface height, bottom. Each row is a traversable island.
+        static readonly int[][,] Routes = {
+            new[,]{{1672,1850,775,941},{1930,2070,710,941},{2140,2270,650,941},{2335,2395,605,665},{2450,2600,650,941},{2675,2810,565,941},{2880,3030,500,565},{3100,3450,445,941}},
+            new[,]{{1672,1840,727,941},{1910,2050,650,941},{2130,2280,590,941},{2350,2410,535,595},{2460,2600,590,941},{2680,2820,525,941},{2900,3050,460,530},{3120,3450,405,941}},
+            new[,]{{1672,1850,727,941},{1940,2070,645,941},{2160,2280,575,941},{2350,2410,515,575},{2460,2600,575,941},{2690,2820,485,941},{2910,3050,405,475},{3140,3450,350,941}},
+            new[,]{{1672,1840,727,941},{1930,2050,640,941},{2140,2260,560,941},{2340,2410,480,540},{2460,2600,545,941},{2690,2820,455,941},{2910,3040,365,430},{3130,3450,300,941}}
+        };
+        public static int[,] Route(int room)=>Routes[Mathf.Clamp(room-1,0,3)];
+        static readonly int[] ThornTerraces={2,5,6};
+        SpriteRenderer checkpointBeacon;
+        public void LightCheckpoint(){if(checkpointBeacon)checkpointBeacon.color=new Color(.63f,1f,.85f);}
+
         SpriteRenderer exitGate,exitArch,entryArch;
         float gateReveal, chestReveal;
         readonly List<SpriteRenderer> driftingDust=new List<SpriteRenderer>();
@@ -28,7 +45,7 @@ namespace Eclipse
         {
             view=camera; material=shared;roomIndex=room;
             BuildArchitecture(room);
-            Wall(-Width*.5f); Wall(Width*.5f);
+            Wall(LeftBound); Wall(RightBound);
             if(room==1)gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
 
             var spot=MakeMask(256,(u,v)=>{
@@ -55,9 +72,9 @@ namespace Eclipse
                 float mist=.06f*Mathf.Sin(v*24+Mathf.Sin(u*9)*1.7f);
                 return Color.Lerp(new Color(.025f,.018f,.045f),dusk,Mathf.Clamp01(.16f+glow*.75f+mist));
             });
-            Draw("Atmospheric gradient",backdrop,Pixel(836,470),new Vector2(Width,Height),-40);
+            Draw("Atmospheric gradient",backdrop,Pixel(EndPixel*.5f,470),new Vector2(EndPixel/1672f*Width,Height),-40);
             var painting=LoadLayer("EclipseRoomPaintings");
-            if(painting&&painting.width%2==0&&painting.height%2==0){int w=painting.width/2,h=painting.height/2;var bg=Sprite.Create(painting,new Rect(((room-1)%2)*w,(1-(room-1)/2)*h,w,h),new Vector2(.5f,.5f),w);ownedSprites.Add(bg);skyOrigin=Pixel(836,470);skyLayer=Draw("Painted gothic room",bg,skyOrigin,new Vector2(Width*1.38f,Height*1.38f*w/h),-39).transform;}
+            if(painting&&painting.width%2==0&&painting.height%2==0){int w=painting.width/2,h=painting.height/2;var bg=Sprite.Create(painting,new Rect(((room-1)%2)*w,(1-(room-1)/2)*h,w,h),new Vector2(.5f,.5f),w);ownedSprites.Add(bg);skyOrigin=Pixel(EndPixel*.5f,470);skyLayer=Draw("Painted gothic room",bg,skyOrigin,new Vector2((RightBound-LeftBound)*1.38f,(RightBound-LeftBound)*1.38f*h/w),-39).transform;}
             var moon=MakeMask(128,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
                 float ring=Mathf.Clamp01(1-Mathf.Abs(r-.63f)*18f);
@@ -134,14 +151,15 @@ namespace Eclipse
                 Ramp(texture,1190,470,1390,585,40,stone,"Collapsed reading hall");
                 Slab(texture,1390,585,1490,620,stone,"Silent terrace");
             }
+            BuildExpedition(room,texture,stone);
             BuildDecor(room,ground);
             var fog=MakeMask(128,(u,v)=>{float a=Mathf.Pow(Mathf.Clamp01(1-Mathf.Abs(v)),3)*Mathf.Clamp01(1-Mathf.Abs(u));a*=.45f+.55f*Mathf.PerlinNoise(u*3+7,v*2+5);return new Color(roomDetailColor.r,roomDetailColor.g,roomDetailColor.b,a*.38f);});
-            for(int i=0;i<4;i++){Vector2 p=Pixel(300+i*390,720-i%2*260);fogOrigins.Add(p);fogLayers.Add(Draw("Drifting atmospheric mist",fog,p,new Vector2(16,3.5f),-12));}
+            for(int i=0;i<8;i++){Vector2 p=Pixel(300+i*390,720-i%2*260);fogOrigins.Add(p);fogLayers.Add(Draw("Drifting atmospheric mist",fog,p,new Vector2(16,3.5f),-12));}
             var lamp=MakeMask(128,(u,v)=>{
                 float r=Mathf.Sqrt(u*u+v*v);
                 return new Color(.90f,.45f,.52f,Mathf.Pow(Mathf.Clamp01(1-r),2)*.65f);
             });
-            for(int i=0;i<7;i++)Draw("Ambient lantern haze",lamp,Pixel(110+i*240,ground-90-(i%3)*65),new Vector2(2.4f,3.8f),-10);
+            for(int i=0;i<14;i++)Draw("Ambient lantern haze",lamp,Pixel(110+i*240,ground-90-(i%3)*65),new Vector2(2.4f,3.8f),-10);
             // Door geometry is decorative; interactions remain on the ground-level route.
             var gate=MakeMask(128,(u,v)=>{
                 float x=Mathf.Abs(u),y=(v+1)*.5f;
@@ -156,7 +174,53 @@ namespace Eclipse
             var gateAtlas=LoadLayer("EclipseRuinsDecor");if(gateAtlas&&gateAtlas.width==1024&&gateAtlas.height==512){var arch=Sprite.Create(gateAtlas,new Rect(0,256,256,256),new Vector2(.5f,16f/256f),256,0,SpriteMeshType.FullRect);ownedSprites.Add(arch);entryArch=Draw("Entrance carved arch",arch,Pixel(entry.x,entry.y),new Vector2(3.4f,3.9f),-7);exitArch=Draw("Hidden carved arch",arch,Pixel(exit.x,exit.y),new Vector2(3.4f,3.9f),-7);exitArch.enabled=false;}
             exitGate.enabled=false;
             var motes=MakeMask(32,(u,v)=>{float r=Mathf.Sqrt(u*u+v*v);return new Color(.85f,.72f,.94f,Mathf.Pow(Mathf.Clamp01(1-r),2));});
-            var random=new System.Random(room*193);for(int i=0;i<40;i++){Vector2 p=Pixel((float)random.NextDouble()*1672,(float)random.NextDouble()*800);float size=.045f+(float)random.NextDouble()*.12f;dustOrigins.Add(p);driftingDust.Add(Draw("Floating dust",motes,p,new Vector2(size,size),-3));}
+            var random=new System.Random(room*193);for(int i=0;i<70;i++){Vector2 p=Pixel((float)random.NextDouble()*EndPixel,(float)random.NextDouble()*800);float size=.045f+(float)random.NextDouble()*.12f;dustOrigins.Add(p);driftingDust.Add(Draw("Floating dust",motes,p,new Vector2(size,size),-3));}
+        }
+        void BuildExpedition(int room,Sprite texture,Color stone)
+        {
+            var route=Route(room);
+            var spike=MakeMask(128,(u,v)=>{
+                float x=(u+1)*.5f,y=(v+1)*.5f;
+                float tooth=1-Mathf.Abs(Mathf.Repeat(x*5,1)*2-1);
+                return y<tooth?Color.Lerp(new Color(.16f,.045f,.09f),new Color(.95f,.32f,.43f),y):Color.clear;
+            });
+            var beacon=MakeMask(96,(u,v)=>{float r=Mathf.Abs(u)+Mathf.Abs(v);return new Color(.78f,.88f,1,Mathf.Clamp01((1-r)*2.4f));});
+            for(int i=0;i<route.GetLength(0);i++)
+            {
+                int l=route[i,0],r=route[i,1],y=route[i,2],b=route[i,3];
+                Slab(texture,l,y,r,b,stone,"Expedition terrace "+(i+1));
+                if(i>0)
+                {
+                    int prev=route[i-1,1];
+                    Draw("Abyss thorns",spike,Pixel((prev+l)*.5f,920),new Vector2((l-prev)/1672f*Width,.65f),-2);
+                }
+                // Spikes are visible at one edge, leaving a full safe landing zone.
+                if(i==2||i==5||i==6)
+                {
+                    float sx=r-30;
+                    Draw("Crimson thorn trap",spike,Pixel(sx,y)+Vector2.up*.24f,new Vector2(.9f,.48f),5);
+                }
+            }
+            // Optional ledges allow an alternate aerial route without changing the main path.
+            Slab(texture,1770,route[0,2]-142,1900,route[0,2]-102,stone,"Overlook");
+            Slab(texture,2030,route[1,2]-120,2150,route[1,2]-80,stone,"Upper bypass");
+            Slab(texture,2760,route[5,2]-125,2890,route[5,2]-85,stone,"High bypass");
+            checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.85f,new Vector2(.5f,1.1f),10);
+            checkpointBeacon.color=new Color(.55f,.68f,1);
+        }
+        public bool TouchesThorn(Vector2 playerPosition)
+        {
+            var r=Route(roomIndex);
+            foreach(int i in ThornTerraces)
+            {
+                Vector2 tip=Pixel(r[i,1]-30,r[i,2]);
+                if(Mathf.Abs(playerPosition.x-tip.x)<.58f&&playerPosition.y>tip.y&&playerPosition.y<tip.y+1.10f)return true;
+            }
+            for(int i=1;i<r.GetLength(0);i++)
+            {
+                if(playerPosition.x>Pixel(r[i-1,1],0).x&&playerPosition.x<Pixel(r[i,0],0).x&&playerPosition.y<Pixel(0,920).y+.65f)return true;
+            }
+            return false;
         }
         void BuildDecor(int room,float ground)
         {
@@ -168,6 +232,14 @@ namespace Eclipse
             else if(room==3){Decor(props[2],260,ground,2.8f,2.8f);Decor(props[2],850,ground,3.2f,3.2f);Decor(props[1],1130,ground,3.1f,4.5f);Decor(props[4],855,585,3.2f,1.4f);Decor(props[2],1390,585,1.9f,2.0f);}
             else{Decor(props[3],230,ground,4.5f,4.8f);Decor(props[3],890,ground,4.0f,4.4f);Decor(props[4],820,340,3f,1.3f);Decor(props[6],1460,ground,2.2f,1.8f);Decor(props[7],1100,470,2.2f,2.8f);}
             for(int i=0;i<3;i++)Decor(props[5],260+i*475,ground-100,1.7f,2.3f);
+            var route=Route(room);
+            for(int i=0;i<route.GetLength(0);i++)
+            {
+                if(i==3||i==4)continue;
+                int x=(route[i,0]+route[i,1])/2,y=route[i,2];
+                Decor(props[(room+i)%4],x,y,2.8f,3.4f);
+                if(i%2==0)Decor(props[5],x-35,y-90,1.3f,2f);
+            }
         }
         void Decor(Sprite sprite,float x,float y,float width,float height)
         {

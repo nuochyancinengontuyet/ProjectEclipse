@@ -217,6 +217,8 @@ namespace Eclipse
             Respawn();
         }
 
+        public void RememberCheckpoint(Vector2 position){spawn=position;}
+
         public void SetCheckpoint(Vector2 position)
         {
             spawn=position;

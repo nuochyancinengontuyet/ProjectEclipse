@@ -76,6 +76,31 @@ namespace Eclipse
                 float upper=EclipseIllustratedLevel.Pixel(0,room==3?485:470).y;
                 AddEnemy(4.9f,upper,4f,6.3f,room==4?4:1);
             }
+            PopulateExpedition(room);
+        }
+        void PopulateExpedition(int room)
+        {
+            // Each spawn uses the very same terrace coordinates as the collision geometry.
+            var route=EclipseIllustratedLevel.Route(room);
+            int[,] encounter={
+                {0,5,3,4,7,1,6,5},
+                {5,4,6,3,7,5,4,6},
+                {7,3,5,4,6,7,3,5},
+                {6,5,4,3,7,6,4,5}
+            };
+            for(int i=0;i<8;i++)
+            {
+                // The small stepping-stone (i=3) hosts a flying enemy only; leave the checkpoint safe.
+                if(i==4)continue;
+                int kind=i==3?3:encounter[room-1,i];
+                float l=route[i,0],r=route[i,1],y=route[i,2];
+                Vector2 center=EclipseIllustratedLevel.Pixel((l+r)*.5f,y);
+                float left=EclipseIllustratedLevel.Pixel(l+25,y).x,right=EclipseIllustratedLevel.Pixel(r-25,y).x;
+                AddEnemy(center.x,center.y,left,right,kind);
+            }
+            // Extra guardian at the far end, away from the gate and the checkpoint.
+            Vector2 guard=EclipseIllustratedLevel.Pixel(3190,route[7,2]);
+            AddEnemy(guard.x,guard.y,guard.x-.7f,guard.x+.7f,room==1?0:room==2?4:room==3?7:6);
         }
         void MakeArrow(){const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;bool core=Mathf.Abs(v)<.06f&&u>-.84f&&u<.83f;bool head=u>.40f&&u<.87f&&Mathf.Abs(v)<(.87f-u)*.47f;bool feather=u<-.48f&&u>-.83f&&Mathf.Abs(v)<.15f;float glow=Mathf.Clamp01(1-Mathf.Abs(v)*5)*Mathf.Clamp01(1-Mathf.Abs(u));p[y*n+x]=core||head||feather?new Color(.86f,.96f,1):new Color(.25f,.63f,1,glow*.32f);}t.SetPixels(p);t.Apply();iconTextures.Add(t);arrowSprite=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);}
         void MakeLanternIcon(){const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;bool ring=Mathf.Abs(Mathf.Sqrt(u*u+(v-.66f)*(v-.66f))-.16f)<.04f;bool frame=Mathf.Abs(u)<.46f&&v>-.65f&&v<.40f;bool border=frame&&(Mathf.Abs(u)>.36f||v<-.52f||v>.32f);bool roof=v>.40f&&v<.55f&&Mathf.Abs(u)<(.64f-v)*2.3f;float glow=Mathf.Clamp01(1-Mathf.Sqrt(u*u+(v+.12f)*(v+.12f))*2);p[y*n+x]=ring||border||roof?new Color(.91f,.63f,.52f):frame?new Color(1,.52f,.32f,.25f+glow*.75f):Color.clear;}t.SetPixels(p);t.Apply();iconTextures.Add(t);LanternIcon=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);}
@@ -273,7 +298,7 @@ namespace Eclipse
         }
         EclipseEnemy AddEnemy(float x,float floor,float left,float right,int variant=0)
         {
-            var g=new GameObject(variant==2?"The Eclipse Warden":variant==1?"Shrine hunter":variant==3?"Crimson Raven":variant==4?"Void Acolyte":"Masked forest spirit");g.transform.SetParent(transform,false);
+            var g=new GameObject(variant==2?"The Eclipse Warden":variant==1?"Shrine hunter":variant==3?"Crimson Raven":variant==4?"Void Acolyte":variant==5?"Ash Charger":variant==6?"Iron Sentinel":variant==7?"Grave Hopper":"Masked forest spirit");g.transform.SetParent(transform,false);
             g.transform.position=new Vector3(x,floor+(variant==2 ? .72f:variant==3?2.5f:.42f),0);
             var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right,variant);enemies.Add(e);return e;
         }

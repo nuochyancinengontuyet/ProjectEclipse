@@ -29,8 +29,8 @@ namespace Eclipse
             var cam = GetComponent<Camera>();
             float halfW = cam.orthographicSize * cam.aspect;
             float halfH = cam.orthographicSize;
-            float halfRoom = EclipseIllustratedLevel.Width * .5f + .8f;
-            float x = halfW >= halfRoom ? 0 : Mathf.Clamp(target.position.x + (player ? player.Facing*.65f : .65f), -halfRoom + halfW, halfRoom - halfW);
+            float left=EclipseIllustratedLevel.LeftBound-.8f,right=EclipseIllustratedLevel.RightBound+.8f;
+            float x = halfW*2 >= right-left ? (left+right)*.5f : Mathf.Clamp(target.position.x + (player ? player.Facing*.65f : .65f), left + halfW, right - halfW);
             float lo = EclipseIllustratedLevel.Floor - EclipseIllustratedLevel.Height * (166f/941f) + halfH;
             float hi = EclipseIllustratedLevel.Floor + EclipseIllustratedLevel.Height * (775f/941f) - halfH;
             float y = lo > hi ? .14f : Mathf.Clamp(target.position.y + 1.05f, lo, hi);
