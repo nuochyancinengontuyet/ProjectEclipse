@@ -215,7 +215,7 @@ namespace Eclipse
             if(CharacterCasting&&(player.Dashing||player.KnockedBack||player.TraversalBusy||lastRespawn!=player.RespawnSequence))SignatureCast=0;
             if(CharacterCasting){attackBuffer=0;cooldown=Mathf.Max(0,cooldown-dt);return;}
             attackBuffer=Mathf.Max(0,attackBuffer-dt);comboWindow=Mathf.Max(0,comboWindow-dt);
-            {if(EclipseInput.Shortcut(Key.Digit1)&&HasKnife)queuedWeapon=EclipseWeapon.Knife;else if(EclipseInput.Shortcut(Key.Digit2)&&HasStar)queuedWeapon=EclipseWeapon.Star;else if(EclipseInput.Shortcut(Key.Digit3)&&HasAxe)queuedWeapon=EclipseWeapon.Axe;else if(EclipseInput.Shortcut(Key.Digit4)&&HasBow)queuedWeapon=EclipseWeapon.Bow;else if(EclipseInput.Shortcut(Key.Digit5)&&HasScythe)queuedWeapon=EclipseWeapon.Scythe;}
+            {if(EclipseInput.Pressed(EclipseAction.EquipKnife)&&HasKnife)queuedWeapon=EclipseWeapon.Knife;else if(EclipseInput.Pressed(EclipseAction.EquipStar)&&HasStar)queuedWeapon=EclipseWeapon.Star;else if(EclipseInput.Pressed(EclipseAction.EquipAxe)&&HasAxe)queuedWeapon=EclipseWeapon.Axe;else if(EclipseInput.Pressed(EclipseAction.EquipBow)&&HasBow)queuedWeapon=EclipseWeapon.Bow;else if(EclipseInput.Pressed(EclipseAction.EquipScythe)&&HasScythe)queuedWeapon=EclipseWeapon.Scythe;}
             if(EclipseInput.Pressed(EclipseAction.EquipLantern))queuedWeapon=EclipseWeapon.Lantern;
             if(EclipseInput.Pressed(EclipseAction.NextWeapon)||EclipseInput.Pressed(EclipseAction.PreviousWeapon))
             {

@@ -26,6 +26,9 @@ namespace Eclipse
         EclipseHero chosenHero;
         bool switchingHero;
         int captureIndex=-1,captureFrame;
+        float bindingNoticeTime;
+        string bindingNotice="";
+        const int ControlRows=13;
         bool capturePad,controllerFocus;
         static readonly EclipseAction[] Actions=(EclipseAction[])System.Enum.GetValues(typeof(EclipseAction));
         string expanded;
@@ -209,14 +212,19 @@ namespace Eclipse
                 if(EclipseInput.Pressed(EclipseAction.Pause)&&room.CanPause){room.SaveProgress();Open(true);}
                 return;
             }
-            float dt=Time.unscaledDeltaTime;intro+=dt;pageAge+=dt;
+            float dt=Time.unscaledDeltaTime;intro+=dt;pageAge+=dt;bindingNoticeTime=Mathf.Max(0,bindingNoticeTime-dt);
             displaySelection=Mathf.MoveTowards(displaySelection,fullscreen?1f:0f,dt/.22f);
             archiveSelection=Mathf.MoveTowards(archiveSelection,tab==1?1f:0f,dt/.22f);
             if(captureIndex>=0)
             {
-                if(k!=null&&k.escapeKey.wasPressedThisFrame)captureIndex=-1;
-                else if(Time.frameCount>captureFrame&&EclipseInput.Capture(Actions[captureIndex],capturePad))captureIndex=-1;
+                if(k!=null&&k.escapeKey.wasPressedThisFrame&&(capturePad||Actions[captureIndex]!=EclipseAction.Pause))captureIndex=-1;
+                else if(Time.frameCount>captureFrame&&EclipseInput.Capture(Actions[captureIndex],capturePad)){bindingNotice="Binding saved / conflicts automatically swapped";bindingNoticeTime=3f;captureIndex=-1;}
                 return;
+            }
+            if(page==Page.Controls&&k!=null&&wipe<0)
+            {
+                if(k.tabKey.wasPressedThisFrame){controlsIndex=(controlsIndex+((k.leftShiftKey.isPressed||k.rightShiftKey.isPressed)?-1:1)+Actions.Length)%Actions.Length;controllerFocus=true;}
+                if(k.enterKey.wasPressedThisFrame){BeginCapture(controlsIndex,false);return;}
             }
             var pad=Gamepad.current;
             if(pad!=null&&wipe<0&&intro>.65f)
@@ -245,8 +253,9 @@ namespace Eclipse
                 }
                 else if(page==Page.Controls)
                 {
-                    controlsIndex=(controlsIndex+vertical+horizontal*11+Actions.Length)%Actions.Length;
-                    if(pad.buttonSouth.wasPressedThisFrame&&controlsIndex>=4)BeginCapture(controlsIndex,true);
+                    controlsIndex=(controlsIndex+vertical+horizontal*ControlRows+Actions.Length)%Actions.Length;
+                    if(pad.buttonSouth.wasPressedThisFrame){BeginCapture(controlsIndex,true);return;}
+                    if(pad.buttonNorth.wasPressedThisFrame){EclipseInput.Reset();bindingNotice="Default bindings restored";bindingNoticeTime=3f;}
                 }
                 if(pad.buttonEast.wasPressedThisFrame){if(page==Page.Controls)Go(Page.Settings);else if(page!=Page.Home)Go(Page.Home);else if(pausedGame)BeginGame(false,true);}
             }
@@ -497,7 +506,7 @@ namespace Eclipse
             {volume=Mathf.Clamp01((e.mousePosition.x-track.x)/track.width);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();e.Use();}
             y+=85;Fill(new Rect(220,y-15,800,1),new Color(1,1,1,.25f));
             Text(new Rect(220,y,800,42),"CONTROLS",25,Paper);
-            if(QuietButton(new Rect(220,y+48,800,57),"REMAP KEYBOARD / GAMEPAD")){controlsIndex=0;Go(Page.Controls);}
+            if(QuietButton(new Rect(220,y+48,800,57),"CUSTOMIZE CONTROLS / KEY BINDINGS")){controlsIndex=0;Go(Page.Controls);}
             Text(new Rect(220,y+110,800,38),"Gamepad: D-Pad to navigate / A confirm / B back",18,Paper,false);
             if(controllerFocus)Fill(new Rect(207,215+settingsIndex*85,4,44),Salmon);
         }
@@ -507,19 +516,22 @@ namespace Eclipse
         }
         void Controls()
         {
+            Text(new Rect(180,173,455,23),"ACTION                       KEYBOARD                 GAMEPAD",12,Salmon,false);
+            Text(new Rect(655,173,455,23),"ACTION                       KEYBOARD                 GAMEPAD",12,Salmon,false);
             for(int i=0;i<Actions.Length;i++)
             {
-                float x=180+(i/11)*475,y=185+(i%11)*37;
+                float x=180+(i/ControlRows)*475,y=198+(i%ControlRows)*29;
                 var a=Actions[i];
-                Text(new Rect(x,y,138,35),a.ToString().ToUpperInvariant(),15,Paper);
-                if(QuietButton(new Rect(x+140,y,135,33),captureIndex==i&&!capturePad?"PRESS KEY":EclipseInput.KeyLabel(a)))BeginCapture(i,false);
-                if(i>=4&&QuietButton(new Rect(x+280,y,178,33),captureIndex==i&&capturePad?"PRESS BUTTON":EclipseInput.PadLabel(a)))BeginCapture(i,true);
-                if(i<4)Text(new Rect(x+280,y,178,33),"LEFT STICK",15,Paper,false,TextAnchor.MiddleCenter);
-                if(controllerFocus&&controlsIndex==i)Fill(new Rect(x-7,y,4,33),Salmon);
+                Text(new Rect(x,y,143,27),EclipseInput.ActionLabel(a),14,Paper);
+                if(QuietButton(new Rect(x+145,y,126,27),captureIndex==i&&!capturePad?"PRESS KEY":EclipseInput.KeyLabel(a)))BeginCapture(i,false);
+                if(QuietButton(new Rect(x+276,y,181,27),captureIndex==i&&capturePad?"PRESS BUTTON":EclipseInput.PadLabel(a)))BeginCapture(i,true);
+                if(controllerFocus&&controlsIndex==i)Fill(new Rect(x-7,y,4,27),Salmon);
             }
-            Text(new Rect(185,594,960,30),captureIndex>=0?"PRESS A NEW INPUT / ESC CANCEL":"Click a binding to change it. Gamepad D-pad + A selects a button binding.",17,Paper,false);
-            if(QuietButton(new Rect(350,633,280,37),"RESET DEFAULTS")){captureIndex=-1;EclipseInput.Reset();}
-            if(QuietButton(new Rect(650,633,280,37),"CANCEL / RETURN")){captureIndex=-1;Go(Page.Settings);}
+            string hint=captureIndex>=0?"PRESS A NEW INPUT / ESC CANCEL":bindingNoticeTime>0?bindingNotice:"Click to change / Tab + Enter: keyboard / D-pad + A: gamepad";
+            Text(new Rect(185,582,960,30),hint,16,Paper,false);
+            Text(new Rect(185,608,960,22),"Duplicate bindings swap / Auto-save / Gamepad Y: reset defaults.",13,Paper,false);
+            if(QuietButton(new Rect(350,638,280,37),"RESET DEFAULTS")){captureIndex=-1;EclipseInput.Reset();bindingNotice="Default bindings restored";bindingNoticeTime=3f;}
+            if(QuietButton(new Rect(650,638,280,37),"RETURN")){captureIndex=-1;Go(Page.Settings);}
         }
         // Submenu controls stay calm: a single sliding selection indicator and no glitch.
         int ChoicePair(Rect r,string left,string right,float selection)

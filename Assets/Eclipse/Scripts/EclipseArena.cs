@@ -37,6 +37,12 @@ namespace Eclipse
         readonly List<EclipseEnemy> enemies=new List<EclipseEnemy>();
         EclipseCombat combat;
         EclipseEnemy boss;
+        PrototypeRoom run;
+        int encounterRoom;
+        string SpawnId(float x,float floor,int variant)=>encounterRoom+":"+Mathf.RoundToInt(x*1000)+":"+Mathf.RoundToInt(floor*1000)+":"+variant;
+        internal void RecordDefeat(string id){if(run)run.RecordEnemyProgress(id);}
+        internal int SummonsUsed(string keeperId)
+        {int count=0;while(count<2&&run&&run.EnemyCleared(keeperId+":summoned:"+count))count++;return count;}
         public bool DiscoverIcon(Camera camera,out WorldIcon icon)
         {
             foreach(var enemy in enemies)
@@ -50,9 +56,9 @@ namespace Eclipse
         public int BossMaxHealth=>boss?boss.MaxHealth:0;
         public bool BossStaggered=>boss&&boss.Staggered;
         public float BossStaggerProgress=>boss?boss.StaggerProgress:0;
-        public void Build(EclipseCombat owner,int room,bool bossCleared=false)
+        public void Build(EclipseCombat owner,int room,bool bossCleared=false,PrototypeRoom progress=null)
         {
-            combat=owner;
+            combat=owner;run=progress;encounterRoom=room;
             LoadCrow();MakeArc();MakeLanternIcon();LoadInventoryIcons();MakePickupGlow();
             foreach(int id in new[]{0,1,2,3,4,5,10,11,12,13,14,20,21,22,23,24,25,26})AttackShape(id);
             projectileFilter=new ContactFilter2D();projectileFilter.SetLayerMask((1<<0)|(1<<2));projectileFilter.useTriggers=false;
@@ -336,13 +342,14 @@ namespace Eclipse
             var halo=Art("Equipment aura",pickupGlow,pos,1.65f,9);var tint=PickupTint(weapon);tint.a=.32f;halo.color=tint;
             pickups.Add(new Pickup{sr=r,origin=pos,weapon=weapon,halo=halo});
         }
-        EclipseEnemy AddEnemy(float x,float floor,float left,float right,int variant=0)
+        EclipseEnemy AddEnemy(float x,float floor,float left,float right,int variant=0,string spawnId=null)
         {
+            string id=spawnId??SpawnId(x,floor,variant);if(run&&run.EnemyCleared(id))return null;
             var g=new GameObject(variant>=8&&variant<=17?EclipseCreatureArt.Names[variant-8]:variant==2?"The Eclipse Warden":variant==1?"Shrine hunter":variant==3?"Crimson Raven":variant==4?"Void Acolyte":variant==5?"Ash Charger":variant==6?"Shielded Guard":variant==7?"Grave Hopper":"Masked forest spirit");g.transform.SetParent(transform,false);
             g.transform.position=new Vector3(x,floor+(variant==2 ? .72f:variant==3?2.5f:variant==12?1.9f:variant==10||variant==17?1.1f:.42f),0);
-            var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right,variant);enemies.Add(e);return e;
+            var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right,variant,id);enemies.Add(e);return e;
         }
-        internal bool SummonCreature(Vector2 origin,float left,float right)
+        internal bool SummonCreature(Vector2 origin,float left,float right,string keeperId,int summonIndex)
         {
             if(enemies.FindAll(e=>e&&e.Alive).Count>=18)return false;
             for(int side=-1;side<=1;side+=2)
@@ -351,7 +358,10 @@ namespace Eclipse
                 var floor=Physics2D.Raycast(new Vector2(x,origin.y+.4f),Vector2.down,2f,1<<0);
                 if(!floor||Physics2D.OverlapBox(floor.point+Vector2.up*.47f,new Vector2(.88f,.72f),0,(1<<0)|(1<<2)))continue;
                 if(Vector2.Distance(floor.point,combat.transform.position)<1.1f)continue;
-                AddEnemy(x,floor.point.y,left,right,0);return true;
+                string id=keeperId+":minion:"+summonIndex;
+                if(!AddEnemy(x,floor.point.y,left,right,0,id))return false;
+                if(run)run.RecordEnemyProgress(keeperId+":summoned:"+summonIndex);
+                return true;
             }
             return false;
         }

@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 using UnityEngine.InputSystem;
 
 namespace Eclipse
@@ -17,6 +18,20 @@ namespace Eclipse
         bool wardenCleared, memoryClaimed, memoryRevealed, archiveClaimed;
         float lanternTime, lanternCooldown;
         GameObject roomRoot;
+        readonly HashSet<string> clearedEnemies=new HashSet<string>();
+        const string EnemySaveKey="Eclipse.ClearedEnemies";
+        void LoadEnemyProgress(bool resume)
+        {
+            clearedEnemies.Clear();
+            if(resume){foreach(string id in PlayerPrefs.GetString(EnemySaveKey,"").Split(';'))if(id.Length>0)clearedEnemies.Add(id);}
+            else {PlayerPrefs.DeleteKey(EnemySaveKey);PlayerPrefs.Save();}
+        }
+        internal bool EnemyCleared(string id)=>clearedEnemies.Contains(id);
+        internal void RecordEnemyProgress(string id)
+        {
+            if(string.IsNullOrEmpty(id)||!clearedEnemies.Add(id))return;
+            PlayerPrefs.SetString(EnemySaveKey,string.Join(";",clearedEnemies));PlayerPrefs.Save();
+        }
         bool villageShortcut,vaultBroken;
         int roomNumber=1, pendingRoom;
         int furthestRoom=1;
@@ -127,6 +142,7 @@ namespace Eclipse
         }
         public void StartFromMenu(bool resume,EclipseHero chosen=EclipseHero.Noa)
         {
+            LoadEnemyProgress(resume);
             SetHero(resume?(EclipseHero)Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Hero",0),0,1):chosen);
             int number=resume?Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Room",1),1,7):1;
             villageShortcut=resume&&PlayerPrefs.GetInt("Eclipse.VillageShortcut")==1;
@@ -174,7 +190,7 @@ namespace Eclipse
         void BuildArena()
         {
             arena=roomRoot.AddComponent<EclipseArena>();
-            arena.Build(combat,roomNumber,wardenCleared);
+            arena.Build(combat,roomNumber,wardenCleared,this);
             combat.SetArena(arena);
         }
         static Vector2 GatePosition(Vector2 pixel)=>EclipseIllustratedLevel.Pixel(pixel.x,pixel.y);

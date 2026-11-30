@@ -41,6 +41,7 @@ namespace Eclipse
         AudioSource creatureAudio;
         BoxCollider2D creatureBox;
         int phase,summons;
+        string spawnId;
         float phaseTime,clock,deathClock;
         bool concealed,hitOnce;
         Vector2 lockedPoint;
@@ -130,7 +131,7 @@ namespace Eclipse
                 case 13: // Keeper: finite reinforcement budget, then ranged pressure.
                     StopHorizontal();
                     if(phase==0&&visible){BeginPhase(1,.9f);Cue();lockedPoint=combat.transform.position;}
-                    else if(phase==1&&phaseTime<=0){if(summons<2&&arena.SummonCreature(body.position,minX,maxX)){summons++;}else arena.FireEnemyOrb(body.position,lockedPoint-body.position);BeginPhase(2,2.8f);}
+                    else if(phase==1&&phaseTime<=0){if(summons<2&&arena.SummonCreature(body.position,minX,maxX,spawnId,summons)){summons++;}else arena.FireEnemyOrb(body.position,lockedPoint-body.position);BeginPhase(2,2.8f);}
                     else if(phase==2&&phaseTime<=0)phase=0;break;
                 case 14: // Stalker: pursue only within the patrol bounds, then retreat.
                     if(phase==1){StopHorizontal();if(phaseTime<=0)BeginPhase(2,.3f);return;}
@@ -159,9 +160,9 @@ namespace Eclipse
                     else if(phase==4){Drift(Vector2.zero);if(phaseTime<=0)phase=0;}break;
             }
         }
-        public void Setup(EclipseCombat owner,float left,float right,int variant=0)
+        public void Setup(EclipseCombat owner,float left,float right,int variant=0,string id=null)
         {
-            combat=owner;this.variant=variant;arena=GetComponentInParent<EclipseArena>();minX=left;maxX=right;home=transform.position;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:variant==4?4:variant==5?4:variant==6?6:variant==7?3:3;if(NewCreature)MaxHealth=new[]{3,4,3,6,3,4,4,3,6,4}[variant-8];Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
+            combat=owner;this.variant=variant;arena=GetComponentInParent<EclipseArena>();spawnId=id;if(variant==13&&arena)summons=arena.SummonsUsed(id);minX=left;maxX=right;home=transform.position;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:variant==4?4:variant==5?4:variant==6?6:variant==7?3:3;if(NewCreature)MaxHealth=new[]{3,4,3,6,3,4,4,3,6,4}[variant-8];Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
             gameObject.layer=2;
             var collider=gameObject.AddComponent<BoxCollider2D>();collider.size=IsBoss?new Vector2(1.55f,1.26f):new Vector2(.88f,.72f);
             if(NewCreature)
@@ -429,7 +430,7 @@ namespace Eclipse
             combat.Impact(damage>1 ? .9f:.45f);
             if(IsBoss&&!wasEnraged&&Enraged&&Alive)combat.DungeonNotice("THE WARDEN AWAKENS / PHASE II");
             if(NewCreature)Cue();else combat.EnemyHitSound();
-            if(Health==0){body.simulated=false;if(IsBoss){combat.DungeonNotice("WARDEN DEFEATED");visual.enabled=false;foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())renderer.enabled=false;GetComponent<BoxCollider2D>().enabled=false;}else if(NewCreature){creatureBox.enabled=false;Mirage(false);foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())if(renderer!=visual)renderer.enabled=false;Destroy(gameObject,.34f);}else Destroy(gameObject);return true;}
+            if(Health==0){if(arena&&!IsBoss)arena.RecordDefeat(spawnId);body.simulated=false;if(IsBoss){combat.DungeonNotice("WARDEN DEFEATED");visual.enabled=false;foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())renderer.enabled=false;GetComponent<BoxCollider2D>().enabled=false;}else if(NewCreature){creatureBox.enabled=false;Mirage(false);foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())if(renderer!=visual)renderer.enabled=false;Destroy(gameObject,.34f);}else Destroy(gameObject);return true;}
             if(IsBoss)
             {
                 flash=.15f;
