@@ -235,7 +235,8 @@ namespace Eclipse
             var route=Route(room);
             for(int i=0;i<route.GetLength(0);i++)
             {
-                if(i==3||i==4)continue;
+                // Leave the final terrace clear: props[0] is the same carved arch as the real gate.
+                if(i==3||i==4||i==7)continue;
                 int x=(route[i,0]+route[i,1])/2,y=route[i,2];
                 Decor(props[(room+i)%4],x,y,2.8f,3.4f);
                 if(i%2==0)Decor(props[5],x-35,y-90,1.3f,2f);
@@ -243,7 +244,14 @@ namespace Eclipse
         }
         void Decor(Sprite sprite,float x,float y,float width,float height)
         {
-            Draw("Painted environment prop",sprite,Pixel(x,y),new Vector2(width,height),-7);
+            Vector2 position=Pixel(x,y);
+            Vector2 entry=EntryPixel(roomIndex),exit=ExitPixel(roomIndex);
+            Vector2 entryWorld=Pixel(entry.x,entry.y),exitWorld=Pixel(exit.x,exit.y);
+            // Keep the gate silhouette clear even if a future decoration is placed nearby.
+            float clearance=width*.5f+1.7f;
+            if((Mathf.Abs(position.x-entryWorld.x)<clearance&&Mathf.Abs(position.y-entryWorld.y)<height+3.9f)
+                ||(Mathf.Abs(position.x-exitWorld.x)<clearance&&Mathf.Abs(position.y-exitWorld.y)<height+3.9f))return;
+            Draw("Painted environment prop",sprite,position,new Vector2(width,height),-7);
         }
         void Ramp(Sprite texture,float x1,float y1,float x2,float y2,float depth,Color stone,string label)
         {
