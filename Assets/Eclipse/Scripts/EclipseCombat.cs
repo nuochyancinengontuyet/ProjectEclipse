@@ -167,6 +167,7 @@ namespace Eclipse
             if(weapon==EclipseWeapon.Knife)HasKnife=true;else if(weapon==EclipseWeapon.Star)HasStar=true;else if(weapon==EclipseWeapon.Axe)HasAxe=true;else if(weapon==EclipseWeapon.Bow)HasBow=true;else if(weapon==EclipseWeapon.Scythe){HasScythe=true;GainEnergy(50);}else return;
             if(Weapon==EclipseWeapon.None)Weapon=weapon;
             Show(WeaponName(weapon)+" acquired  /  "+(int)weapon+": equip");
+            player.ShowPose(NoaPose.Pickup,.2f);
             Play(pickup,.58f);InventoryChanged?.Invoke();
         }
         public void EnemyHitSound(){Play(hit,.8f);}
@@ -221,6 +222,7 @@ namespace Eclipse
                     bindTime=0;player.Binding=false;
                     EclipseEnergy-=BindCost;
                     Health=Mathf.Min(MaxHealth,Health+BindHealAmount);
+                    player.ShowPose(NoaPose.Heal,.25f);
                     Play(healSound,.68f);
                     Show("BIND  /  +"+BindHealAmount+" HEALTH");
                 }

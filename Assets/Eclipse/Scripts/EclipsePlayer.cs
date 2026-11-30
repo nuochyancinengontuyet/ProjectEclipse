@@ -348,8 +348,16 @@ namespace Eclipse
             body.gravityScale=3;
             body.linearVelocity=new Vector2(Mathf.Sign(direction)*5.7f,3.0f);
         }
+        public bool WallKicking=>wallJumpLock>0;
+        public void ShowPose(NoaPose pose,float duration)
+        {
+            var art=GetComponent<EclipseSpriteCharacter>();
+            if(art)art.Motion.Play(pose,duration);
+        }
         public void RespawnAfterDeath()
         {
+            var art=GetComponent<EclipseSpriteCharacter>();
+            if(art)art.PlayDeath();
             LastRespawnHeals=true;RespawnSequence++;
             Respawn();
         }

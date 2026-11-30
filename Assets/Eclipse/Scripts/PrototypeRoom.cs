@@ -262,6 +262,7 @@ namespace Eclipse
             {
                 if(id==0){chestOpened=true;RefreshTraversal();Notify("MOON SEAL / SPRINT + LEDGE + GRAPPLE UNLOCKED");}
                 else{secretOpenedMask|=1<<(id-1);Notify("SECRET RELIQUARY DISCOVERED / Collect reward");}
+                player.ShowPose(NoaPose.OpenChest,.3f);
                 level.SetChestState(id,true,false);SaveProgress();return;
             }
             if(id==0){if(chestStarClaimed)return;chestStarClaimed=true;}
@@ -269,6 +270,7 @@ namespace Eclipse
             {
                 int flag=1<<(id-1);if((secretClaimedMask&flag)!=0)return;secretClaimedMask|=flag;
             }
+            player.ShowPose(NoaPose.Pickup,.22f);
             int stars=EclipseIllustratedLevel.ChestStars(id),energy=EclipseIllustratedLevel.ChestEnergy(id);
             CharacterStars+=stars;if(energy>0)combat.GainEnergy(energy);
             level.SetChestState(id,true,true);SaveProgress();
@@ -277,6 +279,7 @@ namespace Eclipse
         void BeginTransition(int next,bool forward)
         {
             if(transitioning||next!=roomNumber+(forward?1:-1))return;
+            player.ShowPose(NoaPose.Door,.28f);
             pendingForward=forward;
             Vector2 gate=forward?EclipseIllustratedLevel.EntryPixel(next):EclipseIllustratedLevel.ExitPixel(next);
             pendingArrival=GatePosition(gate)+Vector2.up*1.01f;

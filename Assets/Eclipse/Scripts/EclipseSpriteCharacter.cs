@@ -7,7 +7,8 @@ namespace Eclipse
     {
         struct Echo { public SpriteRenderer renderer; public float life,duration; }
         readonly List<Echo> echoes=new List<Echo>();
-        readonly int[] runCycle={1,2,3,4};
+        public readonly NoaAnimationMachine Motion=new NoaAnimationMachine();
+        Texture2D blinkTexture;
         Texture2D sheet,attackSheet;
         Sprite[] attacks, swordCombo, starCombo,axeCombo,bowCombo,scytheCombo;
         Texture2D swordComboSheet, starComboSheet,axeSheet,bowSheet,scytheSheet;
@@ -19,7 +20,7 @@ namespace Eclipse
         EclipsePlayer player;
         EclipseCombat combat;
         Rigidbody2D body;
-        float runClock, landingTime, echoClock, poseStretch,moveLean,moveCompression;
+        float landingTime, echoClock, poseStretch,moveLean,moveCompression;
         int lastLanding;
 
         public bool Build(Material shared)
@@ -30,11 +31,21 @@ namespace Eclipse
             if(!ImageConversion.LoadImage(sheet,asset.bytes,false))return false;
             if(sheet.width!=768||sheet.height!=384)return false;
             sheet.filterMode=FilterMode.Bilinear;sheet.wrapMode=TextureWrapMode.Clamp;
-            poses=new Sprite[8];
+            poses=new Sprite[9];
             // All images share the same feet baseline and pixels-per-unit.
             for(int i=0;i<8;i++)
                 poses[i]=Sprite.Create(sheet,new Rect((i%4)*192,(1-i/4)*192,192,192),
                     new Vector2(.5f,16f/192f),150f,0,SpriteMeshType.FullRect);
+            // Close the visible eye for one frame using colors from the original idle cell.
+            blinkTexture=new Texture2D(192,192,TextureFormat.RGBA32,false);
+            blinkTexture.SetPixels(sheet.GetPixels(0,192,192,192));
+            Color skin=blinkTexture.GetPixel(106,191-55);
+            Color lash=blinkTexture.GetPixel(105,191-48);
+            for(int y=48;y<=54;y++)
+                for(int x=103;x<=108;x++)
+                    blinkTexture.SetPixel(x,191-y,y==(x==103||x==108?50:51)?lash:skin);
+            blinkTexture.Apply();
+            poses[8]=Sprite.Create(blinkTexture,new Rect(0,0,192,192),poses[0].pivot/192f,150f,0,SpriteMeshType.FullRect);
             var attackAsset=Resources.Load<TextAsset>("Eclipse/NoaAttacks");
             if(attackAsset)
             {
@@ -91,6 +102,22 @@ namespace Eclipse
             if(visual)return visual.transform.TransformPoint(local);
             return transform.position+new Vector3(facing*.55f,.48f,0);
         }
+        public void PlayDeath()
+        {
+            if(visual)
+            {
+                var fallen=new GameObject("Noa fall").AddComponent<SpriteRenderer>();
+                fallen.sprite=poses[7];
+                fallen.flipX=player.Facing<0;
+                fallen.sharedMaterial=visual.sharedMaterial;
+                fallen.sortingOrder=visual.sortingOrder;
+                fallen.transform.SetPositionAndRotation(visual.transform.position,Quaternion.Euler(0,0,-player.Facing*55));
+                fallen.transform.localScale=visual.transform.lossyScale;
+                echoes.Add(new Echo{renderer=fallen,life=.24f,duration=.24f});
+            }
+            Motion.Play(NoaPose.Death,.18f);
+        }
+
         void LateUpdate()
         {
             if(!visual||!player||!body)return;
@@ -102,26 +129,15 @@ namespace Eclipse
                 lastLanding=player.LandingSequence;
                 landingTime=.13f;
             }
-            int next;
-            if(player.Sliding||player.Grappling)next=7;
-            else if(player.Hanging||player.Climbing)next=5;
-            else if(player.Dashing)next=7;
-            else if(player.WallSliding)next=5;
-            else if(!player.Grounded)next=velocity.y>.1f?5:6;
-            else if(landingTime>.07f){next=0;runClock=0;}
-            else if(moving)
-            {
-                runClock+=dt*Mathf.Clamp(Mathf.Abs(velocity.x)/7f,.25f,1.65f);
-                next=runCycle[Mathf.FloorToInt(runClock*12f)%runCycle.Length];
-            }
-            else {next=0;runClock=0;}
-            bool attacking=combat&&combat.Attacking;
+            Motion.Tick(player,combat,velocity,dt);
+            int next=Motion.Frame;
+            bool attacking=Motion.State==NoaPose.Combo||Motion.State==NoaPose.Heavy||Motion.State==NoaPose.Skill;
             var w=attacking?combat.ActiveWeapon:EclipseWeapon.None;
             var combo=w==EclipseWeapon.Knife?swordCombo:w==EclipseWeapon.Star?starCombo:w==EclipseWeapon.Axe?axeCombo:w==EclipseWeapon.Bow?bowCombo:w==EclipseWeapon.Scythe?scytheCombo:null;
             bool newWeapon=w==EclipseWeapon.Axe||w==EclipseWeapon.Bow||w==EclipseWeapon.Scythe;
             bool unique=attacking&&combo!=null&&(combat.AttackKind==EclipseAttackKind.Normal||newWeapon);
             int row=attacking&&combat.AttackKind!=EclipseAttackKind.Normal?EclipseCombat.ComboCount(w)+(combat.AttackKind==EclipseAttackKind.Skill?1:0):combat?combat.ComboStep:0;
-            if(combat&&combat.ChargingBow&&bowCombo!=null)visual.sprite=bowCombo[12+Mathf.Min(1,Mathf.FloorToInt(combat.BowCharge*2))];
+            if(Motion.State==NoaPose.DrawBow&&bowCombo!=null)visual.sprite=bowCombo[12+Mathf.Min(1,Mathf.FloorToInt(combat.BowCharge*2))];
             else if(unique)visual.sprite=combo[row*4+combat.PoseFrame];
             else if(attacking&&attacks!=null)visual.sprite=attacks[(combat.ActiveWeapon==EclipseWeapon.Knife?0:3)+Mathf.Min(2,combat.PoseFrame)];
             else visual.sprite=poses[next];
@@ -143,10 +159,25 @@ namespace Eclipse
                     targetCompression=Mathf.Abs(intent)<.1f&&moving?.08f:player.Sprinting?.06f:0;
                 }
             }
+            targetCompression+=Motion.Compression;
+            switch(Motion.State)
+            {
+                case NoaPose.Death:targetLean=player.Facing*72;break;
+                case NoaPose.Stun:case NoaPose.Knockback:targetLean=player.Facing*22;break;
+                case NoaPose.Knockdown:targetLean=player.Facing*45;break;
+                case NoaPose.OpenChest:case NoaPose.Pickup:targetLean=-player.Facing*12;break;
+                case NoaPose.Rest:targetLean=-player.Facing*5;break;
+            }
             moveLean=Mathf.Lerp(moveLean,targetLean,Mathf.Clamp01(dt*15f));
             moveCompression=Mathf.Lerp(moveCompression,targetCompression,Mathf.Clamp01(dt*18f));
             visual.transform.localRotation=Quaternion.Euler(0,0,attacking?attackTilt:moveLean);
             visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):combat&&combat.Binding?Color.Lerp(Color.white,new Color(1f,.58f,.80f),.5f+.5f*Mathf.Sin(Time.time*26f)):Color.white;
+            if(Motion.State==NoaPose.Death||Motion.State==NoaPose.Revive)
+            {
+                var color=visual.color;
+                color.a=Motion.State==NoaPose.Death?0:Mathf.SmoothStep(0,1,Motion.Age/.28f);
+                visual.color=color;
+            }
             float squash=landingTime>0 && player.Grounded ?
                 (.12f+.09f*player.LandingStrength)*Mathf.Pow(landingTime/.13f,2):0;
             float targetStretch=player.Dashing?-.10f:!player.Grounded?Mathf.Clamp(velocity.y*.009f,-.08f,.10f):0;
@@ -187,6 +218,7 @@ namespace Eclipse
             if(swordComboSheet)Destroy(swordComboSheet);if(starComboSheet)Destroy(starComboSheet);
             if(attackSheet)Destroy(attackSheet);
             if(heldSprite)Destroy(heldSprite);if(heldAtlas)Destroy(heldAtlas);
+            if(blinkTexture)Destroy(blinkTexture);
             if(sheet)Destroy(sheet);
         }
     }
