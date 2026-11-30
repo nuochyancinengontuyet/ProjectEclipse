@@ -326,7 +326,7 @@ namespace Eclipse
             }
             if(jumpFlash>0)EclipseGlyphText.Draw(new Rect(24,234,350,25),"AIR STEP",19,Rose);
             if(roomNumber==2&&arena&&arena.BossHealth>0&&Mathf.Abs(player.transform.position.x-9.6f)<8f)
-                EclipseGlyphText.Draw(new Rect(0,Screen.height-200*Mathf.Clamp(Screen.height/720f,.75f,1.5f),Screen.width,32),"THE ECLIPSE WARDEN  /  "+arena.BossHealth+" / "+arena.BossMaxHealth,19,Rose,true,TextAnchor.MiddleCenter);
+                EclipseGlyphText.Draw(new Rect(0,Screen.height-200*Mathf.Clamp(Screen.height/720f,.75f,1.5f),Screen.width,32),"THE ECLIPSE WARDEN  /  "+arena.BossHealth+" / "+arena.BossMaxHealth+(arena.BossStaggered?"  /  STAGGERED":"  /  STAGGER "+Mathf.RoundToInt(arena.BossStaggerProgress*100)+"%"),19,Rose,true,TextAnchor.MiddleCenter);
             string prompt="";
             if(roomNumber==1)
             {

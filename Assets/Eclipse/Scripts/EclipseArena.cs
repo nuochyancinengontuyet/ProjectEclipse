@@ -7,7 +7,7 @@ namespace Eclipse
     public sealed class EclipseArena : MonoBehaviour
     {
         sealed class Pickup { public SpriteRenderer sr; public Vector2 origin;public EclipseWeapon weapon; public SpriteRenderer halo; }
-        sealed class Projectile { public SpriteRenderer sr; public Vector2 velocity; public int damage; public float radius,life,trailClock;public bool arrow; }
+        sealed class Projectile { public SpriteRenderer sr; public Vector2 velocity; public int damage; public float radius,life,trailClock;public bool arrow,hostile; }
         sealed class Slash { public SpriteRenderer sr; public float direction,life,angle,sweep; }
         readonly List<Pickup> pickups=new List<Pickup>();
         readonly List<Projectile> projectiles=new List<Projectile>();
@@ -17,6 +17,8 @@ namespace Eclipse
         sealed class Spark { public SpriteRenderer sr;public Vector2 velocity; public float life,maxLife; }
         readonly List<Spark> sparks=new List<Spark>();
         Sprite arcSprite,arrowSprite,edgeSprite,pickupGlow;
+        Sprite[] crowFrames;
+        Texture2D crowSheet;
         Texture2D pickupGlowTexture;
         readonly Dictionary<int,Sprite> attackShapes=new Dictionary<int,Sprite>();
         readonly Dictionary<Sprite,Sprite> attackRims=new Dictionary<Sprite,Sprite>();
@@ -37,10 +39,12 @@ namespace Eclipse
         public bool BossDefeated=>boss&&boss.Defeated;
         public int BossHealth=>boss?boss.Health:0;
         public int BossMaxHealth=>boss?boss.MaxHealth:0;
+        public bool BossStaggered=>boss&&boss.Staggered;
+        public float BossStaggerProgress=>boss?boss.StaggerProgress:0;
         public void Build(EclipseCombat owner,int room,bool bossCleared=false)
         {
             combat=owner;
-            MakeArc();MakeLanternIcon();LoadInventoryIcons();MakePickupGlow();
+            LoadCrow();MakeArc();MakeLanternIcon();LoadInventoryIcons();MakePickupGlow();
             foreach(int id in new[]{0,1,2,3,4,5,10,11,12,13,14,20,21,22,23,24,25,26})AttackShape(id);
             projectileFilter=new ContactFilter2D();projectileFilter.SetLayerMask((1<<0)|(1<<2));projectileFilter.useTriggers=false;
             MakeWeaponIcon(EclipseWeapon.Axe);MakeWeaponIcon(EclipseWeapon.Bow);MakeWeaponIcon(EclipseWeapon.Scythe);MakeArrow();
@@ -51,6 +55,7 @@ namespace Eclipse
                 AddPickup(EclipseWeapon.Star,7.1f,EclipseIllustratedLevel.Floor+.55f);
                 AddEnemy(-5.4f,EclipseIllustratedLevel.Floor,-7.1f,-4.1f);
                 AddEnemy(10.5f,EclipseIllustratedLevel.Floor,8.3f,12.7f,1);
+                AddEnemy(-2.6f,EclipseIllustratedLevel.Floor,-3.5f,2.5f,3);
             }
             else if(room==2)
             {
@@ -66,9 +71,10 @@ namespace Eclipse
                 float floor=EclipseIllustratedLevel.Pixel(0,727).y;
                 AddPickup(EclipseWeapon.Knife,-12f,floor+.55f);AddPickup(EclipseWeapon.Star,-10f,floor+.55f);
                 AddEnemy(-5.5f,floor,-7.9f,-3.2f,1);
+                AddEnemy(-.8f,floor,-1.5f,0f,4);
                 AddEnemy(5.4f,floor,3.3f,7.6f,room==4?1:0);
                 float upper=EclipseIllustratedLevel.Pixel(0,room==3?485:470).y;
-                AddEnemy(4.9f,upper,4f,6.3f,1);
+                AddEnemy(4.9f,upper,4f,6.3f,room==4?4:1);
             }
         }
         void MakeArrow(){const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;bool core=Mathf.Abs(v)<.06f&&u>-.84f&&u<.83f;bool head=u>.40f&&u<.87f&&Mathf.Abs(v)<(.87f-u)*.47f;bool feather=u<-.48f&&u>-.83f&&Mathf.Abs(v)<.15f;float glow=Mathf.Clamp01(1-Mathf.Abs(v)*5)*Mathf.Clamp01(1-Mathf.Abs(u));p[y*n+x]=core||head||feather?new Color(.86f,.96f,1):new Color(.25f,.63f,1,glow*.32f);}t.SetPixels(p);t.Apply();iconTextures.Add(t);arrowSprite=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);}
@@ -267,9 +273,39 @@ namespace Eclipse
         }
         EclipseEnemy AddEnemy(float x,float floor,float left,float right,int variant=0)
         {
-            var g=new GameObject(variant==2?"The Eclipse Warden":variant==1?"Shrine hunter":"Masked forest spirit");g.transform.SetParent(transform,false);
-            g.transform.position=new Vector3(x,floor+(variant==2 ? .72f:.42f),0);
+            var g=new GameObject(variant==2?"The Eclipse Warden":variant==1?"Shrine hunter":variant==3?"Crimson Raven":variant==4?"Void Acolyte":"Masked forest spirit");g.transform.SetParent(transform,false);
+            g.transform.position=new Vector3(x,floor+(variant==2 ? .72f:variant==3?2.5f:.42f),0);
             var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right,variant);enemies.Add(e);return e;
+        }
+        void LoadCrow()
+        {
+            var asset=Resources.Load<TextAsset>("Eclipse/CrowFlight");if(!asset)return;
+            crowSheet=new Texture2D(2,2,TextureFormat.RGBA32,false);
+            if(!ImageConversion.LoadImage(crowSheet,asset.bytes,false))return;
+            int w=crowSheet.width/3,h=crowSheet.height/2;crowFrames=new Sprite[6];
+            for(int i=0;i<6;i++)crowFrames[i]=Sprite.Create(crowSheet,new Rect(i%3*w,(1-i/3)*h,w,h),new Vector2(.5f,.5f),w);
+        }
+        public Sprite CrowFrame(int i)=>crowFrames!=null?crowFrames[i]:combat.EnemyIdle;
+        public void FireEnemyOrb(Vector2 origin,Vector2 aim)
+        {
+            if(aim.sqrMagnitude<.01f)return;
+            Vector2 dir=aim.normalized;SpawnHostile(origin+dir*.5f,dir*5.8f,false);
+        }
+        void SpawnHostile(Vector2 p,Vector2 velocity,bool shock)
+        {
+            var sr=Art(shock?"Warden shockwave":"Void orb",shock?AttackShape(14):pickupGlow,p,shock?1.1f:.65f,17);
+            sr.color=shock?new Color(1,.22f,.35f):new Color(.82f,.36f,1f);
+            sr.flipX=velocity.x<0;
+            if(!shock){var core=new GameObject("Orb core");core.transform.SetParent(sr.transform,false);core.transform.localScale=new Vector3(.45f,.45f,1);var r=core.AddComponent<SpriteRenderer>();r.sprite=pickupGlow;r.color=new Color(1,.87f,1);r.sortingOrder=18;if(combat.Material)r.sharedMaterial=combat.Material;}
+            projectiles.Add(new Projectile{sr=sr,velocity=velocity,radius=shock?.17f:.22f,life=shock?.65f:1.8f,hostile=true,arrow=true});
+        }
+        public void WardenImpact(Vector2 ground)
+        {
+            Vector2 d=(Vector2)combat.transform.position-ground;
+            if(Mathf.Abs(d.x)<1.8f&&d.y<1.6f&&d.y>=0&&!Physics2D.Linecast(ground+Vector2.up*.3f,combat.transform.position,1<<0))combat.Damage(d.x>=0?1:-1);
+            Burst(ground+Vector2.up*.3f,1,20,false);
+            SpawnHostile(ground+new Vector2(.7f,.3f),Vector2.right*8f,true);
+            SpawnHostile(ground+new Vector2(-.7f,.3f),Vector2.left*8f,true);
         }
         public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0,bool visualOnly=false,int dirY=0)
         {
@@ -462,10 +498,10 @@ namespace Eclipse
                 var p=projectiles[i];p.life-=dt;
                 Vector2 origin=p.sr.transform.position;Vector2 dir=p.velocity.normalized;
                 p.trailClock-=dt;
-                if(p.trailClock<=0&&dt>0){p.trailClock=.026f;Echo(p.sr.sprite,origin,.48f,p.sr.transform.eulerAngles.z,p.sr.flipX,.16f);}
+                if(!p.hostile&&p.trailClock<=0&&dt>0){p.trailClock=.026f;Echo(p.sr.sprite,origin,.48f,p.sr.transform.eulerAngles.z,p.sr.flipX,.16f);}
                 float distance=p.velocity.magnitude*dt;
                 float direction=Mathf.Sign(p.velocity.x);
-                bool struck=false;float nearest=distance+.01f;EclipseEnemy victim=null;
+                bool struck=false;float nearest=distance+.01f;EclipseEnemy victim=null;bool hitPlayer=false;
                 // Swept circle avoids tunneling; terrain also stops projectiles.
                 // Enemies use layer 2 (Ignore Raycast), excluded by DefaultRaycastLayers.
                 // Explicitly include terrain and enemy colliders; the player is skipped below.
@@ -473,17 +509,20 @@ namespace Eclipse
                 for(int hIndex=0;hIndex<hitCount;hIndex++)
                 {
                     var h=projectileHits[hIndex];
-                    if(!h.collider||h.collider.gameObject==combat.gameObject)continue;
+                    if(!h.collider)continue;
+                    bool playerHit=h.collider.gameObject==combat.gameObject;
+                    if(playerHit&&!p.hostile)continue;
                     var enemy=h.collider.GetComponent<EclipseEnemy>();
-                    if(enemy&&!enemy.Alive)continue;
-                    if(!enemy&&h.collider.gameObject.layer!=0)continue;
-                    if(h.distance<nearest){nearest=h.distance;victim=enemy;struck=true;}
+                    if(enemy&&(!enemy.Alive||p.hostile))continue;
+                    if(!playerHit&&!enemy&&h.collider.gameObject.layer!=0)continue;
+                    if(h.distance<nearest){nearest=h.distance;victim=enemy;struck=true;hitPlayer=playerHit;}
                 }
+                if(struck&&hitPlayer)combat.Damage(direction==0?1:direction);
                 if(struck&&victim&&victim.Hit(direction,p.damage)){Burst(origin+dir*nearest,direction,12,true);combat.GainEnergy(8);}
                 if(struck||p.life<=0){Destroy(p.sr.gameObject);projectiles.RemoveAt(i);continue;}
                 p.sr.transform.position=origin+dir*distance;if(!p.arrow)p.sr.transform.Rotate(0,0,-direction*950*dt);
             }
         }
-        void OnDestroy(){foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);foreach(var frames in slashFrames.Values){foreach(var sprite in frames.body)if(sprite)Destroy(sprite);foreach(var sprite in frames.edge)if(sprite)Destroy(sprite);foreach(var sprite in frames.core)if(sprite)Destroy(sprite);}if(pickupGlow)Destroy(pickupGlow);if(pickupGlowTexture)Destroy(pickupGlowTexture);if(edgeSprite)Destroy(edgeSprite);if(edgeTexture)Destroy(edgeTexture);if(inventoryIcons!=null)foreach(var icon in inventoryIcons)if(icon)Destroy(icon);if(inventoryAtlas)Destroy(inventoryAtlas);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
+        void OnDestroy(){if(crowFrames!=null)foreach(var frame in crowFrames)if(frame)Destroy(frame);if(crowSheet)Destroy(crowSheet);foreach(var icon in weaponIcons.Values)if(icon)Destroy(icon);foreach(var tex in iconTextures)if(tex)Destroy(tex);foreach(var frames in slashFrames.Values){foreach(var sprite in frames.body)if(sprite)Destroy(sprite);foreach(var sprite in frames.edge)if(sprite)Destroy(sprite);foreach(var sprite in frames.core)if(sprite)Destroy(sprite);}if(pickupGlow)Destroy(pickupGlow);if(pickupGlowTexture)Destroy(pickupGlowTexture);if(edgeSprite)Destroy(edgeSprite);if(edgeTexture)Destroy(edgeTexture);if(inventoryIcons!=null)foreach(var icon in inventoryIcons)if(icon)Destroy(icon);if(inventoryAtlas)Destroy(inventoryAtlas);if(LanternIcon)Destroy(LanternIcon);if(arrowSprite)Destroy(arrowSprite);if(arcSprite)Destroy(arcSprite);if(arcTexture)Destroy(arcTexture);}
     }
 }
