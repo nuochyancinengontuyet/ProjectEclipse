@@ -81,12 +81,12 @@ namespace Eclipse
             // Sample the salmon paper above Noa, away from the printed silhouettes.
             const int width=137,height=41;
             var texture=new Texture2D(width,height,TextureFormat.RGBA32,false);
-            Color tint=new Color32(248,106,117,255);
+            Color tint=new Color32(19,23,48,255);
             for(int y=0;y<height;y++)
             for(int x=0;x<width;x++)
             {
                 Color sample=source.GetPixelBilinear((300.5f+x)/1672f,1f-(12.5f+y)/941f);
-                float grain=sample.r-249f/255f;
+                float grain=(sample.r-249f/255f)*.55f;
                 texture.SetPixel(x,height-1-y,new Color(tint.r+grain,tint.g+grain,tint.b+grain,1));
             }
             texture.wrapMode=TextureWrapMode.Mirror;
@@ -327,7 +327,10 @@ namespace Eclipse
                 if(bannerPaper&&Event.current.type==EventType.Repaint)
                     EclipseCanvasUi.Menu.Image(NativeRect(banner),bannerPaper,Color.white,ScaleMode.StretchToFill,
                         new Rect(0,0,banner.width/bannerPaper.width,banner.height/bannerPaper.height));
-                else if(!bannerPaper)Fill(banner,new Color32(248,106,117,255));
+                else if(!bannerPaper)Fill(banner,new Color32(19,23,48,255));
+                for(int i=10;i>=2;i--)
+                    Fill(new Rect(banner.xMax-i*.5f,0,i,720),new Color(1,1,1,.018f));
+                Fill(new Rect(banner.xMax-1,0,2,720),new Color(1,.98f,.98f,.95f));
                 if(intro>.65f)Home();
             }
             else
@@ -368,8 +371,8 @@ namespace Eclipse
             float jitter=intro<1.0f||Mathf.Repeat(t,4.2f)<.08f?Mathf.Sin(t*80)*3:0;
             Text(new Rect(logo.x-3+jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Blue);
             Text(new Rect(logo.x+3-jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Salmon);
-            Text(logo,"ECLIPSE",62,Navy);
-            Text(new Rect(80,164,400,28),"THE  /  CRIMSON  /  AFTERIMAGE",12,Navy);
+            Text(logo,"ECLIPSE",62,Paper);
+            Text(new Rect(80,164,400,28),"THE  /  CRIMSON  /  AFTERIMAGE",12,Salmon);
             string[] labels={pausedGame?"Resume":"Begin journey","Continue","Settings","Fleeting Memories","Backers","Exit"};
             for(int i=0;i<labels.Length;i++)
             {
@@ -378,7 +381,7 @@ namespace Eclipse
                 if(MenuButton(r,labels[i],enabled))ActivateHome(i);
                 if(controllerFocus&&menuIndex==i)Fill(new Rect(r.x-9,r.y,4,r.height),Salmon);
             }
-            Text(new Rect(74,642,460,30),"PROJECT ECLIPSE   /   DEVELOPMENT BUILD",12,Navy,false);
+            Text(new Rect(74,642,460,30),"PROJECT ECLIPSE   /   DEVELOPMENT BUILD",12,Paper,false);
             if(intro<1.0f)
             {
                 float y=Mathf.Repeat(intro*1300,720);
