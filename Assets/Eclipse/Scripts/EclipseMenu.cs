@@ -38,6 +38,8 @@ namespace Eclipse
             poster=Load("MenuPoster");
             if(poster)
             {
+                // Compose the graphic mask in memory; the original poster asset is unchanged.
+                poster=BuildMenuPosterMask(poster);
                 greyPoster=CopyTint(poster);
                 softPoster=BuildGlassTexture(poster);
             }
@@ -73,6 +75,41 @@ namespace Eclipse
             var t=new Texture2D(2,2,TextureFormat.RGBA32,false);
             if(!ImageConversion.LoadImage(t,bytes.bytes,false)){Destroy(t);return null;}
             t.filterMode=FilterMode.Bilinear;t.wrapMode=TextureWrapMode.Clamp;owned.Add(t);return t;
+        }
+        // Match the existing 1280x720 centered crop, regardless of source aspect.
+        // A sharp asymmetric navy polygon hides the lantern/hand without repainting Noa.
+        Texture2D BuildMenuPosterMask(Texture2D source)
+        {
+            int w=source.width,h=source.height;
+            float aspect=(float)w/h,target=1280f/720f;
+            float u=Mathf.Min(1f,target/aspect),v=Mathf.Min(1f,aspect/target);
+            var pixels=source.GetPixels32();
+            Color deep=new Color32(18,21,44,255);
+            for(int py=0;py<h;py++)
+            {
+                float y=(1f-((py+.5f)/h-(1f-v)*.5f)/v)*720f;
+                // Angular edge continues the diagonal shapes already in the poster.
+                float edge=y<175f?Mathf.Lerp(390f,540f,Mathf.InverseLerp(0f,175f,y)):
+                    y<320f?Mathf.Lerp(540f,642f,Mathf.InverseLerp(175f,320f,y)):
+                    y<505f?Mathf.Lerp(642f,590f,Mathf.InverseLerp(320f,505f,y)):
+                    Mathf.Lerp(590f,340f,Mathf.InverseLerp(505f,720f,y));
+                for(int px=0;px<w;px++)
+                {
+                    float x=((px+.5f)/w-(1f-u)*.5f)/u*1280f;
+                    float blend=Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(285f,408f,x));
+                    float inside=Mathf.Clamp01((edge-x)*1.5f+.5f);
+                    float alpha=blend*inside;
+                    if(alpha<=0f)continue;
+                    // Subtle blue shading and thin salmon edge; no new UI hit targets.
+                    Color shade=Color.Lerp(deep,Navy,Mathf.Clamp01(x/640f));
+                    if(edge-x>=2f&&edge-x<4f)shade=Color.Lerp(shade,Salmon,.65f);
+                    pixels[py*w+px]=(Color32)Color.Lerp(pixels[py*w+px],shade,alpha);
+                }
+            }
+            var result=new Texture2D(w,h,TextureFormat.RGBA32,false);
+            result.SetPixels32(pixels);result.Apply();
+            result.filterMode=FilterMode.Bilinear;result.wrapMode=TextureWrapMode.Clamp;
+            owned.Add(result);return result;
         }
         // A moderate separable blur, sampled only inside the glass panels.
         Texture2D BuildGlassTexture(Texture2D source)
