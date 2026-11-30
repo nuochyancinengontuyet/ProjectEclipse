@@ -24,7 +24,31 @@ namespace Eclipse
             new[,]{{1672,1850,727,941},{1940,2070,645,941},{2160,2280,575,941},{2350,2410,515,575},{2460,2600,575,941},{2690,2820,485,941},{2910,3050,405,475},{3140,3450,350,941},{4150,4380,440,941},{4500,4700,530,941},{5410,5620,475,941},{5700,5850,410,941}},
             new[,]{{1672,1840,727,941},{1930,2050,640,941},{2140,2260,560,941},{2340,2410,480,540},{2460,2600,545,941},{2690,2820,455,941},{2910,3040,365,430},{3130,3450,300,941},{4090,4390,380,941},{4490,4750,315,941},{5400,5610,390,941},{5680,5850,350,941}}
         };
-        public static int[,] Route(int room)=>Routes[Mathf.Clamp(room-1,0,3)];
+        static readonly int[][,] TraversableRoutes=BuildTraversableRoutes();
+        static int[][,] BuildTraversableRoutes()
+        {
+            var result=new int[Routes.Length][,];
+            for(int room=0;room<Routes.Length;room++)
+            {
+                var route=(int[,])Routes[room].Clone();
+                for(int i=1;i<route.GetLength(0);i++)
+                {
+                    int needed=100-(route[i,0]-route[i-1,1]);
+                    if(needed<=0)continue;
+                    // Preserve at least 65 pixels of landing surface; widen by trimming
+                    // the adjacent edges, never moving platforms or their vertical heights.
+                    int leftRoom=Mathf.Max(0,route[i-1,1]-route[i-1,0]-65);
+                    int rightRoom=Mathf.Max(0,route[i,1]-route[i,0]-65);
+                    int left=Mathf.Min(leftRoom,needed/2);
+                    int right=Mathf.Min(rightRoom,needed-left);
+                    left+=Mathf.Min(leftRoom-left,needed-left-right);
+                    route[i-1,1]-=left;route[i,0]+=right;
+                }
+                result[room]=route;
+            }
+            return result;
+        }
+        public static int[,] Route(int room)=>TraversableRoutes[Mathf.Clamp(room-1,0,3)];
         static readonly int[] ThornTerraces={2,5,6,8,10};
         SpriteRenderer checkpointBeacon;
         EclipseWorldIcons worldIcons;
@@ -158,8 +182,8 @@ namespace Eclipse
             float gapA=room==1?710:room==2?435:680;
             float gapB=room==1?1160:room==2?990:1410;
             Slab(texture,0,ground,gapA,941,stone,"West foundation");
-            Slab(texture,gapA+65,ground,gapB,941,stone,"Central foundation");
-            Slab(texture,gapB+65,ground,1672,941,stone,"East foundation");
+            Slab(texture,gapA+100,ground,gapB,941,stone,"Central foundation");
+            Slab(texture,gapB+100,ground,1672,941,stone,"East foundation");
             if(room==1)
             {
                 Slab(texture,0,520,175,575,stone,"High west ledge");
@@ -169,14 +193,14 @@ namespace Eclipse
                 Slab(texture,760,625,955,660,stone,"Suspended causeway");
                 Ramp(texture,955,625,1100,500,45,stone,"Watchtower ascent");
                 Slab(texture,1100,500,1240,555,stone,"Watch balcony");
-                Slab(texture,1305,615,1540,653,stone,"Eastern landing");
+                Slab(texture,1340,615,1540,653,stone,"Eastern landing");
             }
             else if(room==2)
             {
                 Slab(texture,220,430,425,455,stone,"Shrine west balcony");
                 Ramp(texture,425,430,640,480,28,stone,"Processional ramp");
                 Slab(texture,640,480,705,535,stone,"Broken sanctuary");
-                Slab(texture,777,594,975,620,stone,"Memory altar");
+                Slab(texture,805,594,975,620,stone,"Memory altar");
                 Slab(texture,1040,475,1210,530,stone,"High shrine ledge");
                 Ramp(texture,1210,475,1330,430,42,stone,"Warden bridge");
                 Slab(texture,1330,430,1560,485,stone,"Warden gallery");
@@ -186,7 +210,7 @@ namespace Eclipse
                 Slab(texture,180,420,385,445,stone,"Flooded ledge");
                 Ramp(texture,385,420,590,470,36,stone,"Aqueduct ascent");
                 Slab(texture,590,470,670,525,stone,"Aqueduct bridge");
-                Slab(texture,740,585,945,620,stone,"Cistern landing");
+                Slab(texture,770,585,945,620,stone,"Cistern landing");
                 Slab(texture,1020,485,1215,540,stone,"Upper cistern");
                 Ramp(texture,1215,485,1350,365,38,stone,"Crystal ascent");
                 Slab(texture,1350,365,1485,420,stone,"Crystal balcony");
@@ -198,7 +222,7 @@ namespace Eclipse
                 Ramp(texture,370,410,565,460,42,stone,"Archive ascending gallery");
                 Slab(texture,565,460,640,515,stone,"Broken shelves");
                 Slab(texture,715,340,930,395,stone,"High archive");
-                Slab(texture,990,470,1190,525,stone,"Memory balcony");
+                Slab(texture,1030,470,1190,525,stone,"Memory balcony");
                 Ramp(texture,1190,470,1390,585,40,stone,"Collapsed reading hall");
                 Slab(texture,1390,585,1490,620,stone,"Silent terrace");
             }
@@ -234,15 +258,15 @@ namespace Eclipse
             Slab(texture,0,727,1640,941,stone,"Lower passage");
             if(room==5)
             {
-                Slab(texture,440,625,650,657,stone,"Village steps");
-                Slab(texture,735,525,955,565,stone,"Bell keeper balcony");
+                Slab(texture,440,625,625,657,stone,"Village steps");
+                Slab(texture,735,525,930,565,stone,"Bell keeper balcony");
                 Slab(texture,1030,430,1330,475,stone,"Belfry");
                 Draw("Rest shrine",worldIcons.Get(WorldIcon.Checkpoint),Pixel(390,675),Vector2.one*1.4f,4);
             }
             else if(room==6)
             {
-                Slab(texture,280,525,700,570,stone,"Cavern roof");
-                Slab(texture,695,401,935,447,stone,"Mirror gallery");
+                Slab(texture,280,525,590,570,stone,"Cavern roof");
+                Slab(texture,695,365,935,411,stone,"Mirror gallery");
                 Slab(texture,1100,310,1430,354,stone,"Upper mirror chamber");
                 var lift=Draw("Crystal lift",texture,Pixel(235,703),new Vector2(1.8f,.25f),-4);
                 lift.gameObject.AddComponent<BoxCollider2D>();
@@ -296,7 +320,7 @@ namespace Eclipse
             // Optional ledges allow an alternate aerial route without changing the main path.
             Slab(texture,1770,route[0,2]-300,1900,route[0,2]-275,stone,"Overlook");
             Slab(texture,2030,route[1,2]-300,2150,route[1,2]-275,stone,"Upper bypass");
-            Slab(texture,2760,route[5,2]-125,2890,route[5,2]-85,stone,"High bypass");
+            Slab(texture,route[5,0],route[5,2]-190,route[5,1],route[5,2]-150,stone,"High bypass");
             // Moving platforms and grappling anchors complement the original route.
             var anchor=worldIcons.Get(WorldIcon.Grapple);
             for(int i=1;i<route.GetLength(0);i++)
@@ -331,8 +355,8 @@ namespace Eclipse
             }
 
             // An elevated bypass above the middle landing offers a second route.
-            Slab(texture,route[8,1]-80,route[8,2]-80,route[8,1]+20,route[8,2]-50,stone,"Broken parapet");
-            Slab(texture,route[9,0]-35,route[9,2]-105,route[9,0]+115,route[9,2]-72,stone,"Watchtower balcony");
+            Slab(texture,route[8,1]-80,route[8,2]-180,route[8,1]+20,route[8,2]-150,stone,"Broken parapet");
+            Slab(texture,route[9,0]-35,route[9,2]-183,route[9,0]+115,route[9,2]-150,stone,"Watchtower balcony");
             for(int i=2;i<=6;i+=4)
             {
                 float x=(route[i-1,1]+route[i,0])*.5f;
@@ -344,7 +368,7 @@ namespace Eclipse
                 platform.gameObject.AddComponent<EclipseMovingPlatform>().Setup(i==2?new Vector2(0,1.25f):new Vector2(2.1f,.15f),i==2?3.8f:3.2f);
             }
             // Off-route alcove above the midpoint, reached by turning back from the stepping stone.
-            Slab(texture,2415,route[4,2]-150,2545,route[4,2]-105,stone,"Hidden reliquary alcove");
+            Slab(texture,2415,route[4,2]-195,2545,route[4,2]-150,stone,"Hidden reliquary alcove");
             checkpointBeacon=Draw("Expedition checkpoint",beacon,Pixel(CheckpointPixel(room).x,CheckpointPixel(room).y)+Vector2.up*.85f,new Vector2(1.3f,1.3f),10);
             checkpointBeacon.color=Color.white;
         }
@@ -469,8 +493,8 @@ namespace Eclipse
             var route=Route(room);
             Vector2 high=room==1?new Vector2(680,530):room==2?new Vector2(665,480):room==3?new Vector2(1460,365):new Vector2(610,460);
             AddSecret(first,high,false,openedMask,claimedMask);
-            AddSecret(first+1,new Vector2(2480,route[4,2]-150),false,openedMask,claimedMask);
-            AddSecret(first+2,new Vector2(2830,route[5,2]-125),true,openedMask,claimedMask);
+            AddSecret(first+1,new Vector2(2480,route[4,2]-195),false,openedMask,claimedMask);
+            AddSecret(first+2,new Vector2((route[5,0]+route[5,1])*.5f,route[5,2]-190),true,openedMask,claimedMask);
         }
         void AddSecret(int id,Vector2 pixel,bool needsLight,int openedMask,int claimedMask)
         {

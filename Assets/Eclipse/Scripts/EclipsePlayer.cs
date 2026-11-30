@@ -141,9 +141,17 @@ namespace Eclipse
             wallDir = 0;
             if (!grounded && box)
             {
-                Vector2 castSize = new Vector2(box.size.x * 0.85f, box.size.y * 0.72f);
-                if (Physics2D.BoxCast(box.bounds.center, castSize, 0f, Vector2.right, 0.09f, 1 << 0)) wallDir = 1;
-                else if (Physics2D.BoxCast(box.bounds.center, castSize, 0f, Vector2.left, 0.09f, 1 << 0)) wallDir = -1;
+                Vector2 castSize = new Vector2(box.size.x * .82f, box.size.y * .68f);
+                var right=Physics2D.BoxCast(box.bounds.center,castSize,0f,Vector2.right,.14f,1<<0);
+                var left=Physics2D.BoxCast(box.bounds.center,castSize,0f,Vector2.left,.14f,1<<0);
+                bool rightWall=right&&right.normal.x<-.55f;
+                bool leftWall=left&&left.normal.x>.55f;
+                // Ignore the wall we just kicked from, not the opposite wall in a narrow shaft.
+                if(wallJumpLock>0){if(lastWallDir>0)rightWall=false;else if(lastWallDir<0)leftWall=false;}
+                if(rightWall&&leftWall)wallDir=Mathf.Abs(axis)>.1f?(axis>0?1:-1):body.linearVelocity.x>=0?1:-1;
+                else if(rightWall)wallDir=1;
+                else if(leftWall)wallDir=-1;
+                if(wallJumpLock>0&&wallDir!=0&&wallDir!=lastWallDir)wallJumpLock=0;
             }
             bool pressingWall = wallDir != 0 && axis * wallDir > 0;
             WallSliding = !grounded && !Dashing && !KnockedBack && !Binding && wallDir != 0 && (pressingWall || body.linearVelocity.y < -0.5f && wallJumpLock <= 0 && axis == 0 && wallCoyote > 0);
@@ -218,7 +226,7 @@ namespace Eclipse
                     Grounded = false;
                     WallSliding = false;
                     jumpLock = .07f;
-                    wallJumpLock = .13f;
+                    wallJumpLock = .10f;
                     wallCoyote = jumpBuffer = 0;
                 }
                 else if (!grounded && !airJumpUsed)
@@ -235,9 +243,33 @@ namespace Eclipse
             float maxFall = WallSliding ? -3.8f : -21f;
             v.y = Mathf.Max(v.y, maxFall);
             incomingFallSpeed = Mathf.Max(0, -v.y - Physics2D.gravity.y * body.gravityScale * dt);
+            if(v.y>0&&!grounded&&!crouched)CorrectCeilingCorner(v,dt);
             body.linearVelocity = v;
         }
 
+        // If the upper corner barely clips an overhang, nudge around its edge. The
+        // lateral path and upward destination must both be free; never pass through a solid.
+        void CorrectCeilingCorner(Vector2 v,float dt)
+        {
+            Vector2 center=box.bounds.center;
+            Vector2 size=box.size-new Vector2(.035f,.04f);
+            float rise=Mathf.Min(.30f,v.y*dt+.035f);
+            var ceiling=Physics2D.BoxCast(center,size,0,Vector2.up,rise,1<<0);
+            if(!ceiling||ceiling.normal.y>-.45f)return;
+            float prefer=Mathf.Abs(v.x)>.1f?Mathf.Sign(v.x):facing;
+            for(int i=1;i<=4;i++)
+            {
+                float distance=i*.045f;
+                for(int side=0;side<2;side++)
+                {
+                    Vector2 offset=Vector2.right*distance*prefer*(side==0?1:-1);
+                    if(Physics2D.BoxCast(center,size,0,offset.normalized,distance,1<<0))continue;
+                    if(Physics2D.OverlapBox(center+offset,size,0,1<<0))continue;
+                    if(Physics2D.BoxCast(center+offset,size,0,Vector2.up,rise,1<<0))continue;
+                    body.position+=offset;return;
+                }
+            }
+        }
         void StartSlide()
         {
             crouched=true;slideTime=.42f;

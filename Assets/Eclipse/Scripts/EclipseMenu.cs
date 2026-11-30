@@ -50,9 +50,12 @@ namespace Eclipse
             if(lilyArtwork)
             {
                 // Preserve Lily's face and the eclipse: crop at the top rather than the center.
-                int height=Mathf.Min(lilyArtwork.height,Mathf.RoundToInt(lilyArtwork.width*720f/620f));
-                lilyHomePoster=new Texture2D(lilyArtwork.width,height,TextureFormat.RGBA32,false);
-                lilyHomePoster.SetPixels(lilyArtwork.GetPixels(0,lilyArtwork.height-height,lilyArtwork.width,height));
+                int cropWidth=Mathf.RoundToInt(lilyArtwork.width*.60f);
+                int height=Mathf.Min(lilyArtwork.height,Mathf.RoundToInt(cropWidth*720f/620f));
+                int x=Mathf.Clamp(Mathf.RoundToInt(lilyArtwork.width*.28f),0,lilyArtwork.width-cropWidth);
+                int y=Mathf.Clamp(lilyArtwork.height-height-Mathf.RoundToInt(lilyArtwork.height*.012f),0,lilyArtwork.height-height);
+                lilyHomePoster=new Texture2D(cropWidth,height,TextureFormat.RGBA32,false);
+                lilyHomePoster.SetPixels(lilyArtwork.GetPixels(x,y,cropWidth,height));
                 lilyHomePoster.Apply();lilyHomePoster.filterMode=FilterMode.Bilinear;lilyHomePoster.wrapMode=TextureWrapMode.Clamp;
                 owned.Add(lilyHomePoster);lilyGreyPoster=CopyTint(lilyHomePoster);
                 gallery["LilyArtwork"]=lilyArtwork;
