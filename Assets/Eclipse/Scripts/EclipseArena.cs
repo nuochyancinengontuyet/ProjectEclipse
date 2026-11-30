@@ -373,7 +373,6 @@ namespace Eclipse
         readonly HashSet<EclipseEnemy> swingHits=new HashSet<EclipseEnemy>();
         SpriteRenderer swingArt;
         SlashFrames swingFrames;
-        int swingFrame;
         Vector2 swordOffset;
         bool horizontalSword;
         Vector2 SwordSlashCenter(Vector2 origin,float facing,EclipseAttackKind kind,int combo)
@@ -404,7 +403,8 @@ namespace Eclipse
             {
                 if(!enemy||!enemy.Alive)continue;
                 Vector2 delta=(Vector2)enemy.transform.position-origin;
-                if(delta.sqrMagnitude>(lily?9f:16f)||Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;
+                var box=enemy.GetComponent<BoxCollider2D>();
+                if(!box||((Vector2)box.ClosestPoint(origin)-origin).sqrMagnitude>(lily?9f:16f)||!ClearStrike(origin,enemy))continue;
                 if(enemy.Hit(delta.x>=0?1:-1,lily?2:4,lily?2:3))Burst(enemy.transform.position,delta.x>=0?1:-1,20,true,enemy);
             }
         }
@@ -452,25 +452,105 @@ namespace Eclipse
         void SampleSlash(Vector2 center)
         {
             swingArt.transform.position=center;
-            swingFrame=Mathf.Min(swingFrames.body.Length-1,Mathf.FloorToInt(combat.SwingProgress*swingFrames.body.Length));
             SetReveal(swingArt,swingSource,combat.SwingProgress);
         }
         Sprite swingSource;
-        bool TouchesSlash(EclipseEnemy enemy,float padding=0)
+        // Contact uses both bodies, not sprite pixels. It is intentionally independent of facing:
+        // overlapping enemies can be on either side of a player during a dash or turn.
+        bool CloseContact(EclipseEnemy enemy,float padding=.18f)
         {
-            Bounds bounds=enemy.GetComponent<BoxCollider2D>().bounds;
-            bounds.Expand(new Vector3(padding*2,padding*2,0));
-            // Slashes use quarter-turns so opposite corners bound the transformed box.
-            Vector2 a=swingArt.transform.InverseTransformPoint(bounds.min);
-            Vector2 b=swingArt.transform.InverseTransformPoint(bounds.max);
-            if(swingArt.flipX){a.x=-a.x;b.x=-b.x;}
-            int n=swingFrames.resolution;
-            Vector2 lo=(Vector2.Min(a,b)+Vector2.one*.5f)*n;
-            Vector2 hi=(Vector2.Max(a,b)+Vector2.one*.5f)*n;
-            for(int y=Mathf.Max(0,Mathf.FloorToInt(lo.y));y<Mathf.Min(n,Mathf.CeilToInt(hi.y));y++)
-                for(int x=Mathf.Max(0,Mathf.FloorToInt(lo.x));x<Mathf.Min(n,Mathf.CeilToInt(hi.x));x++)
-                    if(swingFrames.firstVisible[y*n+x]<=swingFrame)return true;
+            var playerBox=combat.GetComponent<BoxCollider2D>();
+            var target=enemy.GetComponent<BoxCollider2D>();
+            if(!playerBox||!target)return false;
+            Bounds body=playerBox.bounds;
+            body.Expand(new Vector3(padding*2,padding*2,0));
+            return body.Intersects(target.bounds);
+        }
+        bool ClearStrike(Vector2 origin,EclipseEnemy enemy)
+        {
+            var box=enemy.GetComponent<BoxCollider2D>();if(!box)return false;
+            Bounds b=box.bounds;
+            Vector2 nearest=box.ClosestPoint(origin);
+            return !Physics2D.Linecast(origin,nearest,1<<0)
+                ||!Physics2D.Linecast(origin,b.center,1<<0)
+                ||!Physics2D.Linecast(origin,new Vector2(b.center.x,b.max.y-.05f),1<<0);
+        }
+        static bool InFan(Vector2 point,Vector2 origin,Vector2 axis,float radius,float cosine)
+        {
+            Vector2 d=point-origin;float sq=d.sqrMagnitude;
+            return sq<=radius*radius&&(sq<.000001f||Vector2.Dot(d,axis)>=Mathf.Sqrt(sq)*cosine);
+        }
+        // Test the solid swept sector against an enemy's whole collider, including its edges.
+        // Boundary rays cover a long thin collider crossing the sector without a corner inside.
+        static bool FanTouches(Bounds bounds,Vector2 origin,Vector2 axis,float radius,float halfAngle)
+        {
+            if(halfAngle>=180f)return ((Vector2)bounds.ClosestPoint(origin)-origin).sqrMagnitude<=radius*radius;
+            float cosine=Mathf.Cos(halfAngle*Mathf.Deg2Rad);
+            Vector2 nearest=bounds.ClosestPoint(origin);
+            if(InFan(nearest,origin,axis,radius,cosine))return true;
+            Vector2 lo=bounds.min,hi=bounds.max;
+            if(InFan(lo,origin,axis,radius,cosine)||InFan(hi,origin,axis,radius,cosine)
+                ||InFan(new Vector2(lo.x,hi.y),origin,axis,radius,cosine)
+                ||InFan(new Vector2(hi.x,lo.y),origin,axis,radius,cosine))return true;
+            for(int i=-1;i<=1;i++)
+            {
+                Vector2 ray=Quaternion.Euler(0,0,i*halfAngle)*axis;
+                if(bounds.IntersectRay(new Ray(origin,ray),out float distance)&&distance<=radius)return true;
+            }
             return false;
+        }
+        bool TouchesSlash(EclipseEnemy enemy,float facing,int dirY,float radius,float halfAngle,float padding=.12f)
+        {
+            var box=enemy.GetComponent<BoxCollider2D>();if(!box)return false;
+            Vector2 origin=combat.GetComponent<BoxCollider2D>().bounds.center;
+            if(!ClearStrike(origin,enemy))return false;
+            if(CloseContact(enemy))return true;
+            Bounds bounds=box.bounds;bounds.Expand(new Vector3(padding*2,padding*2,0));
+            Vector2 axis=dirY==0?Vector2.right*facing:Vector2.up*dirY;
+            if(FanTouches(bounds,origin,axis,radius,halfAngle))return true;
+            // Include the completed authored slash outline as well as its solid interior.
+            // Collision does not depend on the decorative reveal/fade frames.
+            if(!swingArt||swingFrames==null)return false;
+            Vector2 lo=bounds.min,hi=bounds.max;
+            Vector2 a=swingArt.transform.InverseTransformPoint(lo);
+            Vector2 b=swingArt.transform.InverseTransformPoint(hi);
+            Vector2 c=swingArt.transform.InverseTransformPoint(new Vector2(lo.x,hi.y));
+            Vector2 d=swingArt.transform.InverseTransformPoint(new Vector2(hi.x,lo.y));
+            if(swingArt.flipX){a.x=-a.x;b.x=-b.x;c.x=-c.x;d.x=-d.x;}
+            int n=swingFrames.resolution;
+            Vector2 lower=(Vector2.Min(Vector2.Min(a,b),Vector2.Min(c,d))+Vector2.one*.5f)*n;
+            Vector2 upper=(Vector2.Max(Vector2.Max(a,b),Vector2.Max(c,d))+Vector2.one*.5f)*n;
+            for(int y=Mathf.Max(0,Mathf.FloorToInt(lower.y));y<Mathf.Min(n,Mathf.CeilToInt(upper.y));y++)
+                for(int x=Mathf.Max(0,Mathf.FloorToInt(lower.x));x<Mathf.Min(n,Mathf.CeilToInt(upper.x));x++)
+                    if(swingFrames.firstVisible[y*n+x]!=byte.MaxValue)return true;
+            return false;
+        }
+        // Ranged releases can start inside or in front of a touching enemy's collider.
+        // Resolve that close contact before creating the projectile, then exclude the victim
+        // from the same volley so it cannot take duplicate damage from the spawn point.
+        HashSet<EclipseEnemy> ResolvePointBlank(Vector2 muzzle,float facing,int damage)
+        {
+            var victims=new HashSet<EclipseEnemy>();
+            Vector2 origin=combat.GetComponent<BoxCollider2D>().bounds.center;
+            EclipseEnemy closest=null;float best=float.PositiveInfinity;
+            foreach(var enemy in enemies)
+            {
+                if(!enemy||!enemy.Alive||!CloseContact(enemy,.24f)||!ClearStrike(origin,enemy))continue;
+                var box=enemy.GetComponent<BoxCollider2D>();
+                float sq=(box.ClosestPoint(muzzle)-muzzle).sqrMagnitude;
+                if(sq<best){best=sq;closest=enemy;}
+            }
+            if(closest)
+            {
+                victims.Add(closest);
+                float away=closest.transform.position.x>=origin.x?1:-1;
+                if(closest.Hit(away,damage)){Burst(closest.transform.position,facing,12,true,closest);combat.GainEnergy(8);}
+            }
+            return victims;
+        }
+        void SetVolley(int start,HashSet<EclipseEnemy> victims,bool shared)
+        {
+            for(int i=start;i<projectiles.Count;i++)projectiles[i].volley=shared?victims:new HashSet<EclipseEnemy>(victims);
         }
         public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0,int dirY=0,bool first=true)
         {
@@ -493,9 +573,10 @@ namespace Eclipse
             {
                 if(!enemy||!enemy.Alive||swingHits.Contains(enemy))continue;
                 Vector2 delta=(Vector2)enemy.transform.position-origin;
-                if(!TouchesSlash(enemy,horizontalSword?.12f:0))continue;
-                if(Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;
-                if(swingHits.Add(enemy)&&enemy.Hit(dirY!=0?(delta.x>=0?1:-1):direction,spin?2:damage))
+                float reach=spin?2.7f:kind==EclipseAttackKind.Heavy?2.85f:combo==3?3.25f:2.35f;
+                float half=spin?180f:combo==3&&kind==EclipseAttackKind.Normal?55f:82f;
+                if(!TouchesSlash(enemy,direction,dirY,reach,half))continue;
+                if(swingHits.Add(enemy)&&enemy.Hit(delta.x>=0?1:-1,spin?2:damage))
                 {
                     Burst(enemy.transform.position,direction,damage>1?16:10,true,enemy);
                     combat.GainEnergy(8);
@@ -523,8 +604,12 @@ namespace Eclipse
                 Vector2 aim=dirY!=0?new Vector2(facing*.45f,dirY).normalized:Vector2.right*facing;
                 float nearest=14f;
                 foreach(var enemy in enemies){if(!enemy||!enemy.Alive)continue;Vector2 d=(Vector2)enemy.transform.position-p;if(dirY==0&&(d.x*facing<=0||Mathf.Abs(d.y)>3))continue;if(dirY!=0&&d.y*dirY<=0)continue;if(d.magnitude>=nearest||Physics2D.Linecast(p,p+d,1<<0))continue;nearest=d.magnitude;aim=d.normalized;}
+                if(Physics2D.Linecast(origin,p,1<<0))p=origin;
+                int volleyStart=projectiles.Count;
+                var contactVictims=ResolvePointBlank(p,facing,skill?1:heavy?2+Mathf.RoundToInt(charge*2):1);
                 if(skill){Vector2 center=p+aim*Mathf.Min(nearest,4.5f);for(int i=-2;i<=2;i++){Vector2 start=center+new Vector2(i*.65f,3.2f);if(!Physics2D.OverlapCircle(start,.12f,1<<0))SpawnStar(start,Vector2.down,1,.58f,.15f,19f,true);}}
                 else{SpawnStar(p,aim,heavy?2+Mathf.RoundToInt(charge*2):1,heavy ? .8f:.42f,heavy ? .25f:.13f,heavy?20f+charge*6f:18f,true);if(combo==2&&!heavy)SpawnStar(p+Vector2.up*.18f,Quaternion.Euler(0,0,8*facing)*aim,1,.36f,.12f,17f,true);}
+                SetVolley(volleyStart,contactVictims,false);
                 Burst(p,facing,heavy?14:7,false);return;
             }
             bool scythe=weapon==EclipseWeapon.Scythe;
@@ -544,8 +629,7 @@ namespace Eclipse
             {
                 if(!enemy||!enemy.Alive||swingHits.Contains(enemy))continue;
                 Vector2 d=(Vector2)enemy.transform.position-origin;
-                if(!TouchesSlash(enemy))continue;
-                if(Physics2D.Linecast(origin,enemy.transform.position,1<<0))continue;
+                if(!TouchesSlash(enemy,facing,dirY,range,skill?180f:scythe?88f:80f))continue;
                 if(swingHits.Add(enemy)&&enemy.Hit(d.x>=0?1:-1,damage,scythe?0:2)){Burst(enemy.transform.position,facing,16,true,enemy);if(!scythe)combat.GainEnergy(8);hitAny=true;}
             }
             if(hitAny&&!skill)
@@ -568,7 +652,10 @@ namespace Eclipse
                 if(Physics2D.Linecast(p,p+delta,1<<0))continue;
                 best=delta.magnitude;aim=delta.normalized;
             }
+            Vector2 bodyCenter=box.bounds.center;
+            if(Physics2D.Linecast(bodyCenter,p,1<<0))p=bodyCenter;
             int volleyStart=projectiles.Count;
+            var contactVictims=ResolvePointBlank(p,direction,kind==EclipseAttackKind.Skill?1:damage);
             if(kind==EclipseAttackKind.Skill)
             {
                 SpawnStar(p,aim,1,.55f,.14f);
@@ -579,11 +666,7 @@ namespace Eclipse
             else if(kind==EclipseAttackKind.Normal&&combo==2){SpawnStar(p,aim,damage,.48f,.16f,16f);SpawnStar(p+Vector2.up*.13f,Quaternion.Euler(0,0,direction*7)*aim,damage,.43f,.14f,13f);}
             else if(kind==EclipseAttackKind.Normal&&combo==3){SpawnStar(p,aim,damage,.60f,.20f,15f);SpawnStar(p,Quaternion.Euler(0,0,18)*aim,damage,.40f,.13f,13f);SpawnStar(p,Quaternion.Euler(0,0,-18)*aim,damage,.40f,.13f,13f);Echo(combat.StarSprite,p,.9f,45,false,.24f);}
             else SpawnStar(p,aim,damage,kind==EclipseAttackKind.Heavy ? .82f:.48f,kind==EclipseAttackKind.Heavy ? .25f:.16f);
-            if(kind==EclipseAttackKind.Normal&&projectiles.Count-volleyStart>1)
-            {
-                var victims=new HashSet<EclipseEnemy>();
-                for(int i=volleyStart;i<projectiles.Count;i++)projectiles[i].volley=victims;
-            }
+            SetVolley(volleyStart,contactVictims,kind==EclipseAttackKind.Normal);
             Burst(p,direction,6,false);
         }
         void SpawnStar(Vector2 p,Vector2 aim,int damage,float size,float radius,float speed=14f,bool arrow=false)
@@ -668,6 +751,16 @@ namespace Eclipse
                 // Swept circle avoids tunneling; terrain also stops projectiles.
                 // Enemies use layer 2 (Ignore Raycast), excluded by DefaultRaycastLayers.
                 // Explicitly include terrain and enemy colliders; the player is skipped below.
+                if(!p.hostile)
+                {
+                    foreach(var e in enemies)
+                    {
+                        if(!e||!e.Alive||p.volley!=null&&p.volley.Contains(e))continue;
+                        var box=e.GetComponent<BoxCollider2D>();if(!box||((Vector2)box.ClosestPoint(origin)-origin).sqrMagnitude>p.radius*p.radius)continue;
+                        if(Physics2D.Linecast(origin,box.ClosestPoint(origin),1<<0))continue;
+                        nearest=0;victim=e;struck=true;break;
+                    }
+                }
                 int hitCount=Physics2D.CircleCast(origin,p.radius,dir,projectileFilter,projectileHits,distance);
                 for(int hIndex=0;hIndex<hitCount;hIndex++)
                 {
@@ -676,7 +769,7 @@ namespace Eclipse
                     bool playerHit=h.collider.gameObject==combat.gameObject;
                     if(playerHit&&!p.hostile)continue;
                     var enemy=h.collider.GetComponent<EclipseEnemy>();
-                    if(enemy&&(!enemy.Alive||p.hostile))continue;
+                    if(enemy&&(!enemy.Alive||p.hostile||p.volley!=null&&p.volley.Contains(enemy)))continue;
                     if(!playerHit&&!enemy&&h.collider.gameObject.layer!=0)continue;
                     if(h.distance<nearest){nearest=h.distance;victim=enemy;struck=true;hitPlayer=playerHit;}
                 }
