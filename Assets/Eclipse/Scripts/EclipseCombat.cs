@@ -98,23 +98,28 @@ namespace Eclipse
         {
             if(CharacterCasting)return false;
             if(!Attacking)return true;
-            bool quick=ActiveWeapon==EclipseWeapon.Knife||ActiveWeapon==EclipseWeapon.Star;
-            if(AttackKind!=EclipseAttackKind.Normal||(!quick&&ActiveWeapon!=EclipseWeapon.Bow))return false;
+            if(player&&player.Diving){CancelAttack();attackBuffer=0;cooldown=.06f;return true;}
+            bool quick=ActiveWeapon==EclipseWeapon.Knife||ActiveWeapon==EclipseWeapon.Star||ActiveWeapon==EclipseWeapon.Scythe;
+            if(AttackKind!=EclipseAttackKind.Normal)
+            {
+                if(PoseFrame<3)return false;
+                CancelAttack();attackBuffer=0;cooldown=.05f;return true;
+            }
             if(PoseFrame==2||(!quick&&PoseFrame<3))return false;
-            CancelAttack();attackBuffer=0;cooldown=.09f;return true;
+            CancelAttack();attackBuffer=0;cooldown=.05f;return true;
         }
         void ConfigureTiming(bool heavy,bool skill)
         {
             switch(ActiveWeapon)
             {
-                case EclipseWeapon.Knife: startup=.095f;active=.075f;recovery=.105f;break;
-                case EclipseWeapon.Star: startup=.075f;active=.045f;recovery=.19f;break;
-                case EclipseWeapon.Axe: startup=.28f;active=.13f;recovery=.27f;break;
-                case EclipseWeapon.Bow: startup=.24f;active=.055f;recovery=.12f;break;
-                default: startup=.15f;active=.13f;recovery=.14f;break;
+                case EclipseWeapon.Knife: startup=.04f;active=.08f;recovery=.08f;break;
+                case EclipseWeapon.Star: startup=.045f;active=.045f;recovery=.14f;break;
+                case EclipseWeapon.Axe: startup=.18f;active=.11f;recovery=.19f;break;
+                case EclipseWeapon.Bow: startup=.16f;active=.055f;recovery=.10f;break;
+                default: startup=.09f;active=.11f;recovery=.11f;break;
             }
-            if(heavy||skill){startup*=skill?1.6f:1.4f;recovery*=1.35f;}
-            if(!heavy&&!skill&&ComboStep==ComboCount(ActiveWeapon)-1){active+=.08f;recovery+=.08f;}
+            if(heavy||skill){startup*=skill?1.5f:1.35f;recovery*=1.25f;}
+            if(!heavy&&!skill&&ComboStep==ComboCount(ActiveWeapon)-1){active+=.04f;recovery+=.04f;}
             attackDuration=startup+active+recovery;
         }
         public float AttackProgress=>attackDuration>0?Mathf.Clamp01(1-attackTime/attackDuration):0;
@@ -280,7 +285,6 @@ namespace Eclipse
                     {
                         if(first)Play(slash,AttackKind==EclipseAttackKind.Normal?.65f:.9f);
                         bool thrust=AttackKind==EclipseAttackKind.Normal&&ComboStep==3&&AttackDirY==0;
-                        if(first&&thrust)player.BeginStrike(AttackFacing,3.4f,active);
                         arena.Melee(AttackFacing,thrust?2:damage,AttackKind,ComboStep,AttackDirY,first);
                     }
                     else if(ActiveWeapon==EclipseWeapon.Star)
@@ -318,8 +322,7 @@ namespace Eclipse
             {
                 airStep=aerialChain&&chainContinues&&ActiveWeapon==Weapon?(airStep+1)%3:0;
                 ComboStep=airStep==2?ComboCount(Weapon)-1:airStep;
-                if(airStep==2&&dirY==0&&IsMelee(Weapon))AttackDirY=-1;
-                if(airStep<2&&airAssists<2)
+                if(dirY!=-1&&airStep<2&&airAssists<2)
                 {
                     player.LiftAirAttack();
                     airAssists++;
@@ -334,10 +337,13 @@ namespace Eclipse
             ConfigureTiming(heavy,skill);
             arena.BeginSwing();
             attackTime=attackDuration;pendingHit=true;
-            if(AttackDirY==0&&(Weapon==EclipseWeapon.Axe||Weapon==EclipseWeapon.Scythe))player.BeginStrike(AttackFacing,skill?1.05f:heavy ? .95f:Weapon==EclipseWeapon.Scythe&&ComboStep==4?2.25f:.55f+ComboStep*.14f,.16f);
-            if(AttackDirY==0&&AttackKind==EclipseAttackKind.Normal&&ActiveWeapon==EclipseWeapon.Knife&&ComboStep<3)player.BeginStrike(AttackFacing,ComboStep==0 ? .50f:ComboStep==1 ? .65f:.80f,.12f);
-            else if(AttackDirY==0&&ActiveWeapon==EclipseWeapon.Knife&&AttackKind!=EclipseAttackKind.Normal)player.BeginStrike(AttackFacing,heavy ? .95f:.7f,.15f);
-            cooldown=Mathf.Max(attackDuration+.045f,skill ? .75f:heavy ? .65f:0);
+            if(!player.Grounded&&AttackDirY==-1&&AttackKind==EclipseAttackKind.Normal&&ActiveWeapon==EclipseWeapon.Knife)
+                player.BeginDiagonalDive(AttackFacing,startup+active+.04f);
+            else if(AttackDirY==0&&AttackKind!=EclipseAttackKind.Normal&&(Weapon==EclipseWeapon.Axe||Weapon==EclipseWeapon.Scythe))
+                player.BeginStrike(AttackFacing,skill?1.05f:.95f,.16f);
+            else if(AttackDirY==0&&ActiveWeapon==EclipseWeapon.Knife&&AttackKind!=EclipseAttackKind.Normal)
+                player.BeginStrike(AttackFacing,heavy?.95f:.7f,.15f);
+            cooldown=Mathf.Max(attackDuration+.02f,skill?.70f:heavy?.55f:0);
         }
         public bool Damage(float direction,EclipseEnemy attacker=null)
         {

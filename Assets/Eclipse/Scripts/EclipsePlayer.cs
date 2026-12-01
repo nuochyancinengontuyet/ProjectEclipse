@@ -8,7 +8,7 @@ namespace Eclipse
     {
         public const float HeroScale=.76f, BodyHeight=1.40f, BodyWidth=.48f, SpawnLift=BodyHeight*.5f+.06f;
         public const int SolidMask=1<<0, WalkableMask=SolidMask|(1<<8);
-        [SerializeField] float speed = 7f, jumpSpeed = 13.1f, dashSpeed = 18f;
+        [SerializeField] float speed = 7.8f, jumpSpeed = 13.1f, dashSpeed = 18f;
         EclipseCombat movementCombat;
         bool CanCancelAttack(){if(!movementCombat)movementCombat=GetComponent<EclipseCombat>();return !movementCombat||movementCombat.AllowMovementCancel();}
         Rigidbody2D body;
@@ -16,7 +16,7 @@ namespace Eclipse
         float axis, facing = 1, coyote, jumpBuffer, dashTime, cooldown;
         bool dashQueued, airDashUsed, airJumpUsed;
         float dashBuffer;
-        bool jumpHeld,sprintHeld;
+        bool jumpHeld, sprintHeld, dashHeld, swiftStepActive;
         float slideTime,ledgeTime,grappleTime,ledgeLock;
         Vector2 standingSize,standingOffset,ledgeTarget,grappleTarget;
         LineRenderer grappleLine;
@@ -26,7 +26,7 @@ namespace Eclipse
         public bool LedgeUnlocked {get;private set;}
         public bool SlideUnlocked {get;private set;}
         public bool GrappleUnlocked {get;private set;}
-        public bool Sprinting=>SprintUnlocked&&sprintHeld&&Grounded&&Mathf.Abs(axis)>.1f&&!crouched;
+        public bool Sprinting=>((SprintUnlocked&&sprintHeld)||swiftStepActive)&&Mathf.Abs(axis)>.1f&&!crouched&&(Grounded||swiftStepActive);
         public bool Sliding=>crouched;
         public bool Hanging {get;private set;}
         public bool Climbing {get;private set;}
@@ -43,15 +43,25 @@ namespace Eclipse
         int wallDir, lastWallDir;
         float strikeTime,strikeSpeed,strikeFacing;
         bool strikeBraking;
+        float diveTime, diveFacing;
         public bool StrikeMoving=>strikeTime>0;
+        public bool Diving=>diveTime>0;
         public bool WallSliding { get; private set; }
         public int WallDir => wallDir;
         public bool Binding { get; set; }
         public void BeginStrike(float direction,float distance,float duration)
         {
-            strikeBraking=false;strikeFacing=Mathf.Sign(direction);facing=strikeFacing;strikeTime=duration;strikeSpeed=distance/duration;
+            diveTime=0;strikeBraking=false;strikeFacing=Mathf.Sign(direction);facing=strikeFacing;strikeTime=duration;strikeSpeed=distance/duration;
         }
-        public void CancelStrike(){if((strikeTime>0||strikeBraking)&&body)body.linearVelocity=new Vector2(0,body.linearVelocity.y);strikeTime=0;strikeBraking=false;}
+        public void BeginDiagonalDive(float direction,float duration)
+        {
+            CancelStrike();
+            diveFacing=Mathf.Sign(direction);
+            facing=diveFacing;
+            diveTime=duration;
+            swiftStepActive=false;
+        }
+        public void CancelStrike(){if((strikeTime>0||strikeBraking)&&body)body.linearVelocity=new Vector2(0,body.linearVelocity.y);strikeTime=0;strikeBraking=false;diveTime=0;}
         public void LiftAirAttack()
         {
             jumpLock=.14f;
@@ -60,11 +70,11 @@ namespace Eclipse
         public void PogoBounce()
         {
             CancelStrike();
-            dashTime=0;dashQueued=false;
+            dashTime=0;dashQueued=false;swiftStepActive=false;
             airDashUsed=false;airJumpUsed=false;
             jumpLock=0.06f;coyote=0;
             body.gravityScale=3f;
-            body.linearVelocity=new Vector2(body.linearVelocity.x, 12.2f);
+            body.linearVelocity=new Vector2(body.linearVelocity.x, 12.6f);
             AirJumpSequence++;
         }
         public void ApplyAttackRecoil(float direction)
@@ -161,15 +171,16 @@ namespace Eclipse
             bool casting=movementCombat&&movementCombat.CharacterCasting;
             axis=casting?0:EclipseInput.Horizontal;
             float oldFacing=facing;
-            if (Mathf.Abs(axis)>.1f && !Dashing && !StrikeMoving && !Binding && !TraversalBusy && wallJumpLock <= 0) facing = Mathf.Sign(axis);
+            if (Mathf.Abs(axis)>.1f && !Dashing && !StrikeMoving && !Diving && !Binding && !TraversalBusy && wallJumpLock <= 0) facing = Mathf.Sign(axis);
             if(oldFacing!=facing&&Grounded)TurnBlend=1f;
             TurnBlend=Mathf.MoveTowards(TurnBlend,0,Time.deltaTime*6f);
             sprintHeld=EclipseInput.Held(EclipseAction.Sprint);
+            dashHeld=EclipseInput.Held(EclipseAction.Dash);
             jumpHeld=EclipseInput.Held(EclipseAction.Jump);
             if(EclipseInput.Pressed(EclipseAction.Jump))jumpBuffer=.13f;
             if(EclipseInput.Pressed(EclipseAction.Dash)){dashQueued=true;dashBuffer=.12f;}
-            if(!casting&&EclipseInput.Pressed(EclipseAction.Slide)&&SlideUnlocked&&Grounded&&!KnockedBack&&!Binding&&!Dashing&&!StrikeMoving&&!TraversalBusy)StartSlide();
-            if(!casting&&EclipseInput.Pressed(EclipseAction.Grapple)&&GrappleUnlocked&&!KnockedBack&&!Binding&&!Dashing&&!TraversalBusy&&!StrikeMoving)TryGrapple();
+            if(!casting&&EclipseInput.Pressed(EclipseAction.Slide)&&SlideUnlocked&&Grounded&&!KnockedBack&&!Binding&&!Dashing&&!StrikeMoving&&!Diving&&!TraversalBusy)StartSlide();
+            if(!casting&&EclipseInput.Pressed(EclipseAction.Grapple)&&GrappleUnlocked&&!KnockedBack&&!Binding&&!Dashing&&!TraversalBusy&&!StrikeMoving&&!Diving)TryGrapple();
             if(body.position.y < -12)RespawnAfterDeath();
             else if(EclipseInput.Pressed(EclipseAction.Respawn)){LastRespawnHeals=false;RespawnSequence++;Respawn();}
         }
@@ -220,7 +231,7 @@ namespace Eclipse
             if (wallDir != 0 && !grounded) { wallCoyote = 0.12f; lastWallDir = wallDir; }
             else wallCoyote = Mathf.Max(0, wallCoyote - dt);
             if (WallSliding) airDashUsed = false;
-            if(LedgeUnlocked&&!grounded&&!Dashing&&!KnockedBack&&!Binding&&!StrikeMoving&&!crouched&&ledgeLock<=0&&wallJumpLock<=0&&body.linearVelocity.y<=.4f&&jumpBuffer<=0&&Mathf.Abs(axis)>.1f&&TryHang(Mathf.Sign(axis)))return;
+            if(LedgeUnlocked&&!grounded&&!Dashing&&!KnockedBack&&!Binding&&!StrikeMoving&&!Diving&&!crouched&&ledgeLock<=0&&wallJumpLock<=0&&body.linearVelocity.y<=.4f&&jumpBuffer<=0&&Mathf.Abs(axis)>.1f&&TryHang(Mathf.Sign(axis)))return;
 
             cooldown = Mathf.Max(0, cooldown - dt);
             if(KnockedBack)
@@ -240,18 +251,41 @@ namespace Eclipse
             if (dashQueued && dashBuffer>0 && cooldown <= 0 && !airDashUsed && CanCancelAttack())
             {
                 CancelStrike();dashTime = 0.15f;
-                cooldown = 0.30f;
+                cooldown = 0.28f;
                 if (WallSliding) facing = -wallDir;
-                airDashUsed = true;dashQueued=false;dashBuffer=0;
+                airDashUsed = true;dashQueued=false;dashBuffer=0;swiftStepActive=false;
             }
             if(dashBuffer<=0)dashQueued=false;
             if (Dashing)
             {
-                body.gravityScale = 0;
-                incomingFallSpeed = 0;
-                SetSafeVelocity(new Vector2(facing * dashSpeed, 0));
-                dashTime = Mathf.Max(0, dashTime - dt);
-                return;
+                // Allow Silksong-style jump cancel out of dash when grounded or wall-adjacent after initial burst.
+                if (dashTime < 0.10f && jumpBuffer > 0 && (coyote > 0 || wallCoyote > 0))
+                {
+                    dashTime = 0;
+                    if (dashHeld && Mathf.Abs(axis) > .1f) swiftStepActive = true;
+                }
+                else
+                {
+                    body.gravityScale = 0;
+                    incomingFallSpeed = 0;
+                    SetSafeVelocity(new Vector2(facing * dashSpeed, 0));
+                    dashTime = Mathf.Max(0, dashTime - dt);
+                    if (dashTime <= 0 && dashHeld && Mathf.Abs(axis) > .1f) swiftStepActive = true;
+                    return;
+                }
+            }
+            if (swiftStepActive && (!dashHeld || Mathf.Abs(axis) < .1f || WallSliding || Wading)) swiftStepActive = false;
+            if (Diving)
+            {
+                if (grounded) { diveTime = 0; }
+                else
+                {
+                    body.gravityScale = 0;
+                    incomingFallSpeed = 0;
+                    SetSafeVelocity(new Vector2(diveFacing * 11.5f, -11.5f));
+                    diveTime = Mathf.Max(0, diveTime - dt);
+                    return;
+                }
             }
             Vector2 v = body.linearVelocity;
             // Keep the rise familiar, but make descent more decisive.
@@ -263,17 +297,25 @@ namespace Eclipse
             }
             else if (recoilTime <= 0 && wallJumpLock <= 0)
             {
-                float target=(Wading?speed*.60f:Sprinting?10.4f:speed)*axis+platformVelocity.x;
-                float acceleration=grounded?(Mathf.Abs(axis)<.1f?56f:Mathf.Sign(v.x-platformVelocity.x)!=Mathf.Sign(axis)?78f:46f):72f;
-                float before=v.x;
-                v.x=Mathf.MoveTowards(v.x,target,acceleration*dt);
-                AccelerationBlend=Mathf.Lerp(AccelerationBlend,Mathf.Clamp((v.x-before)/Mathf.Max(.01f,dt)/70f,-1f,1f),dt*12f);
+                float moveSpeed = Wading ? speed * .60f : Sprinting ? 11.2f : speed;
+                float target = moveSpeed * axis + platformVelocity.x;
+                float acceleration = grounded
+                    ? (Mathf.Abs(axis) < .1f ? 140f : Mathf.Sign(v.x - platformVelocity.x) != Mathf.Sign(axis) ? 180f : 120f)
+                    : 115f;
+                float before = v.x;
+                v.x = Mathf.MoveTowards(v.x, target, acceleration * dt);
+                AccelerationBlend = Mathf.Lerp(AccelerationBlend, Mathf.Clamp((v.x - before) / Mathf.Max(.01f, dt) / 110f, -1f, 1f), dt * 12f);
             }
-            if(!jumpHeld && v.y>5f && jumpLock<=0 && !grounded) v.y=Mathf.MoveTowards(v.y,5f,38f*dt);
+            if (!jumpHeld && v.y > 0f && jumpLock <= 0 && !grounded)
+            {
+                if (v.y > 6f) v.y *= 0.65f;
+                v.y = Mathf.MoveTowards(v.y, 0f, 65f * dt);
+            }
             if (jumpBuffer > 0 && (coyote>0||wallCoyote>0||!grounded&&!airJumpUsed) && CanCancelAttack())
             {
                 if (coyote > 0)
                 {
+                    if (Sprinting && Mathf.Abs(axis) > .1f) v.x = Mathf.Sign(axis) * 10.6f + platformVelocity.x;
                     v.y = jumpSpeed+Mathf.Max(0,platformVelocity.y);
                     body.gravityScale = 3f;
                     Grounded = false;
@@ -394,7 +436,7 @@ namespace Eclipse
         }
         void CancelTraversal(bool forceStand=false)
         {
-            Hanging=Climbing=false;grappleTime=slideTime=0;
+            Hanging=Climbing=false;grappleTime=slideTime=diveTime=0;swiftStepActive=false;
             if(grappleLine)grappleLine.enabled=false;
             if(crouched&&(forceStand||CanStand()))Stand();
             ledgeLock=.35f;
@@ -464,7 +506,7 @@ namespace Eclipse
             body.gravityScale = 3;
             dashTime = cooldown = jumpBuffer = coyote = 0;
             airDashUsed = dashQueued = airJumpUsed = false;
-            jumpLock=knockbackTime=dashBuffer=strikeTime=wallCoyote=wallJumpLock=recoilTime=0;strikeBraking=false; Grounded=false; WallSliding=false; Binding=false; wallDir=lastWallDir=0;
+            jumpLock=knockbackTime=dashBuffer=strikeTime=diveTime=wallCoyote=wallJumpLock=recoilTime=0;strikeBraking=false;swiftStepActive=false; Grounded=false; WallSliding=false; Binding=false; wallDir=lastWallDir=0;
             incomingFallSpeed = 0;
         }
     }

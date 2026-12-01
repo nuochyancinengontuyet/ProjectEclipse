@@ -38,6 +38,7 @@ namespace Eclipse
         EclipseCombat combat;
         EclipseEnemy boss;
         PrototypeRoom run;
+        EclipseIllustratedLevel level;
         int encounterRoom;
         string SpawnId(float x,float floor,int variant)=>encounterRoom+":"+Mathf.RoundToInt(x*1000)+":"+Mathf.RoundToInt(floor*1000)+":"+variant;
         internal void RecordDefeat(string id){if(run)run.RecordEnemyProgress(id);}
@@ -58,77 +59,26 @@ namespace Eclipse
         public float BossStaggerProgress=>boss?boss.StaggerProgress:0;
         public void Build(EclipseCombat owner,int room,bool bossCleared=false,PrototypeRoom progress=null)
         {
-            combat=owner;run=progress;encounterRoom=room;
+            combat=owner;run=progress;encounterRoom=room;level=GetComponent<EclipseIllustratedLevel>();
             LoadCrow();MakeArc();MakeLanternIcon();LoadInventoryIcons();MakePickupGlow();
             foreach(int id in new[]{0,1,2,3,4,5,10,11,12,13,14,20,21,22,23,24,25,26})AttackShape(id);
             projectileFilter=new ContactFilter2D();projectileFilter.SetLayerMask((1<<0)|(1<<2));projectileFilter.useTriggers=false;
             MakeWeaponIcon(EclipseWeapon.Axe);MakeWeaponIcon(EclipseWeapon.Bow);MakeWeaponIcon(EclipseWeapon.Scythe);MakeArrow();
-            if(room>=5)
+            var data=EclipseWorldMap.Get(room);
+            if(data.Pickups!=null)
+                foreach(var p in data.Pickups)
+                    AddPickup(p.Weapon,p.X,p.Y);
+            if(data.Enemies!=null)
             {
-                if(room==7)
+                foreach(var e in data.Enemies)
                 {
-                    Vector2 guard=EclipseIllustratedLevel.Pixel(460,605);
-                    AddEnemy(guard.x,guard.y,guard.x-1.3f,guard.x+1.3f,6);
-                    Vector2 perch=EclipseIllustratedLevel.Pixel(930,490);
-                    AddEnemy(perch.x,perch.y,perch.x-.7f,perch.x+.7f,4);
+                    if(e.Variant==2)
+                    {
+                        if(!bossCleared)boss=AddEnemy(e.X,e.FloorY,e.MinX,e.MaxX,2);
+                    }
+                    else AddEnemy(e.X,e.FloorY,e.MinX,e.MaxX,e.Variant);
                 }
-                return;
             }
-            if(room==1)
-            {
-                AddPickup(EclipseWeapon.Axe,-8.8f,EclipseIllustratedLevel.Floor+.55f);
-                AddPickup(EclipseWeapon.Knife,-12.1f,EclipseIllustratedLevel.Floor+.55f);
-                AddPickup(EclipseWeapon.Star,7.1f,EclipseIllustratedLevel.Floor+.55f);
-                AddEnemy(-5.4f,EclipseIllustratedLevel.Floor,-7.1f,-4.1f);
-                AddEnemy(10.5f,EclipseIllustratedLevel.Floor,8.3f,12.7f,1);
-                AddEnemy(-2.6f,EclipseIllustratedLevel.Floor,-3.5f,2.5f,3);
-            }
-            else if(room==2)
-            {
-                float floor=EclipseIllustratedLevel.Pixel(0,727).y;
-                AddPickup(EclipseWeapon.Star,-10.5f,floor+.55f);
-                AddPickup(EclipseWeapon.Knife,-8.7f,floor+.55f);
-                AddEnemy(-3.5f,floor,-6.4f,-1.1f);
-                AddPickup(EclipseWeapon.Bow,-6.8f,floor+.55f);
-                if(!bossCleared)boss=AddEnemy(9.6f,floor,5.5f,13.5f,2);
-            }
-            else
-            {
-                float floor=EclipseIllustratedLevel.Pixel(0,727).y;
-                AddPickup(EclipseWeapon.Knife,-12f,floor+.55f);AddPickup(EclipseWeapon.Star,-10f,floor+.55f);
-                AddEnemy(-5.5f,floor,-7.9f,-3.2f,1);
-                AddEnemy(-.8f,floor,-1.5f,0f,4);
-                AddEnemy(5.4f,floor,3.3f,7.6f,room==4?1:0);
-                float upper=EclipseIllustratedLevel.Pixel(0,room==3?485:470).y;
-                AddEnemy(4.9f,upper,4f,6.3f,room==4?4:1);
-            }
-            PopulateExpedition(room);
-        }
-        void PopulateExpedition(int room)
-        {
-            // Each spawn uses the very same terrace coordinates as the collision geometry.
-            var route=EclipseIllustratedLevel.Route(room);
-            int[,] encounter={
-                {8,5,12,4,7,9,6,5},
-                {5,10,11,3,7,5,4,13},
-                {14,3,15,4,6,7,12,5},
-                {16,5,17,3,7,6,4,5}
-            };
-            for(int i=0;i<8;i++)
-            {
-                // The small stepping-stone (i=3) hosts a flying enemy only; leave the checkpoint safe.
-                if(i==4)continue;
-                int kind=i==3?(room==1?12:room==3?10:3):encounter[room-1,i];
-                float l=route[i,0],r=route[i,1],y=route[i,2];
-                Vector2 center=EclipseIllustratedLevel.Pixel((l+r)*.5f,y);
-                float left=EclipseIllustratedLevel.Pixel(l+25,y).x,right=EclipseIllustratedLevel.Pixel(r-(i==2||i==5||i==6?65:25),y).x;
-                if(right<left)right=left;
-                center.x=(left+right)*.5f;
-                AddEnemy(center.x,center.y,left,right,kind);
-            }
-            // Extra guardian at the far end, away from the gate and the checkpoint.
-            Vector2 guard=EclipseIllustratedLevel.Pixel(route[7,1]-65,route[7,2]);
-            AddEnemy(guard.x,guard.y,guard.x-.7f,guard.x+.7f,room==1?0:room==2?4:room==3?7:6);
         }
         void MakeArrow(){const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;bool core=Mathf.Abs(v)<.06f&&u>-.84f&&u<.83f;bool head=u>.40f&&u<.87f&&Mathf.Abs(v)<(.87f-u)*.47f;bool feather=u<-.48f&&u>-.83f&&Mathf.Abs(v)<.15f;float glow=Mathf.Clamp01(1-Mathf.Abs(v)*5)*Mathf.Clamp01(1-Mathf.Abs(u));p[y*n+x]=core||head||feather?new Color(.86f,.96f,1):new Color(.25f,.63f,1,glow*.32f);}t.SetPixels(p);t.Apply();iconTextures.Add(t);arrowSprite=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);}
         void MakeLanternIcon(){const int n=96;var t=new Texture2D(n,n,TextureFormat.RGBA32,false);var p=new Color[n*n];for(int y=0;y<n;y++)for(int x=0;x<n;x++){float u=(x+.5f)/n*2-1,v=(y+.5f)/n*2-1;bool ring=Mathf.Abs(Mathf.Sqrt(u*u+(v-.66f)*(v-.66f))-.16f)<.04f;bool frame=Mathf.Abs(u)<.46f&&v>-.65f&&v<.40f;bool border=frame&&(Mathf.Abs(u)>.36f||v<-.52f||v>.32f);bool roof=v>.40f&&v<.55f&&Mathf.Abs(u)<(.64f-v)*2.3f;float glow=Mathf.Clamp01(1-Mathf.Sqrt(u*u+(v+.12f)*(v+.12f))*2);p[y*n+x]=ring||border||roof?new Color(.91f,.63f,.52f):frame?new Color(1,.52f,.32f,.25f+glow*.75f):Color.clear;}t.SetPixels(p);t.Apply();iconTextures.Add(t);LanternIcon=Sprite.Create(t,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);}
@@ -417,6 +367,7 @@ namespace Eclipse
                 swingArt.transform.position=(Vector2)combat.transform.position+swordOffset;
         }
         bool groundImpact;
+        bool pogoTriggered;
         SpriteRenderer chargeGlow;
         EclipseSpriteCharacter character;
         public void CharacterSignature(bool lily)
@@ -441,6 +392,7 @@ namespace Eclipse
             swingHits.Clear();
             swingArt=null;
             groundImpact=false;
+            pogoTriggered=false;
             if(combat.AttackKind==EclipseAttackKind.Skill)
             {
                 var light=Art("Skill light on ruins",pickupGlow,combat.transform.position,12f,0);
@@ -527,14 +479,14 @@ namespace Eclipse
             }
             return false;
         }
-        bool TouchesSlash(EclipseEnemy enemy,float facing,int dirY,float radius,float halfAngle,float padding=.12f)
+        bool TouchesSlash(EclipseEnemy enemy,float facing,int dirY,float radius,float halfAngle,float padding=.12f,bool diagonalDive=false)
         {
             var box=enemy.GetComponent<BoxCollider2D>();if(!box||!enemy.Targetable)return false;
             Vector2 origin=combat.GetComponent<CapsuleCollider2D>().bounds.center;
             if(CloseContact(enemy))return ClearStrike(origin,enemy);
             if(!ClearStrike(origin,enemy))return false;
             Bounds bounds=box.bounds;bounds.Expand(new Vector3(padding*2,padding*2,0));
-            Vector2 axis=dirY==0?Vector2.right*facing:Vector2.up*dirY;
+            Vector2 axis=diagonalDive?new Vector2(facing,-1f).normalized:dirY==0?Vector2.right*facing:Vector2.up*dirY;
             if(FanTouches(bounds,origin,axis,radius,halfAngle))return true;
             // Include the completed authored slash outline as well as its solid interior.
             // Collision does not depend on the decorative reveal/fade frames.
@@ -580,14 +532,49 @@ namespace Eclipse
         {
             for(int i=start;i<projectiles.Count;i++)projectiles[i].volley=shared?victims:new HashSet<EclipseEnemy>(victims);
         }
+        void ResolveEnvironmentPogoAndDeflect(Vector2 origin,Vector2 slashPos,float direction,int dirY,float reach,bool spin)
+        {
+            var player=combat.GetComponent<EclipsePlayer>();
+            // Deflect / pogo off hostile projectiles within the melee arc.
+            for(int i=projectiles.Count-1;i>=0;i--)
+            {
+                var proj=projectiles[i];
+                if(!proj.hostile||!proj.sr)continue;
+                Vector2 pos=proj.sr.transform.position;
+                float dist=Vector2.Distance(slashPos,pos);
+                float originDist=Vector2.Distance(origin,pos);
+                if(dist>reach*.92f+proj.radius&&originDist>reach+proj.radius)continue;
+                if(Physics2D.Linecast(origin,pos,1<<0))continue;
+                ArmorImpact(pos,-direction);
+                combat.EnemyHitSound();
+                combat.Impact(.35f);
+                Destroy(proj.sr.gameObject);
+                projectiles.RemoveAt(i);
+                if(dirY==-1&&!spin&&!pogoTriggered&&player)
+                {
+                    pogoTriggered=true;
+                    player.PogoBounce();
+                }
+            }
+            // Pogo off thorns/spikes when slashing downward.
+            if(dirY==-1&&!spin&&!pogoTriggered&&player&&level!=null&&level.SlashHitsThorn(slashPos,reach*.82f,out Vector2 thornHit))
+            {
+                pogoTriggered=true;
+                player.PogoBounce();
+                ArmorImpact(thornHit,-direction);
+                combat.EnemyHitSound();
+                combat.Impact(.35f);
+            }
+        }
         public void Melee(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0,int dirY=0,bool first=true)
         {
             Vector2 origin=combat.transform.position;
             int style=kind==EclipseAttackKind.Heavy?4:kind==EclipseAttackKind.Skill?5:Mathf.Clamp(combo,0,3);
             float size=(kind==EclipseAttackKind.Skill?5f:kind==EclipseAttackKind.Heavy?3.9f:combo==3?4.5f:3.3f)*EclipsePlayer.HeroScale;
             bool spin=kind==EclipseAttackKind.Skill;
-            Vector2 slashPos=spin?origin:dirY==1?origin+Vector2.up*.85f:dirY==-1?origin+new Vector2(direction*.22f,-.82f):origin+Vector2.right*direction*.75f;
-            float angle=spin?0f:dirY==1?90f*direction:dirY==-1?-90f*direction:0f;
+            bool diagonalDive=!spin&&kind==EclipseAttackKind.Normal&&dirY==-1;
+            Vector2 slashPos=spin?origin:dirY==1?origin+Vector2.up*.85f:diagonalDive?origin+new Vector2(direction*.55f,-.68f):dirY==-1?origin+new Vector2(direction*.22f,-.82f):origin+Vector2.right*direction*.75f;
+            float angle=spin?0f:dirY==1?90f*direction:diagonalDive?-45f*direction:dirY==-1?-90f*direction:0f;
             if(!character)character=combat.GetComponent<EclipseSpriteCharacter>();
             swordOffset=(slashPos-origin)*EclipsePlayer.HeroScale;
             horizontalSword=kind==EclipseAttackKind.Normal&&dirY==0&&(combo==1||combo==2);
@@ -597,14 +584,14 @@ namespace Eclipse
             if(first)Burst(slashPos,direction,kind==EclipseAttackKind.Normal?5:10,false);
             if(swingArt)swingArt.transform.position=slashPos;
             SampleSlash(slashPos);
+            float reach=(spin?2.7f:kind==EclipseAttackKind.Heavy?2.85f:combo==3?3.25f:2.35f)*EclipsePlayer.HeroScale;
             bool hitAny=false;
             foreach(var enemy in enemies)
             {
                 if(!enemy||!enemy.Targetable||swingHits.Contains(enemy))continue;
                 Vector2 delta=(Vector2)enemy.transform.position-origin;
-                float reach=(spin?2.7f:kind==EclipseAttackKind.Heavy?2.85f:combo==3?3.25f:2.35f)*EclipsePlayer.HeroScale;
                 float half=spin?180f:combo==3&&kind==EclipseAttackKind.Normal?55f:82f;
-                if(!TouchesSlash(enemy,direction,dirY,reach,half))continue;
+                if(!TouchesSlash(enemy,direction,dirY,reach,half,.12f,diagonalDive))continue;
                 if(swingHits.Add(enemy)&&enemy.Hit(delta.x>=0?1:-1,spin?2:damage))
                 {
                     Burst(enemy.transform.position,direction,damage>1?16:10,true,enemy);
@@ -617,10 +604,11 @@ namespace Eclipse
                 var p=combat.GetComponent<EclipsePlayer>();
                 if(p)
                 {
-                    if(dirY==-1)p.PogoBounce();
+                    if(dirY==-1&&!pogoTriggered){pogoTriggered=true;p.PogoBounce();}
                     else if(dirY==0&&!spin)p.ApplyAttackRecoil(-direction);
                 }
             }
+            ResolveEnvironmentPogoAndDeflect(origin,slashPos,direction,dirY,reach,spin);
         }
         public void SpecialAttack(EclipseWeapon weapon,float facing,EclipseAttackKind kind,int combo,float charge=0,int dirY=0,bool first=true)
         {
@@ -667,8 +655,9 @@ namespace Eclipse
             if(hitAny&&!skill)
             {
                 var p=combat.GetComponent<EclipsePlayer>();
-                if(p){if(dirY==-1)p.PogoBounce();else if(dirY==0)p.ApplyAttackRecoil(-facing);}
+                if(p){if(dirY==-1&&!pogoTriggered){pogoTriggered=true;p.PogoBounce();}else if(dirY==0)p.ApplyAttackRecoil(-facing);}
             }
+            ResolveEnvironmentPogoAndDeflect(origin,slashPos,facing,dirY,range,skill);
         }
         public void Throw(float direction,int damage=1,EclipseAttackKind kind=EclipseAttackKind.Normal,int combo=0,int dirY=0)
         {
