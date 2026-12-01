@@ -18,7 +18,10 @@ namespace Eclipse
         readonly List<Texture2D> owned=new List<Texture2D>();
         readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
         float intro, pageAge, wipe=-1, volume;
-        float displaySelection, archiveSelection;
+        float archiveSelection;
+        string settingsHover, settingsHint;
+        float settingsHoverStart, settingsHintStart;
+        bool draggingVolume;
         bool starting, continuing, pausedGame, fullscreen;
         bool started;
         int tab, galleryPage;
@@ -82,7 +85,7 @@ namespace Eclipse
             }
             volume=PlayerPrefs.GetFloat("Eclipse.Volume",.8f);AudioListener.volume=volume;
             fullscreen=Screen.fullScreen;
-            displaySelection=fullscreen?1f:0f;archiveSelection=tab==1?1f:0f;
+            archiveSelection=tab==1?1f:0f;
             Open(false);
         }
         Texture2D Load(string name)
@@ -172,7 +175,6 @@ namespace Eclipse
                 return;
             }
             float dt=Time.unscaledDeltaTime;intro+=dt;pageAge+=dt;bindingNoticeTime=Mathf.Max(0,bindingNoticeTime-dt);
-            displaySelection=Mathf.MoveTowards(displaySelection,fullscreen?1f:0f,dt/.22f);
             archiveSelection=Mathf.MoveTowards(archiveSelection,tab==1?1f:0f,dt/.22f);
             if(captureIndex>=0)
             {
@@ -260,7 +262,19 @@ namespace Eclipse
                 }
             }
         }
-        void Go(Page p){if(wipe>=0)return;next=p;starting=false;wipe=0;}
+        void Go(Page p)
+        {
+            if(wipe>=0)return;
+            settingsHover=null;
+            settingsHint=null;
+            if(draggingVolume)
+            {
+                GUIUtility.hotControl=0;
+                draggingVolume=false;
+                PlayerPrefs.Save();
+            }
+            next=p;starting=false;wipe=0;
+        }
         void BeginGame(bool resume,bool keepSession=false)
         {
             if(wipe>=0)return;
@@ -319,6 +333,7 @@ namespace Eclipse
             {
                 Image(canvas,page==Page.Memories?softPoster:homePoster);
                 Fill(canvas,new Color(0,0,0,page==Page.Memories?.82f:.76f));
+                if(page==Page.Settings)UpdateSettingsFocus();
                 SubHeader();
                 if(page==Page.Settings)Settings();
                 if(page==Page.Controls)Controls();
@@ -524,8 +539,8 @@ namespace Eclipse
             }
             else Text(new Rect(0,17,1280,74),title,48,Paper,true,TextAnchor.MiddleCenter);
             Fill(new Rect(108,120,1064,2),Paper);
-            string a=page==Page.Controls?"Choose your own rhythm.":page==Page.Settings?(Mathf.Repeat(pageAge,8)<4?"Make the world your own.":"Everything has its own rhythm."):page==Page.Memories?"Fragments from the crimson world.":page==Page.Characters?"Two souls beneath one eclipse.":"The people behind the moon.";
-            int n=Mathf.Min(a.Length,Mathf.FloorToInt((page==Page.Settings?Mathf.Repeat(pageAge,4):pageAge)*28));
+            string a=page==Page.Controls?"Choose your own rhythm.":page==Page.Settings?settingsHint:page==Page.Memories?"Fragments from the crimson world.":page==Page.Characters?"Two souls beneath one eclipse.":"The people behind the moon.";
+            int n=Mathf.Min(a.Length,Mathf.FloorToInt((page==Page.Settings?Mathf.Max(0,pageAge-settingsHintStart):pageAge)*28));
             Text(new Rect(0,page==Page.Settings?135:88,1280,30),a.Substring(0,n),20,Paper,false,TextAnchor.MiddleCenter);
             var r=new Rect(1030,52,142,60);
             if(expanded==null&&HeaderReturn(r)){captureIndex=-1;Go(page==Page.Controls?Page.Settings:Page.Home);}
@@ -535,30 +550,95 @@ namespace Eclipse
             Text(r,"Return",32,r.Contains(Event.current.mousePosition)?Salmon:Paper,true,TextAnchor.MiddleRight);
             return wipe<0&&Hit(r);
         }
+        static readonly Rect WindowOption=new Rect(350,215,178,36);
+        static readonly Rect FullOption=new Rect(540,215,178,36);
+        static readonly Rect VolumeTrack=new Rect(350,281,546,34);
+        static readonly Rect BindingsOption=new Rect(350,340,320,36);
+
+        void UpdateSettingsFocus()
+        {
+            var mouse=Event.current.mousePosition;
+            string target=null;
+            if(wipe<0)
+            {
+                if(controllerFocus)
+                    target=settingsIndex==0?(fullscreen?"Fullscreen":"Windowed"):settingsIndex==1?"Volume":"Customize controls";
+                else if(WindowOption.Contains(mouse))target="Windowed";
+                else if(FullOption.Contains(mouse))target="Fullscreen";
+                else if(draggingVolume||VolumeTrack.Contains(mouse))target="Volume";
+                else if(BindingsOption.Contains(mouse))target="Customize controls";
+            }
+            if(target!=settingsHover)
+            {
+                settingsHover=target;
+                settingsHoverStart=Time.unscaledTime;
+            }
+            string hint="Make the world your own.";
+            if(target=="Windowed"||target=="Fullscreen")hint="How would you like your world to unfold before you?";
+            else if(target=="Volume")hint="How loud should the world sound?";
+            else if(target=="Customize controls")hint="Choose your own rhythm.";
+            if(hint!=settingsHint){settingsHint=hint;settingsHintStart=pageAge;}
+        }
+
+        bool SettingsOption(Rect bounds,string label,bool selected=false)
+        {
+            bool hover=settingsHover==label;
+            // The selection marker survives a hover on another choice.
+            if(selected)Fill(new Rect(bounds.x,bounds.y,12,bounds.height),Paper);
+            Text(new Rect(bounds.x+17,bounds.y,bounds.width-17,bounds.height),label,27,hover?HoverPink:Paper);
+            if(hover)
+            {
+                float age=Time.unscaledTime-settingsHoverStart;
+                float front=Mathf.SmoothStep(0,1,age/.13f);
+                float back=Mathf.SmoothStep(0,1,(age-.15f)/.17f);
+                float width=(front-back)*bounds.width;
+                if(width>0)
+                {
+                    Fill(new Rect(bounds.x+back*bounds.width,bounds.y,width,bounds.height),Color.white);
+                    float edge=1-back;
+                    var outline=new Color(1,1,1,edge);
+                    Fill(new Rect(bounds.x,bounds.y,back*bounds.width,1),outline);
+                    Fill(new Rect(bounds.x,bounds.yMax-1,back*bounds.width,1),outline);
+                    Fill(new Rect(bounds.x,bounds.y,1,bounds.height),outline);
+                }
+            }
+            return wipe<0&&Hit(bounds);
+        }
+
         void Settings()
         {
-            float y=215;
-            Text(new Rect(55,y,255,42),"Display Mode",27,Paper,true,TextAnchor.MiddleRight);
-            int mode=ChoicePair(new Rect(350,y,570,42),"Windowed","Fullscreen",displaySelection);
-            if(mode==0&&fullscreen){Screen.fullScreenMode=FullScreenMode.Windowed;fullscreen=false;}
-            if(mode==1&&!fullscreen){Screen.fullScreenMode=FullScreenMode.FullScreenWindow;fullscreen=true;}
-            y+=85;
-            Text(new Rect(55,y,255,42),"Master Volume",27,Paper,true,TextAnchor.MiddleRight);
-            var track=new Rect(350,y+5,546,32);
-            bool volumeHover=wipe<0&&new Rect(track.x-10,track.y-15,track.width+20,38).Contains(Event.current.mousePosition);
-            Fill(track,new Color(.75f,.70f,.78f,.38f));
-            Fill(new Rect(track.x,track.y,track.width*volume,track.height),Paper);
-            float knob=track.x+track.width*volume;
-            Fill(new Rect(knob-7,track.y-2,14,36),volumeHover?Salmon:Navy);
-            Text(new Rect(930,y,100,42),Mathf.RoundToInt(volume*100)+"%",18,Paper);
+            Text(new Rect(55,212,255,42),"Display Mode",27,Paper,true,TextAnchor.MiddleRight);
+            if(SettingsOption(WindowOption,"Windowed",!fullscreen)&&fullscreen)
+            {Screen.fullScreenMode=FullScreenMode.Windowed;fullscreen=false;}
+            if(SettingsOption(FullOption,"Fullscreen",fullscreen)&&!fullscreen)
+            {Screen.fullScreenMode=FullScreenMode.FullScreenWindow;fullscreen=true;}
+
+            Text(new Rect(55,277,255,42),"Master Volume",27,Paper,true,TextAnchor.MiddleRight);
+            var track=VolumeTrack;
+            float offset=(track.width-16)*volume;
+            Fill(track,new Color(.56f,.56f,.56f,1));
+            Fill(new Rect(track.x,track.y,offset+8,track.height),Color.white);
+            var thumb=new Rect(track.x+offset,track.y,16,track.height);
+            Fill(thumb,Paper);
+            Fill(new Rect(thumb.x+1,thumb.y+1,14,thumb.height-2),Color.black);
+            Text(new Rect(930,277,100,42),Mathf.RoundToInt(volume*100)+"%",18,Paper);
             var e=Event.current;
-            if(wipe<0&&new Rect(track.x-10,track.y-15,track.width+20,38).Contains(e.mousePosition)&&(e.type==EventType.MouseDown||e.type==EventType.MouseDrag)&&e.button==0)
-            {volume=Mathf.Clamp01((e.mousePosition.x-track.x)/track.width);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();e.Use();}
-            y+=85;
-            Text(new Rect(55,y,255,42),"Controls",27,Paper,true,TextAnchor.MiddleRight);
-            if(QuietButton(new Rect(350,y,546,48),"CUSTOMIZE CONTROLS / KEY BINDINGS")){controlsIndex=0;Go(Page.Controls);}
-            Text(new Rect(350,y+72,800,38),"Gamepad: D-Pad to navigate / A confirm / B back",18,Paper,false);
-            if(controllerFocus)Fill(new Rect(36,215+settingsIndex*85,4,44),Salmon);
+            int sliderId=GUIUtility.GetControlID(FocusType.Passive);
+            if(wipe<0&&e.type==EventType.MouseDown&&e.button==0&&track.Contains(e.mousePosition))
+            {GUIUtility.hotControl=sliderId;draggingVolume=true;}
+            if(draggingVolume&&GUIUtility.hotControl==sliderId&&
+                (e.type==EventType.MouseDown||e.type==EventType.MouseDrag||e.type==EventType.MouseUp))
+            {
+                volume=Mathf.Clamp01((e.mousePosition.x-track.x-8)/(track.width-16));
+                AudioListener.volume=volume;
+                PlayerPrefs.SetFloat("Eclipse.Volume",volume);
+                if(e.type==EventType.MouseUp){GUIUtility.hotControl=0;draggingVolume=false;PlayerPrefs.Save();}
+                e.Use();
+            }
+            Text(new Rect(55,337,255,42),"Controls",27,Paper,true,TextAnchor.MiddleRight);
+            if(SettingsOption(BindingsOption,"Customize controls")){controlsIndex=0;Go(Page.Controls);}
+            Text(new Rect(350,405,800,38),"Gamepad: D-Pad to navigate / A confirm / B back",18,Paper,false);
+            if(controllerFocus&&settingsIndex==1)Fill(new Rect(track.x-9,track.y,4,track.height),HoverPink);
         }
         void BeginCapture(int index,bool pad)
         {
