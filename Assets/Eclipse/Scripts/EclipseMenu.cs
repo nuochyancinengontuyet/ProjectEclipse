@@ -34,8 +34,9 @@ namespace Eclipse
         string expanded;
         Font uiFont;
         float uiScale=1, uiX, uiY;
-        string hoveredKey="";
-        float hoverStart;
+        readonly float[] hoverAmount=new float[7];
+        readonly float[] hoverBegan=new float[7];
+        readonly bool[] rowFocused=new bool[7];
         static readonly Color SignalRed=new Color32(255,47,88,255), SignalGreen=new Color32(75,255,161,255);
         public bool Visible {get;private set;}
         public void Setup(PrototypeRoom owner)
@@ -356,8 +357,7 @@ namespace Eclipse
             {
                 var r=new Rect(62,280+i*(pausedGame?58:70),392,48);
                 bool enabled=i!=1||PlayerPrefs.GetInt("Eclipse.Save",0)==1;
-                if(MenuButton(r,labels[i],enabled))ActivateHome(i);
-                if(controllerFocus&&menuIndex==i)Fill(new Rect(r.x-9,r.y,4,r.height),Salmon);
+                if(MenuButton(r,labels[i],i,enabled))ActivateHome(i);
             }
 
             if(intro<1.0f)
@@ -376,19 +376,50 @@ namespace Eclipse
             else if(i==5)Application.Quit();
             else if(i==6&&pausedGame){switchingHero=true;chosenHero=room.Hero;Go(Page.Characters);}
         }
-        bool MenuButton(Rect r,string label,bool enabled=true)
+        bool MenuButton(Rect r,string label,int index,bool enabled)
         {
-            bool hover=enabled&&wipe<0&&r.Contains(Event.current.mousePosition);
-            if(hover&&hoveredKey!=label){hoveredKey=label;hoverStart=Time.unscaledTime;}
-            else if(!hover&&hoveredKey==label)hoveredKey="";
-            Image(r,strip,ScaleMode.StretchToFill);
-            Fill(new Rect(r.x+24,r.yMax-1,r.width-48,1),new Color(.15f,.15f,.18f,.50f));
-            if(hover&&Time.unscaledTime-hoverStart<.12f)
+            if(Event.current.type==EventType.Repaint)
             {
-                Fill(new Rect(r.x+30,r.center.y-2,r.width*.65f,2),SignalRed);
-                Fill(new Rect(r.x+37,r.center.y,r.width*.65f,1),SignalGreen);
+                bool focused=enabled&&wipe<0&&(controllerFocus?menuIndex==index:r.Contains(Event.current.mousePosition));
+                float now=Time.unscaledTime;
+                if(focused&&!rowFocused[index])hoverBegan[index]=now;
+                rowFocused[index]=focused;
+                float amount=Mathf.MoveTowards(hoverAmount[index],focused?1f:0f,
+                    Time.unscaledDeltaTime/(focused?.09f:.22f));
+                hoverAmount[index]=amount;
+                Image(r,strip,ScaleMode.StretchToFill);
+                Fill(new Rect(r.x+24,r.yMax-1,r.width-48,1),new Color(.15f,.15f,.18f,.50f));
+                if(amount>0)
+                {
+                    float age=now-hoverBegan[index];
+                    float burst=Mathf.Clamp01(1-age/.22f);
+                    float wave=Mathf.Sin(age*5f);
+                    var glow=SignalRed;
+                    glow.a=amount*(.78f+.12f*wave);
+                    EclipseCanvasUi.Menu.Image(NativeRect(r),strip,glow,ScaleMode.StretchToFill);
+                    float split=amount*(1.4f+burst*(4f+2f*Mathf.Sin(age*90f)));
+                    var shadow=r;
+                    shadow.x-=split;
+                    var red=SignalRed;red.a=amount;
+                    Text(shadow,label,27,red,true,TextAnchor.MiddleCenter);
+                    shadow.x+=2*split;
+                    var mint=SignalGreen;mint.a=amount*.82f;
+                    Text(shadow,label,27,mint,true,TextAnchor.MiddleCenter);
+
+                    float inset=22f+amount*8f;
+                    Color edge=Color.Lerp(Navy,Paper,amount);
+                    edge.a=amount;
+                    var left=new Rect(r.x+inset,r.y-2+2*wave,16,16);
+                    Fill(left,edge);
+                    Fill(new Rect(left.x+2,left.y+2,12,12),red);
+                    var right=new Rect(r.xMax-inset-10,r.yMax-10-2*wave,12,12);
+                    var ink=Navy;ink.a=amount;
+                    Fill(right,ink);
+                    Fill(new Rect(right.x+2,right.y+2,8,8),edge);
+                }
+                var idle=enabled?Navy:new Color(.42f,.43f,.46f);
+                Text(r,label,27,Color.Lerp(idle,Paper,amount),true,TextAnchor.MiddleCenter);
             }
-            Text(r,label,27,enabled?Navy:new Color(.42f,.43f,.46f),true,TextAnchor.MiddleCenter);
             return enabled&&wipe<0&&Hit(r);
         }
         void SubHeader()
