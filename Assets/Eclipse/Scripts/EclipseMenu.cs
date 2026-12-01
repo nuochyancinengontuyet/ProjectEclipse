@@ -390,16 +390,43 @@ namespace Eclipse
                 float amount=Mathf.MoveTowards(hoverAmount[index],focused?1f:0f,
                     Time.unscaledDeltaTime/(focused?.09f:.22f));
                 hoverAmount[index]=amount;
-                Image(r,strip,ScaleMode.StretchToFill);
-                Fill(new Rect(r.x+24,r.yMax-1,r.width-48,1),new Color(.15f,.15f,.18f,.50f));
+                var ribbon=r;
+                ribbon.xMin-=amount*10;
+                ribbon.xMax+=amount*10;
+                ribbon.yMin-=amount*4;
+                ribbon.yMax+=amount*4;
+                float age=now-hoverBegan[index];
+                float tear=focused?1f-Mathf.SmoothStep(0,1,age/.22f):Mathf.Sin(amount*Mathf.PI);
+                if(amount>0&&tear>.025f)DistortRibbonBackground(ribbon,age,tear);
+                Image(ribbon,strip,ScaleMode.StretchToFill);
+                var rule=new Color(.15f,.15f,.18f,.50f);
+                Fill(new Rect(ribbon.x+24,ribbon.y,ribbon.width-48,1.5f),rule);
+                Fill(new Rect(ribbon.x+24,ribbon.yMax-1.5f,ribbon.width-48,1.5f),rule);
                 Color idle=enabled?Navy:new Color(.42f,.43f,.46f);
                 if(amount>0)
-                    DrawOptionHover(r,label,now-hoverBegan[index],amount,focused,idle);
+                    DrawOptionHover(ribbon,label,age,amount,tear,focused,idle);
                 else Text(r,label,27,idle,true,TextAnchor.MiddleCenter);
             }
             return enabled&&wipe<0&&Hit(r);
         }
-        void DrawOptionHover(Rect row,string label,float age,float amount,bool focused,Color idle)
+        void DistortRibbonBackground(Rect row,float age,float tear)
+        {
+            if(!homePoster)return;
+            float aspect=(float)homePoster.width/homePoster.height;
+            float u=Mathf.Min(1f,(1280f/720)/aspect),v=Mathf.Min(1f,aspect/(1280f/720));
+            int tick=Mathf.FloorToInt(age*30);
+            for(int band=0;band<12;band++)
+            {
+                float height=row.height/12;
+                var dest=new Rect(row.x,row.y+band*height,row.width,height);
+                float shift=Mathf.Sin(band*3.7f+tick*2.1f)*18*tear;
+                var uv=new Rect((1-u)*.5f+(dest.x+shift)*u/1280,
+                    (1-v)*.5f+(720-dest.yMax)*v/720,dest.width*u/1280,height*v/720);
+                EclipseCanvasUi.Menu.Image(NativeRect(dest),homePoster,new Color(1,1,1,tear),ScaleMode.StretchToFill,uv);
+            }
+        }
+
+        void DrawOptionHover(Rect row,string label,float age,float amount,float tear,bool focused,Color idle)
         {
             if(!homeLabels.TryGetValue(label,out var glyphs))
             {
@@ -410,7 +437,6 @@ namespace Eclipse
 
             // The reference settles into a pink label on the original pale strip.
             // Both entering and leaving briefly displace horizontal pieces of the lettering.
-            float tear=focused?1f-Mathf.SmoothStep(0,1,age/.24f):Mathf.Sin(amount*Mathf.PI);
             Color face=Color.Lerp(idle,HoverPink,amount);
             if(glyphs)
             {
@@ -448,9 +474,15 @@ namespace Eclipse
             float turn=Mathf.Clamp01(age/.32f);
             float angle=focused?Mathf.Sin(turn*Mathf.PI)*44f:(1-amount)*45f;
             float size=amount*(.58f+.42f*Mathf.SmoothStep(0,1,turn));
-            HoverSquare(row.x+57,row.y-3,22*size,angle,Navy,Paper,amount);
-            HoverSquare(row.x+44,row.y+12,32*size,-angle,TileRed,Paper,amount);
-            HoverSquare(row.xMax-50,row.yMax-1,22*size,angle,Paper,Navy,amount);
+            // During a stationary hover the black tile turns again roughly every two seconds.
+            float phase=Mathf.Repeat(Mathf.Max(0,age-.42f),2f);
+            float spin=focused?90f*Mathf.SmoothStep(0,1,Mathf.Clamp01(phase/.27f)):0;
+            float drift=focused?Mathf.Sin(age*3f)*3f*turn:0;
+            float rearAngle=Mathf.Repeat(angle+spin+45,90)-45;
+            float left=row.x+80+drift;
+            HoverSquare(left+14,row.y-6,26*size,rearAngle,Color.black,Paper,amount);
+            HoverSquare(left,row.y+16,39*size,-angle,TileRed,Paper,amount);
+            HoverSquare(row.xMax-86-drift,row.yMax,26*size,angle,Paper,Navy,amount);
         }
 
         void HoverSquare(float x,float y,float side,float angle,Color inside,Color border,float alpha)
