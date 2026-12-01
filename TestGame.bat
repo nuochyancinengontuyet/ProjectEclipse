@@ -6,6 +6,7 @@ for /f "tokens=2" %%V in ('findstr /b /c:"m_EditorVersion:" "ProjectSettings\Pro
 if not defined UNITY_VERSION goto missing
 set "UNITY_EXE=%ProgramFiles%\Unity\Hub\Editor\%UNITY_VERSION%\Editor\Unity.exe"
 if not exist "%UNITY_EXE%" set "UNITY_EXE=%ProgramFiles(x86)%\Unity\Hub\Editor\%UNITY_VERSION%\Editor\Unity.exe"
+if not exist "%UNITY_EXE%" if exist "E:\game\%UNITY_VERSION%\Editor\Unity.exe" set "UNITY_EXE=E:\game\%UNITY_VERSION%\Editor\Unity.exe"
 if not exist "%UNITY_EXE%" (
   echo Unity %UNITY_VERSION% was not found in the default installation folder.
   set /p "UNITY_EXE=Enter the full path to Unity.exe: "
