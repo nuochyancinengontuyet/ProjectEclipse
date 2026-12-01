@@ -3,7 +3,21 @@ using UnityEngine;
 namespace Eclipse
 {
     public enum BiomeKind { CrimsonHollows, BellSanctum, DrownedAqueduct, SilentSpire, HavenVillage }
-    public enum PropKind { Lantern, Pillar, Banner, TreeSilhouette, HangingVine, LightShaft, Stalactite }
+    public enum PropKind
+    {
+        Lantern, Pillar, Banner, TreeSilhouette, HangingVine, LightShaft, Stalactite,
+        LampPost, Bench, CrystalCluster,
+        Decor0, Decor1, Decor2, Decor3, Decor4, Decor5, Decor6, Decor7
+    }
+    public enum BreakableKind { SilkUrn, CrystalNode }
+
+    public struct BreakablePropDef
+    {
+        public BreakableKind Kind;
+        public float X, Y;
+        public BreakablePropDef(BreakableKind kind, float x, float y)
+        { Kind = kind; X = x; Y = y; }
+    }
 
     public sealed class BiomePalette
     {
@@ -111,6 +125,8 @@ namespace Eclipse
         public BoxDef[] Solids;
         public HazardDef[] Hazards;
         public Vector2[] Anchors;
+        public Vector2[] PogoBells;
+        public BreakablePropDef[] Breakables;
         public MovingPlatDef[] MovingPlatforms;
         public CrumbleDef[] CrumblingFloors;
         public WaterDef[] Waters;
@@ -132,15 +148,15 @@ namespace Eclipse
                 case BiomeKind.CrimsonHollows:
                     return new BiomePalette
                     {
-                        SkyTop = new Color(.035f, .016f, .042f),
-                        SkyHorizon = new Color(.36f, .095f, .18f),
-                        StoneBase = new Color(.095f, .052f, .078f),
-                        StoneRim = new Color(.34f, .16f, .24f),
-                        MossAccent = new Color(.58f, .14f, .26f),
-                        FogTint = new Color(.52f, .16f, .26f, .26f),
-                        LightTint = new Color(1f, .52f, .62f, .16f),
-                        SilhouetteTint = new Color(.025f, .012f, .032f, .92f),
-                        PanoramaName = "CrimsonForestHD"
+                        SkyTop = new Color(.022f, .006f, .016f),
+                        SkyHorizon = new Color(.28f, .035f, .075f),
+                        StoneBase = new Color(.065f, .032f, .048f),
+                        StoneRim = new Color(.28f, .10f, .16f),
+                        MossAccent = new Color(.56f, .09f, .18f),
+                        FogTint = new Color(.58f, .07f, .14f, .38f),
+                        LightTint = new Color(.96f, .24f, .34f, .20f),
+                        SilhouetteTint = new Color(.018f, .006f, .015f, .95f),
+                        PanoramaName = "BloodMoonBackdrop"
                     };
                 case BiomeKind.BellSanctum:
                     return new BiomePalette
@@ -264,6 +280,22 @@ namespace Eclipse
                     new Vector2(12.5f, 4.2f),
                     new Vector2(19.0f, 8.8f),
                 },
+                PogoBells = new[]
+                {
+                    new Vector2(-7.8f, 1.4f),
+                    new Vector2(-2.2f, 1.4f),
+                    new Vector2(9.2f, 1.8f),
+                    new Vector2(21.5f, 2.4f),
+                },
+                Breakables = new[]
+                {
+                    new BreakablePropDef(BreakableKind.SilkUrn, -14.2f, 0f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, -13.5f, 0f),
+                    new BreakablePropDef(BreakableKind.CrystalNode, -17.8f, 6.95f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, 4.8f, 0f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, 16.5f, 0f),
+                    new BreakablePropDef(BreakableKind.CrystalNode, 25.5f, 0f),
+                },
                 MovingPlatforms = new MovingPlatDef[0],
                 CrumblingFloors = new[]
                 {
@@ -319,16 +351,22 @@ namespace Eclipse
                     new PropDef(PropKind.LightShaft, -17f, 8f, 5.5f, 16f),
                     new PropDef(PropKind.LightShaft, 2f, 8f, 6.0f, 16f),
                     new PropDef(PropKind.LightShaft, 25f, 8f, 5.5f, 16f),
-                    new PropDef(PropKind.Lantern, -18.5f, 1.8f, 0.9f, 1.4f),
-                    new PropDef(PropKind.Lantern, 2.0f, 2.4f, 1.1f, 1.6f),
-                    new PropDef(PropKind.Lantern, 29.5f, 1.8f, 0.9f, 1.4f),
-                    new PropDef(PropKind.TreeSilhouette, -22f, 4f, 4.5f, 16f),
-                    new PropDef(PropKind.TreeSilhouette, -2f, 4f, 4.0f, 16f),
-                    new PropDef(PropKind.TreeSilhouette, 18f, 4f, 4.8f, 16f),
-                    new PropDef(PropKind.TreeSilhouette, 34f, 4f, 4.5f, 16f),
-                    new PropDef(PropKind.HangingVine, -12f, 14f, 2.8f, 6.5f),
-                    new PropDef(PropKind.HangingVine, 9f, 14f, 3.2f, 7.0f),
-                    new PropDef(PropKind.HangingVine, 26f, 14f, 2.8f, 6.0f),
+                    new PropDef(PropKind.Bench, 2.0f, 0f, 2.0f, 1.0f),
+                    new PropDef(PropKind.LampPost, -19.2f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, -9.8f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 0.2f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 19.2f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 29.8f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.Decor6, -22.5f, 0f, 2.6f, 2.2f),
+                    new PropDef(PropKind.Decor1, -15.5f, 0f, 3.4f, 4.6f),
+                    new PropDef(PropKind.Decor4, -19.5f, 6.95f, 3.0f, 1.5f),
+                    new PropDef(PropKind.Decor7, -11.0f, 8.65f, 2.4f, 3.0f),
+                    new PropDef(PropKind.Decor0, 4.0f, 0f, 3.8f, 4.0f),
+                    new PropDef(PropKind.Decor5, 8.0f, 4.45f, 1.6f, 2.2f),
+                    new PropDef(PropKind.Decor3, 17.0f, 0f, 3.6f, 4.4f),
+                    new PropDef(PropKind.Decor2, 23.0f, 9.1f, 2.8f, 3.2f),
+                    new PropDef(PropKind.CrystalCluster, -5.0f, -0.9f, 1.1f, 1.1f),
+                    new PropDef(PropKind.CrystalCluster, 12.5f, -0.6f, 1.2f, 1.2f),
                 }
             };
         }
@@ -373,6 +411,22 @@ namespace Eclipse
                 {
                     new Vector2(-1.5f, 6.5f),
                     new Vector2(22.0f, 7.2f),
+                },
+                PogoBells = new[]
+                {
+                    new Vector2(-8.0f, 2.3f),
+                    new Vector2(-1.5f, 3.6f),
+                    new Vector2(-1.5f, 8.2f),
+                    new Vector2(22.0f, 4.5f),
+                },
+                Breakables = new[]
+                {
+                    new BreakablePropDef(BreakableKind.SilkUrn, -17.5f, 0f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, -16.8f, 0f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, 4.6f, 0f),
+                    new BreakablePropDef(BreakableKind.CrystalNode, -10.5f, 5.65f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, 11.2f, 0f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, 33.8f, 0f),
                 },
                 MovingPlatforms = new MovingPlatDef[0],
                 CrumblingFloors = new CrumbleDef[0],
@@ -422,10 +476,17 @@ namespace Eclipse
                     new PropDef(PropKind.LightShaft, -14f, 8f, 4.5f, 16f),
                     new PropDef(PropKind.LightShaft, -1.5f, 10f, 5.0f, 18f),
                     new PropDef(PropKind.LightShaft, 22f, 8f, 7.5f, 16f),
-                    new PropDef(PropKind.Pillar, -17f, 6f, 2.2f, 14f),
-                    new PropDef(PropKind.Pillar, 9f, 6f, 2.2f, 14f),
-                    new PropDef(PropKind.Pillar, 35f, 6f, 2.2f, 14f),
-                    new PropDef(PropKind.Lantern, -14.5f, 2.4f, 1.1f, 1.6f),
+                    new PropDef(PropKind.Bench, -14.5f, 0f, 2.0f, 1.0f),
+                    new PropDef(PropKind.LampPost, -16.4f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, -12.6f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 10.5f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 34.5f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.Decor0, -18.5f, 0f, 3.8f, 4.2f),
+                    new PropDef(PropKind.Decor1, -10.0f, 0f, 3.2f, 4.4f),
+                    new PropDef(PropKind.Decor4, -1.5f, 11.05f, 3.2f, 1.5f),
+                    new PropDef(PropKind.Decor7, 7.2f, 0f, 2.8f, 3.4f),
+                    new PropDef(PropKind.Decor2, 16.0f, 0f, 3.4f, 4.2f),
+                    new PropDef(PropKind.Decor2, 28.0f, 0f, 3.4f, 4.2f),
                     new PropDef(PropKind.Lantern, 13.5f, 6.4f, 1.0f, 1.5f),
                     new PropDef(PropKind.Lantern, 30.5f, 6.4f, 1.0f, 1.5f),
                     new PropDef(PropKind.Banner, 17f, 10f, 1.8f, 5.5f),
@@ -477,6 +538,20 @@ namespace Eclipse
                     new Vector2(-1.2f, 7.2f),
                     new Vector2(11.0f, 7.5f),
                     new Vector2(24.0f, 7.2f),
+                },
+                PogoBells = new[]
+                {
+                    new Vector2(-1.2f, 1.6f),
+                    new Vector2(10.5f, 1.8f),
+                    new Vector2(23.8f, 1.8f),
+                },
+                Breakables = new[]
+                {
+                    new BreakablePropDef(BreakableKind.CrystalNode, -15.5f, 4.0f),
+                    new BreakablePropDef(BreakableKind.CrystalNode, -5.0f, 4.1f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, 16.5f, 4.0f),
+                    new BreakablePropDef(BreakableKind.CrystalNode, 19.5f, -3.5f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, 28.0f, 4.0f),
                 },
                 MovingPlatforms = new[]
                 {
@@ -546,12 +621,20 @@ namespace Eclipse
                     new PropDef(PropKind.LightShaft, -16f, 8f, 4.5f, 16f),
                     new PropDef(PropKind.LightShaft, 3f, 8f, 5.5f, 16f),
                     new PropDef(PropKind.LightShaft, 18.5f, 8f, 4.5f, 16f),
+                    new PropDef(PropKind.Bench, 18.5f, 4.0f, 2.0f, 1.0f),
+                    new PropDef(PropKind.LampPost, -17.5f, 4.0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 16.8f, 4.0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 33.0f, 4.0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.Decor2, -19.5f, 4.0f, 2.8f, 3.2f),
+                    new PropDef(PropKind.Decor4, 3.5f, 5.3f, 2.8f, 1.4f),
+                    new PropDef(PropKind.Decor1, 20.5f, 4.0f, 3.0f, 4.2f),
+                    new PropDef(PropKind.Decor6, 29.5f, 4.0f, 2.4f, 2.0f),
+                    new PropDef(PropKind.CrystalCluster, -8.0f, -3.5f, 1.3f, 1.3f),
+                    new PropDef(PropKind.CrystalCluster, 6.0f, -3.5f, 1.4f, 1.4f),
+                    new PropDef(PropKind.CrystalCluster, 16.0f, -3.5f, 1.3f, 1.3f),
                     new PropDef(PropKind.Stalactite, -10f, 13.4f, 3.0f, 3.5f),
                     new PropDef(PropKind.Stalactite, 12f, 13.4f, 3.5f, 4.0f),
                     new PropDef(PropKind.Stalactite, 26f, 13.4f, 3.0f, 3.2f),
-                    new PropDef(PropKind.Lantern, -17.5f, 6.2f, 0.9f, 1.4f),
-                    new PropDef(PropKind.Lantern, 18.5f, 6.2f, 1.1f, 1.6f),
-                    new PropDef(PropKind.Lantern, 33.0f, 6.2f, 0.9f, 1.4f),
                 }
             };
         }
@@ -599,6 +682,20 @@ namespace Eclipse
                     new Vector2(-4.5f, 18.2f),
                     new Vector2(6.5f, 21.8f),
                 },
+                PogoBells = new[]
+                {
+                    new Vector2(1.0f, 3.2f),
+                    new Vector2(1.0f, 16.5f),
+                    new Vector2(-3.5f, 23.0f),
+                },
+                Breakables = new[]
+                {
+                    new BreakablePropDef(BreakableKind.CrystalNode, -9.5f, 0f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, -6.5f, 4.45f),
+                    new BreakablePropDef(BreakableKind.CrystalNode, 7.2f, 7.65f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, -9.0f, 14.65f),
+                    new BreakablePropDef(BreakableKind.CrystalNode, -1.5f, 24.55f),
+                },
                 MovingPlatforms = new[]
                 {
                     new MovingPlatDef(-12.5f, 9.2f, 2.4f, 0.36f, new Vector2(0f, 4.4f), 4.2f),
@@ -641,11 +738,18 @@ namespace Eclipse
                 Props = new[]
                 {
                     new PropDef(PropKind.LightShaft, 1.0f, 18f, 7.0f, 26f),
-                    new PropDef(PropKind.Pillar, -13.5f, 12f, 2.0f, 26f),
-                    new PropDef(PropKind.Pillar, 15.5f, 12f, 2.0f, 26f),
-                    new PropDef(PropKind.Lantern, -8.5f, 6.0f, 0.9f, 1.4f),
-                    new PropDef(PropKind.Lantern, 9.0f, 9.2f, 0.9f, 1.4f),
-                    new PropDef(PropKind.Lantern, 1.0f, 26.8f, 1.2f, 1.8f),
+                    new PropDef(PropKind.Bench, 1.0f, 24.55f, 2.0f, 1.0f),
+                    new PropDef(PropKind.LampPost, -11.5f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 12.5f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, -2.2f, 24.55f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 4.2f, 24.55f, 1.0f, 2.8f),
+                    new PropDef(PropKind.Decor3, -6.0f, 0f, 3.6f, 4.4f),
+                    new PropDef(PropKind.Decor3, 8.0f, 0f, 3.6f, 4.4f),
+                    new PropDef(PropKind.Decor7, -8.5f, 4.45f, 2.4f, 3.0f),
+                    new PropDef(PropKind.Decor4, 9.0f, 7.65f, 2.8f, 1.4f),
+                    new PropDef(PropKind.Decor0, 1.0f, 24.55f, 4.2f, 4.6f),
+                    new PropDef(PropKind.CrystalCluster, -10.5f, 14.65f, 1.2f, 1.2f),
+                    new PropDef(PropKind.CrystalCluster, 11.5f, 18.45f, 1.2f, 1.2f),
                     new PropDef(PropKind.Banner, -7.5f, 25.0f, 1.6f, 4.8f),
                     new PropDef(PropKind.Banner, 9.5f, 25.0f, 1.6f, 4.8f),
                 }
@@ -676,6 +780,12 @@ namespace Eclipse
                 Anchors = new[]
                 {
                     new Vector2(0f, 10.6f),
+                },
+                PogoBells = new Vector2[0],
+                Breakables = new[]
+                {
+                    new BreakablePropDef(BreakableKind.SilkUrn, -9.5f, 0f),
+                    new BreakablePropDef(BreakableKind.SilkUrn, 9.5f, 0f),
                 },
                 MovingPlatforms = new MovingPlatDef[0],
                 CrumblingFloors = new CrumbleDef[0],
@@ -714,11 +824,17 @@ namespace Eclipse
                 Props = new[]
                 {
                     new PropDef(PropKind.LightShaft, 0f, 7f, 6.5f, 15f),
-                    new PropDef(PropKind.Lantern, -11f, 2.2f, 1.0f, 1.5f),
-                    new PropDef(PropKind.Lantern, 0f, 2.6f, 1.2f, 1.8f),
-                    new PropDef(PropKind.Lantern, 11f, 2.2f, 1.0f, 1.5f),
-                    new PropDef(PropKind.TreeSilhouette, -17f, 4f, 4.2f, 14f),
-                    new PropDef(PropKind.TreeSilhouette, 17f, 4f, 4.2f, 14f),
+                    new PropDef(PropKind.Bench, 0f, 0f, 2.2f, 1.0f),
+                    new PropDef(PropKind.LampPost, -11.5f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, -3.2f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 3.2f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.LampPost, 11.5f, 0f, 1.0f, 2.8f),
+                    new PropDef(PropKind.Decor0, 0f, 0f, 4.2f, 4.4f),
+                    new PropDef(PropKind.Decor6, -7.5f, 0f, 2.4f, 2.0f),
+                    new PropDef(PropKind.Decor6, 7.5f, 0f, 2.4f, 2.0f),
+                    new PropDef(PropKind.Decor4, -7.5f, 4.65f, 2.6f, 1.3f),
+                    new PropDef(PropKind.Decor4, 7.5f, 4.65f, 2.6f, 1.3f),
+                    new PropDef(PropKind.Decor7, 0f, 8.1f, 2.6f, 3.0f),
                     new PropDef(PropKind.Banner, -4.5f, 6f, 1.5f, 4.2f),
                     new PropDef(PropKind.Banner, 4.5f, 6f, 1.5f, 4.2f),
                 }

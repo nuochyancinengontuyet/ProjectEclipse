@@ -19,7 +19,8 @@ namespace Eclipse
         bool wardenCleared, memoryClaimed, memoryRevealed, archiveClaimed;
         float lanternTime, lanternCooldown, lockNoticeCooldown;
         GameObject roomRoot;
-        readonly HashSet<string> clearedSummons = new HashSet<string>();
+        readonly HashSet<string> clearedEnemies = new HashSet<string>();
+        const string EnemySaveKey = "Eclipse.ClearedEnemies";
         int visitedRoomsMask = 1;
         bool mapOpen;
         bool villageShortcut, vaultBroken;
@@ -50,11 +51,28 @@ namespace Eclipse
         float jumpFlash;
         static Color Rose => new Color(0.95f, 0.57f, 0.72f);
 
-        // Normal enemies respawn when re-entering rooms (like Hollow Knight / Silksong) so Silk is always farmable.
-        internal bool EnemyCleared(string id) => !string.IsNullOrEmpty(id) && id.Contains(":summoned:") && clearedSummons.Contains(id);
+        void LoadEnemyProgress(bool resume)
+        {
+            clearedEnemies.Clear();
+            if (resume)
+            {
+                foreach (string id in PlayerPrefs.GetString(EnemySaveKey, "").Split(';'))
+                    if (id.Length > 0) clearedEnemies.Add(id);
+            }
+            else
+            {
+                PlayerPrefs.DeleteKey(EnemySaveKey);
+                PlayerPrefs.Save();
+            }
+        }
+
+        // Defeated enemies stay defeated and do not respawn.
+        internal bool EnemyCleared(string id) => !string.IsNullOrEmpty(id) && clearedEnemies.Contains(id);
         internal void RecordEnemyProgress(string id)
         {
-            if (!string.IsNullOrEmpty(id) && id.Contains(":summoned:")) clearedSummons.Add(id);
+            if (string.IsNullOrEmpty(id) || !clearedEnemies.Add(id)) return;
+            PlayerPrefs.SetString(EnemySaveKey, string.Join(";", clearedEnemies));
+            PlayerPrefs.Save();
         }
 
         void Awake()
@@ -154,7 +172,7 @@ namespace Eclipse
 
         public void StartFromMenu(bool resume, EclipseHero chosen = EclipseHero.Noa)
         {
-            clearedSummons.Clear();
+            LoadEnemyProgress(resume);
             mapOpen = false;
             SetHero(resume ? (EclipseHero)Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Hero", 0), 0, 1) : chosen);
             int number = resume ? EclipseWorldMap.NormalizeRoom(PlayerPrefs.GetInt("Eclipse.Room", 1)) : 1;

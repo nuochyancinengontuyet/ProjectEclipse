@@ -306,11 +306,6 @@ namespace Eclipse
                 v.x = Mathf.MoveTowards(v.x, target, acceleration * dt);
                 AccelerationBlend = Mathf.Lerp(AccelerationBlend, Mathf.Clamp((v.x - before) / Mathf.Max(.01f, dt) / 110f, -1f, 1f), dt * 12f);
             }
-            if (!jumpHeld && v.y > 0f && jumpLock <= 0 && !grounded)
-            {
-                if (v.y > 6f) v.y *= 0.65f;
-                v.y = Mathf.MoveTowards(v.y, 0f, 65f * dt);
-            }
             if (jumpBuffer > 0 && (coyote>0||wallCoyote>0||!grounded&&!airJumpUsed) && CanCancelAttack())
             {
                 if (coyote > 0)
