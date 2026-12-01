@@ -37,7 +37,10 @@ namespace Eclipse
         readonly float[] hoverAmount=new float[7];
         readonly float[] hoverBegan=new float[7];
         readonly bool[] rowFocused=new bool[7];
-        static readonly Color SignalRed=new Color32(255,47,88,255), SignalGreen=new Color32(75,255,161,255);
+        readonly Dictionary<string,Texture2D> homeLabels=new Dictionary<string,Texture2D>();
+        readonly Texture2D[] squareMasks=new Texture2D[13];
+        static readonly Color HoverPink=new Color32(255,157,162,255);
+        static readonly Color TileRed=new Color32(229,78,71,255);
         public bool Visible {get;private set;}
         public void Setup(PrototypeRoom owner)
         {
@@ -389,38 +392,95 @@ namespace Eclipse
                 hoverAmount[index]=amount;
                 Image(r,strip,ScaleMode.StretchToFill);
                 Fill(new Rect(r.x+24,r.yMax-1,r.width-48,1),new Color(.15f,.15f,.18f,.50f));
+                Color idle=enabled?Navy:new Color(.42f,.43f,.46f);
                 if(amount>0)
-                {
-                    float age=now-hoverBegan[index];
-                    float burst=Mathf.Clamp01(1-age/.22f);
-                    float wave=Mathf.Sin(age*5f);
-                    var glow=SignalRed;
-                    glow.a=amount*(.78f+.12f*wave);
-                    EclipseCanvasUi.Menu.Image(NativeRect(r),strip,glow,ScaleMode.StretchToFill);
-                    float split=amount*(1.4f+burst*(4f+2f*Mathf.Sin(age*90f)));
-                    var shadow=r;
-                    shadow.x-=split;
-                    var red=SignalRed;red.a=amount;
-                    Text(shadow,label,27,red,true,TextAnchor.MiddleCenter);
-                    shadow.x+=2*split;
-                    var mint=SignalGreen;mint.a=amount*.82f;
-                    Text(shadow,label,27,mint,true,TextAnchor.MiddleCenter);
-
-                    float inset=22f+amount*8f;
-                    Color edge=Color.Lerp(Navy,Paper,amount);
-                    edge.a=amount;
-                    var left=new Rect(r.x+inset,r.y-2+2*wave,16,16);
-                    Fill(left,edge);
-                    Fill(new Rect(left.x+2,left.y+2,12,12),red);
-                    var right=new Rect(r.xMax-inset-10,r.yMax-10-2*wave,12,12);
-                    var ink=Navy;ink.a=amount;
-                    Fill(right,ink);
-                    Fill(new Rect(right.x+2,right.y+2,8,8),edge);
-                }
-                var idle=enabled?Navy:new Color(.42f,.43f,.46f);
-                Text(r,label,27,Color.Lerp(idle,Paper,amount),true,TextAnchor.MiddleCenter);
+                    DrawOptionHover(r,label,now-hoverBegan[index],amount,focused,idle);
+                else Text(r,label,27,idle,true,TextAnchor.MiddleCenter);
             }
             return enabled&&wipe<0&&Hit(r);
+        }
+        void DrawOptionHover(Rect row,string label,float age,float amount,bool focused,Color idle)
+        {
+            if(!homeLabels.TryGetValue(label,out var glyphs))
+            {
+                glyphs=EclipseCanvasUi.CreateLabelTexture(label);
+                homeLabels[label]=glyphs;
+                if(glyphs)owned.Add(glyphs);
+            }
+
+            // The reference settles into a pink label on the original pale strip.
+            // Both entering and leaving briefly displace horizontal pieces of the lettering.
+            float tear=focused?1f-Mathf.SmoothStep(0,1,age/.24f):Mathf.Sin(amount*Mathf.PI);
+            Color face=Color.Lerp(idle,HoverPink,amount);
+            if(glyphs)
+            {
+                float scale=Mathf.Min(Mathf.Lerp(27,31,amount)/48f,(row.width-74)/glyphs.width);
+                var box=new Rect(row.center.x-glyphs.width*scale*.5f,row.center.y-glyphs.height*scale*.5f,
+                    glyphs.width*scale,glyphs.height*scale);
+                var canvas=EclipseCanvasUi.Menu;
+                if(tear>.025f)
+                {
+                    int tick=Mathf.FloorToInt(age*30);
+                    for(int band=0;band<10;band++)
+                    {
+                        float noise=Mathf.Sin(band*7.13f+tick*2.31f);
+                        var slice=new Rect(box.x+noise*tear*12,box.y+band*box.height/10,box.width,box.height/10);
+                        var uv=new Rect(0,(9-band)/10f,1,.1f);
+                        float split=(3+5*Mathf.Abs(noise))*tear;
+                        slice.x-=split;
+                        canvas.Image(NativeRect(slice),glyphs,new Color(1,.13f,.48f,tear),ScaleMode.StretchToFill,uv);
+                        slice.x+=2*split;
+                        canvas.Image(NativeRect(slice),glyphs,new Color(.03f,.91f,1,tear),ScaleMode.StretchToFill,uv);
+                        slice.x-=split;
+                        canvas.Image(NativeRect(slice),glyphs,face,ScaleMode.StretchToFill,uv);
+                    }
+                    for(int i=0;i<4;i++)
+                    {
+                        float x=row.x+row.width*(.19f+i*.17f);
+                        float y=row.y+3+Mathf.Repeat(i*11+tick*7,row.height-6);
+                        Fill(new Rect(x,y,(24+i*9)*tear,2),new Color(.08f,.08f,.14f,.55f*tear));
+                    }
+                }
+                else canvas.Image(NativeRect(box),glyphs,face,ScaleMode.StretchToFill);
+            }
+            else Text(row,label,30,face,true,TextAnchor.MiddleCenter);
+
+            float turn=Mathf.Clamp01(age/.32f);
+            float angle=focused?Mathf.Sin(turn*Mathf.PI)*44f:(1-amount)*45f;
+            float size=amount*(.58f+.42f*Mathf.SmoothStep(0,1,turn));
+            HoverSquare(row.x+57,row.y-3,22*size,angle,Navy,Paper,amount);
+            HoverSquare(row.x+44,row.y+12,32*size,-angle,TileRed,Paper,amount);
+            HoverSquare(row.xMax-50,row.yMax-1,22*size,angle,Paper,Navy,amount);
+        }
+
+        void HoverSquare(float x,float y,float side,float angle,Color inside,Color border,float alpha)
+        {
+            // Cache antialiased square silhouettes at small angular increments.
+            // A square is symmetric at +/-45 degrees and repeats every 90 degrees.
+            int step=Mathf.Clamp(Mathf.RoundToInt((angle+45)/7.5f),0,12);
+            var mask=squareMasks[step];
+            if(!mask)
+            {
+                const int resolution=64;
+                mask=new Texture2D(resolution,resolution,TextureFormat.RGBA32,false);
+                float radians=(step*7.5f-45)*Mathf.Deg2Rad;
+                float c=Mathf.Cos(radians),s=Mathf.Sin(radians);
+                var pixels=new Color32[resolution*resolution];
+                for(int py=0;py<resolution;py++)for(int px=0;px<resolution;px++)
+                {
+                    float u=px+.5f-resolution*.5f,v=py+.5f-resolution*.5f;
+                    float distance=Mathf.Max(Mathf.Abs(u*c-v*s),Mathf.Abs(u*s+v*c));
+                    pixels[py*resolution+px]=new Color(1,1,1,Mathf.Clamp01(22.5f-distance));
+                }
+                mask.SetPixels32(pixels);mask.Apply(false,true);mask.wrapMode=TextureWrapMode.Clamp;
+                squareMasks[step]=mask;owned.Add(mask);
+            }
+            float extent=side*64/44;
+            border.a=inside.a=alpha;
+            var canvas=EclipseCanvasUi.Menu;
+            canvas.Image(NativeRect(new Rect(x-extent/2,y-extent/2,extent,extent)),mask,border,ScaleMode.StretchToFill);
+            extent*=.80f;
+            canvas.Image(NativeRect(new Rect(x-extent/2,y-extent/2,extent,extent)),mask,inside,ScaleMode.StretchToFill);
         }
         void SubHeader()
         {

@@ -118,6 +118,11 @@ namespace Eclipse
                 pen+=advances[style][index];}
             var tex=new Texture2D(width,64,TextureFormat.RGBA32,false);tex.SetPixels32(pixels);tex.Apply();tex.filterMode=FilterMode.Bilinear;tex.wrapMode=TextureWrapMode.Clamp;return tex;
         }
+        // The caller owns this texture and can sample individual glyph scanlines.
+        public static Texture2D CreateLabelTexture(string label)
+        {
+            return LatinReady(label)?RasterLatin(label,true):null;
+        }
         void LatinText(Rect r,string value,float size,Color color,bool bold,TextAnchor alignment)
         {
             float width=12;foreach(char c in value)width+=advances[bold?1:0][c-32];
