@@ -381,7 +381,7 @@ namespace Eclipse
             {
                 var g=new GameObject("Eclipse grapple thread");g.transform.SetParent(transform,false);
                 grappleLine=g.AddComponent<LineRenderer>();grappleLine.positionCount=2;grappleLine.useWorldSpace=true;grappleLine.startWidth=.055f;grappleLine.endWidth=.025f;
-                var combat=GetComponent<EclipseCombat>();if(combat&&combat.Material)grappleLine.sharedMaterial=combat.Material;
+                var combat=GetComponent<EclipseCombat>();if(combat&&(combat.GlowMaterial||combat.Material))grappleLine.sharedMaterial=combat.GlowMaterial?combat.GlowMaterial:combat.Material;
                 grappleLine.startColor=new Color(1,.86f,.72f);grappleLine.endColor=new Color(1,.35f,.55f);grappleLine.sortingOrder=11;
             }
             grappleLine.SetPosition(0,body.position);grappleLine.SetPosition(1,grappleTarget);grappleLine.enabled=true;

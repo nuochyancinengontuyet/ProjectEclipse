@@ -36,7 +36,7 @@ namespace Eclipse
         public string Notice { get; private set; }="";
         public float NoticeTime { get; private set; }
         public Sprite EnemyIdle,EnemyAttack,KnifeSprite,StarSprite,Square;
-        public Material Material;
+        public Material Material,GlowMaterial;
         EclipsePlayer player;
         EclipseArena arena;
         Texture2D sheet;
@@ -285,6 +285,7 @@ namespace Eclipse
                     {
                         if(first)Play(slash,AttackKind==EclipseAttackKind.Normal?.65f:.9f);
                         bool thrust=AttackKind==EclipseAttackKind.Normal&&ComboStep==3&&AttackDirY==0;
+                        if(first&&thrust)player.BeginStrike(AttackFacing,3.4f,active);
                         arena.Melee(AttackFacing,thrust?2:damage,AttackKind,ComboStep,AttackDirY,first);
                     }
                     else if(ActiveWeapon==EclipseWeapon.Star)
@@ -339,8 +340,10 @@ namespace Eclipse
             attackTime=attackDuration;pendingHit=true;
             if(!player.Grounded&&AttackDirY==-1&&AttackKind==EclipseAttackKind.Normal&&ActiveWeapon==EclipseWeapon.Knife)
                 player.BeginDiagonalDive(AttackFacing,startup+active+.04f);
-            else if(AttackDirY==0&&AttackKind!=EclipseAttackKind.Normal&&(Weapon==EclipseWeapon.Axe||Weapon==EclipseWeapon.Scythe))
-                player.BeginStrike(AttackFacing,skill?1.05f:.95f,.16f);
+            else if(AttackDirY==0&&(Weapon==EclipseWeapon.Axe||Weapon==EclipseWeapon.Scythe))
+                player.BeginStrike(AttackFacing,skill?1.05f:heavy?.95f:Weapon==EclipseWeapon.Scythe&&ComboStep==4?2.25f:.55f+ComboStep*.14f,.16f);
+            else if(AttackDirY==0&&AttackKind==EclipseAttackKind.Normal&&ActiveWeapon==EclipseWeapon.Knife&&ComboStep<3)
+                player.BeginStrike(AttackFacing,ComboStep==0?.50f:ComboStep==1?.65f:.80f,.12f);
             else if(AttackDirY==0&&ActiveWeapon==EclipseWeapon.Knife&&AttackKind!=EclipseAttackKind.Normal)
                 player.BeginStrike(AttackFacing,heavy?.95f:.7f,.15f);
             cooldown=Mathf.Max(attackDuration+.02f,skill?.70f:heavy?.55f:0);

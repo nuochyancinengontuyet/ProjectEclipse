@@ -1,13 +1,16 @@
 using UnityEngine;
 using System.Collections.Generic;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace Eclipse
 {
     public sealed class PrototypeRoom : MonoBehaviour
     {
         Sprite square;
-        Material material;
+        Material material, glowMaterial;
+        VolumeProfile bloomProfile;
         EclipsePlayer player;
         EclipseCombat combat;
         EclipseMenu menu;
@@ -82,11 +85,29 @@ namespace Eclipse
             Shader shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
             if (!shader) shader = Shader.Find("Sprites/Default");
             if (shader) material = new Material(shader);
+            Shader glowShader = Shader.Find("Eclipse/WeaponAdditive");
+            if (!glowShader) glowShader = Resources.Load<Shader>("Eclipse/EclipseAdditive");
+            if (glowShader) glowMaterial = new Material(glowShader);
 
             var camera = new GameObject("Camera").AddComponent<Camera>();
             camera.tag = "MainCamera";
             camera.orthographic = true;
             camera.orthographicSize = 6.8f;
+            camera.allowHDR = true;
+            var camData = camera.GetUniversalAdditionalCameraData();
+            if (camData) camData.renderPostProcessing = true;
+            var volObj = new GameObject("Eclipse Bloom Volume");
+            volObj.transform.SetParent(transform, false);
+            var vol = volObj.AddComponent<Volume>();
+            vol.isGlobal = true;
+            vol.priority = 10f;
+            bloomProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+            var bloom = bloomProfile.Add<Bloom>(true);
+            bloom.threshold.Override(1.25f);
+            bloom.intensity.Override(0.22f);
+            bloom.scatter.Override(0.35f);
+            bloom.highQualityFiltering.Override(true);
+            vol.sharedProfile = bloomProfile;
             view = camera;
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = new Color(0.025f, 0.005f, 0.015f);
@@ -114,6 +135,7 @@ namespace Eclipse
             player = actor.AddComponent<EclipsePlayer>();
             combat = actor.AddComponent<EclipseCombat>();
             combat.Setup(square, material);
+            combat.GlowMaterial = glowMaterial;
             combat.InventoryChanged += SaveProgress;
             BuildArena();
             RefreshTraversal();
@@ -731,6 +753,8 @@ namespace Eclipse
             Time.timeScale = 1;
             if (square) Destroy(square);
             if (material) Destroy(material);
+            if (glowMaterial) Destroy(glowMaterial);
+            if (bloomProfile) Destroy(bloomProfile);
         }
     }
 }
