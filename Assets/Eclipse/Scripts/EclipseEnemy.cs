@@ -211,14 +211,15 @@ namespace Eclipse
                     else if (phase == 2 && phaseTime <= 0) phase = 0;
                     break;
 
-                case 21: // Briar Crawler: curls into spiked wheel -> high-speed thorny roll across platform!
+                case 21: // Briar Crawler: hunches low with telegraph -> ferocious thorn-dash across platform!
                     if (phase == 1)
                     {
                         StopHorizontal();
                         if (phaseTime <= 0)
                         {
-                            BeginPhase(2, .62f);
+                            BeginPhase(2, .56f);
                             attackDirection = direction;
+                            SpawnStrikeArc(1, 2.3f, 0f, .75f, .05f);
                             Cue();
                         }
                         return;
@@ -567,7 +568,7 @@ namespace Eclipse
                 customArt = arena.GetComponent<EclipseEnemyArt>(); if (!customArt) customArt = arena.gameObject.AddComponent<EclipseEnemyArt>();
                 visual.sprite = customArt.Frame(variant, 0) ?? combat.EnemyIdle;
                 visual.transform.localPosition = Spectral ? Vector3.zero : new Vector3(0, -collider.size.y * .5f, 0);
-                baseScale = variant == 18 ? 2.55f : variant == 19 ? 1.72f : variant == 20 ? 1.42f : variant == 21 ? 1.38f : 1.68f;
+                baseScale = variant == 18 ? 2.65f : variant == 2 ? 2.45f : variant == 19 ? 1.78f : variant == 20 ? 1.52f : variant == 21 ? 1.55f : variant == 22 ? 1.62f : variant == 6 ? 1.72f : 1.58f;
             }
             sprite.transform.localScale = new Vector3(baseScale, baseScale, 1);
 
@@ -580,14 +581,10 @@ namespace Eclipse
             groundShadow.sortingOrder = 1;
             if (owner.Material) groundShadow.sharedMaterial = owner.Material;
 
-            if (Shielded)
-            {
-                accessory = DrawIcon("Iron shield", WorldIcon.Shield, .53f, .02f, 1.05f, 9);
-                accessory.transform.localRotation = Quaternion.Euler(0, 0, -12);
-            }
+            if (Shielded) accessory = DrawIcon("Iron shield crest", WorldIcon.Shield, 0, .74f, .46f, 12);
             if (Charger) accessory = DrawIcon("Ash Charger crest", WorldIcon.Charger, 0, .66f, .48f, 12);
             if (Hopper) accessory = DrawIcon("Grave Hopper crest", WorldIcon.Hopper, 0, .64f, .48f, 12);
-            if (Caster) accessory = DrawIcon("Void Acolyte crest", WorldIcon.Caster, 0, .64f, .48f, 12);
+            if (Caster) accessory = DrawIcon("Void Acolyte crest", WorldIcon.Caster, 0, .74f, .46f, 12);
             if (IsBoss)
             {
                 DrawBar("Stagger frame", 0, 2.05f, new Vector2(2.7f, .10f), new Color(.12f, .08f, .18f), 14);
@@ -860,21 +857,11 @@ namespace Eclipse
                 else groundShadow.enabled = false;
             }
 
-            // Spin rotation for Briar Crawler rolling attack (variant 21 phase 2), wall spider (15 phase 1), else kinematic lean
-            if (variant == 21 && phase == 2)
-            {
-                visual.transform.localPosition = Vector3.zero;
-                visual.transform.localRotation = Quaternion.Euler(0, 0, -attackDirection * t * 720f);
-            }
-            else if (variant == 15 && phase == 1)
-            {
+            // Wall spider (15 phase 1) latches vertically; all others use smooth kinematic lean
+            if (variant == 15 && phase == 1)
                 visual.transform.localRotation = Quaternion.Euler(0, 0, -direction * 90f);
-            }
             else
-            {
-                if (variant == 21 && creatureBox) visual.transform.localPosition = new Vector3(0, -creatureBox.size.y * .5f, 0);
                 visual.transform.localRotation = Quaternion.Euler(0, 0, visualLean);
-            }
 
             // Sprite selection per category
             if (NewCreature)
@@ -889,14 +876,15 @@ namespace Eclipse
             }
             if (EclipseEnemyArt.HasCustomArt(variant) && customArt)
             {
-                int pose = isStriking ? 3 : isWindup ? 2 : (moving && Mathf.Repeat(t * 7f, 1f) > .5f) ? 1 : 0;
+                int pose = (isStriking || isWindup || recovery > .52f) ? 3 : moving ? 1 + Mathf.FloorToInt(t * 7f) % 2 : 0;
                 visual.sprite = customArt.Frame(variant, pose) ?? combat.EnemyIdle;
+                if (accessory && Shielded) accessory.enabled = Alive && !attacking && stun <= 0;
                 if (slamIcon) { slamIcon.enabled = Alive && slam != 0; slamIcon.transform.position = target + Vector2.up * .48f; }
                 if (poiseBar) { float p = StaggerProgress; poiseBar.transform.localScale = new Vector3(2.65f * p, .065f, 1); poiseBar.transform.localPosition = new Vector3(-1.325f + 1.325f * p, 2.05f, 0); }
                 visual.color = Staggered ? new Color(.66f, .70f, .88f)
                     : flash > 0 ? new Color(1f, .52f, .62f)
                     : isWindup ? new Color(1f, .82f, .88f)
-                    : Enraged ? Color.Lerp(Color.white, new Color(1f, .62f, .92f), .45f + .35f * Mathf.Sin(t * 9f))
+                    : Enraged ? Color.Lerp(Color.white, IsFinalBoss ? new Color(1f, .62f, .95f) : new Color(1f, .55f, .60f), .45f + .35f * Mathf.Sin(t * 9f))
                     : Color.white;
                 return;
             }

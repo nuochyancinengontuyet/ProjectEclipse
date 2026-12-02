@@ -22,6 +22,7 @@
   - Ultra-limited 3–4 color palette: **deep ink black, white / cool slate-grey, and vivid glowing crimson-red** accents (eyes, ribbons, shattered geometric background motifs).
 - **Pending Artwork Tasks (when image generation quota is available):**
   - Redraw **Noa** key-art (`MenuPoster.bytes`), **Lily** key-art (`LilyArtwork.bytes`), and a combined 16:9 Main Menu poster in this exact *NOexistenceN* high-contrast manga style, and send previews to the user first.
+  - Optionally generate a dedicated bespoke `CreatureAtlas3.bytes` (1024×1280, matching `CreatureAtlas1`/`2` rose-and-mask style) for `The Spire Sovereign`, `Blood Lancer`, `Cinder Wisp`, `Briar Crawler`, and `Moonlight Duelist` (currently using crisp palette-remapped 4-pose art from `CreatureAtlas1`/`2` so zero placeholder/blocky art exists).
 
 ## 4. Weapon & Skill VFX Direction (User-Approved Style)
 - Use the **10-frame grow-and-chase angular ribbon slash style** (frames 0–4 extend tail → tip, frames 5–9 tail chases tip and snaps cleanly out), inspired by `Eclipse-Slash-FX.zip` (`01-Cut`, `02-Backhand`, `03-Return`, `04-Pierce`) but **sharper and more angular** (`EvalAngularCurve`, diamond-kite needle tips, crisp manga facet notches).
