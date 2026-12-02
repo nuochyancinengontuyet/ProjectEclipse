@@ -13,12 +13,15 @@ namespace Eclipse
             Blue=new Color32(77,102,175,255), Paper=new Color32(249,245,243,255);
         Page page, next;
         PrototypeRoom room;
-        Texture2D homePoster, lilySelectionPoster;
+        Texture2D homePoster, noaSelectionPoster, lilySelectionPoster;
         Texture2D greyPoster, softPoster, strip, cursor, circleMask, ringMask;
         readonly List<Texture2D> owned=new List<Texture2D>();
         readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
         float intro, pageAge, wipe=-1, volume;
         float archiveSelection;
+        float heroSelectSlide, displayModeSlide, creativeModeSlide, musicModeSlide;
+        float settingsCursorY=215f;
+        Vector2 controlsCursorPos=new Vector2(173f,198f), galleryCursorPos=new Vector2(108f,210f);
         string settingsHover, settingsHint;
         float settingsHoverStart, settingsHintStart;
         bool draggingVolume;
@@ -49,19 +52,26 @@ namespace Eclipse
             room=owner;
             var noa=Load("MenuPoster");
             var lilyArtwork=Load("LilyArtwork");
+            noaSelectionPoster=Load("NoaSelectSplash");
+            lilySelectionPoster=Load("LilySelectSplash");
             if(noa)gallery["MenuPoster"]=noa;
-            homePoster=noa&&lilyArtwork?ComposeHome(noa,lilyArtwork):noa?noa:lilyArtwork;
+            if(noaSelectionPoster)gallery["NoaSelectSplash"]=noaSelectionPoster;
+            if(lilySelectionPoster)gallery["LilySelectSplash"]=lilySelectionPoster;
+            homePoster=noa?noa:lilyArtwork;
             if(homePoster)softPoster=BuildGlassTexture(homePoster);
             if(lilyArtwork)
             {
                 gallery["LilyArtwork"]=lilyArtwork;
-                // Character cards use the same 380 x 230 composition, with a portrait crop
-                // anchored at the top so Lily's face is not lost in a landscape frame.
-                int cardHeight=Mathf.Min(lilyArtwork.height,Mathf.RoundToInt(lilyArtwork.width*230f/380f));
-                lilySelectionPoster=new Texture2D(lilyArtwork.width,cardHeight,TextureFormat.RGBA32,false);
-                lilySelectionPoster.SetPixels(lilyArtwork.GetPixels(0,lilyArtwork.height-cardHeight,lilyArtwork.width,cardHeight));
-                lilySelectionPoster.Apply();lilySelectionPoster.filterMode=FilterMode.Bilinear;lilySelectionPoster.wrapMode=TextureWrapMode.Clamp;
-                owned.Add(lilySelectionPoster);
+                if(!lilySelectionPoster)
+                {
+                    // Character cards use the same 380 x 230 composition, with a portrait crop
+                    // anchored at the top so Lily's face is not lost in a landscape frame.
+                    int cardHeight=Mathf.Min(lilyArtwork.height,Mathf.RoundToInt(lilyArtwork.width*230f/380f));
+                    lilySelectionPoster=new Texture2D(lilyArtwork.width,cardHeight,TextureFormat.RGBA32,false);
+                    lilySelectionPoster.SetPixels(lilyArtwork.GetPixels(0,lilyArtwork.height-cardHeight,lilyArtwork.width,cardHeight));
+                    lilySelectionPoster.Apply();lilySelectionPoster.filterMode=FilterMode.Bilinear;lilySelectionPoster.wrapMode=TextureWrapMode.Clamp;
+                    owned.Add(lilySelectionPoster);
+                }
             }
             if(homePoster)greyPoster=CopyTint(homePoster);
             strip=new Texture2D(128,1,TextureFormat.RGBA32,false);
@@ -88,6 +98,10 @@ namespace Eclipse
                 fullscreen=PlayerPrefs.GetInt("Eclipse.Fullscreen",0)==1;
                 Screen.fullScreenMode=fullscreen?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;
             }
+            displayModeSlide=fullscreen?1f:0f;
+            creativeModeSlide=PrototypeRoom.CreativeMode?1f:0f;
+            musicModeSlide=EclipseAudio.MusicEnabled?1f:0f;
+            heroSelectSlide=chosenHero==EclipseHero.Lily?1f:0f;
             else fullscreen=Screen.fullScreen;
             archiveSelection=tab==1?1f:0f;
             Open(false);
@@ -179,7 +193,18 @@ namespace Eclipse
                 return;
             }
             float dt=Time.unscaledDeltaTime;intro+=dt;pageAge+=dt;bindingNoticeTime=Mathf.Max(0,bindingNoticeTime-dt);
-            archiveSelection=Mathf.MoveTowards(archiveSelection,tab==1?1f:0f,dt/.22f);
+            float smooth=1f-Mathf.Exp(-16f*dt);
+            archiveSelection=Mathf.Lerp(archiveSelection,tab==1?1f:0f,smooth);
+            heroSelectSlide=Mathf.Lerp(heroSelectSlide,chosenHero==EclipseHero.Lily?1f:0f,smooth);
+            displayModeSlide=Mathf.Lerp(displayModeSlide,fullscreen?1f:0f,smooth);
+            creativeModeSlide=Mathf.Lerp(creativeModeSlide,PrototypeRoom.CreativeMode?1f:0f,smooth);
+            musicModeSlide=Mathf.Lerp(musicModeSlide,EclipseAudio.MusicEnabled?1f:0f,smooth);
+            float targetSettingsY=settingsIndex==0?215f:settingsIndex==1?281f:settingsIndex==2?340f:settingsIndex==3?405f:470f;
+            settingsCursorY=Mathf.Lerp(settingsCursorY,targetSettingsY,smooth);
+            var targetCtrl=new Vector2(173f+(controlsIndex/ControlRows)*475f,198f+(controlsIndex%ControlRows)*27f);
+            controlsCursorPos=Vector2.Lerp(controlsCursorPos,targetCtrl,smooth);
+            var targetGallery=new Vector2(108f+(gallerySlot%3)*372f,210f+(gallerySlot/3)*230f);
+            galleryCursorPos=Vector2.Lerp(galleryCursorPos,targetGallery,smooth);
             if(captureIndex>=0)
             {
                 if(k!=null&&k.escapeKey.wasPressedThisFrame&&(capturePad||Actions[captureIndex]!=EclipseAction.Pause))captureIndex=-1;
@@ -675,8 +700,9 @@ namespace Eclipse
         bool SettingsOption(Rect bounds,string label,bool selected=false,string focusKey=null)
         {
             bool hover=settingsHover==(focusKey??label);
+            FillRounded(bounds,new Color(.8f,.65f,.85f,hover?.14f:.06f),9f);
             // The selection marker survives a hover on another choice.
-            if(selected)FillRounded(new Rect(bounds.x,bounds.y,12,bounds.height),Paper,5f);
+            if(selected)FillRounded(new Rect(bounds.x,bounds.y,12,bounds.height),Paper,6f);
             Text(new Rect(bounds.x+17,bounds.y,bounds.width-17,bounds.height),label,27,hover?HoverPink:Paper);
             if(hover)
             {
@@ -686,10 +712,10 @@ namespace Eclipse
                 float width=(front-back)*bounds.width;
                 if(width>0)
                 {
-                    FillRounded(new Rect(bounds.x+back*bounds.width,bounds.y,width,bounds.height),Color.white,7f);
+                    FillRounded(new Rect(bounds.x+back*bounds.width,bounds.y,width,bounds.height),Color.white,9f);
                     float edge=1-back;
                     var outline=new Color(1,1,1,edge);
-                    OutlineLeftRounded(bounds,back*bounds.width,outline,7f);
+                    OutlineLeftRounded(bounds,back*bounds.width,outline,9f);
                 }
             }
             return wipe<0&&Hit(bounds);
@@ -698,10 +724,11 @@ namespace Eclipse
         void Settings()
         {
             Text(new Rect(55,212,255,42),"Display Mode",27,Paper,true,TextAnchor.MiddleRight);
-            if(SettingsOption(WindowOption,"Windowed",!fullscreen)&&fullscreen)
+            if(SettingsOption(WindowOption,"Windowed",false)&&fullscreen)
             {Screen.fullScreenMode=FullScreenMode.Windowed;fullscreen=false;PlayerPrefs.SetInt("Eclipse.Fullscreen",0);PlayerPrefs.Save();}
-            if(SettingsOption(FullOption,"Fullscreen",fullscreen)&&!fullscreen)
+            if(SettingsOption(FullOption,"Fullscreen",false)&&!fullscreen)
             {Screen.fullScreenMode=FullScreenMode.FullScreenWindow;fullscreen=true;PlayerPrefs.SetInt("Eclipse.Fullscreen",1);PlayerPrefs.Save();}
+            FillRounded(new Rect(Mathf.Lerp(WindowOption.x,FullOption.x,displayModeSlide),WindowOption.y,12,WindowOption.height),Paper,6f);
 
             Text(new Rect(55,277,255,42),"Master Volume",27,Paper,true,TextAnchor.MiddleRight);
             var track=VolumeTrack;
@@ -729,14 +756,16 @@ namespace Eclipse
             if(SettingsOption(BindingsOption,"Customize controls")){controlsIndex=0;Go(Page.Controls);}
             bool creative=PrototypeRoom.CreativeMode;
             Text(new Rect(55,402,255,42),"Creative Mode",27,Paper,true,TextAnchor.MiddleRight);
-            if(SettingsOption(CreativeOffOption,"Off",!creative,"CreativeOff")&&creative)room.SetCreativeMode(false);
-            if(SettingsOption(CreativeOnOption,"On",creative,"CreativeOn")&&!creative)room.SetCreativeMode(true);
+            if(SettingsOption(CreativeOffOption,"Off",false,"CreativeOff")&&creative)room.SetCreativeMode(false);
+            if(SettingsOption(CreativeOnOption,"On",false,"CreativeOn")&&!creative)room.SetCreativeMode(true);
+            FillRounded(new Rect(Mathf.Lerp(CreativeOffOption.x,CreativeOnOption.x,creativeModeSlide),CreativeOffOption.y,12,CreativeOffOption.height),Paper,6f);
             bool musicOn=EclipseAudio.MusicEnabled;
             Text(new Rect(55,467,255,42),"Ambient Music",27,Paper,true,TextAnchor.MiddleRight);
-            if(SettingsOption(MusicOffOption,"Off",!musicOn,"MusicOff")&&musicOn)EclipseAudio.SetMusicEnabled(false);
-            if(SettingsOption(MusicOnOption,"On",musicOn,"MusicOn")&&!musicOn)EclipseAudio.SetMusicEnabled(true);
+            if(SettingsOption(MusicOffOption,"Off",false,"MusicOff")&&musicOn)EclipseAudio.SetMusicEnabled(false);
+            if(SettingsOption(MusicOnOption,"On",false,"MusicOn")&&!musicOn)EclipseAudio.SetMusicEnabled(true);
+            FillRounded(new Rect(Mathf.Lerp(MusicOffOption.x,MusicOnOption.x,musicModeSlide),MusicOffOption.y,12,MusicOffOption.height),Paper,6f);
             Text(new Rect(350,536,800,38),"Keyboard: Arrows / WASD + Enter   /   Gamepad: D-Pad + A / B",17,Paper,false);
-            if(controllerFocus&&settingsIndex==1)FillRounded(new Rect(track.x-9,track.y,4,track.height),HoverPink,2f);
+            if(controllerFocus)FillRounded(new Rect(track.x-11,settingsCursorY,4,36),HoverPink,2f);
         }
         void BeginCapture(int index,bool pad)
         {
@@ -753,8 +782,8 @@ namespace Eclipse
                 Text(new Rect(x,y,143,25),EclipseInput.ActionLabel(a),14,Paper);
                 if(QuietButton(new Rect(x+145,y,126,25),captureIndex==i&&!capturePad?"PRESS KEY":EclipseInput.KeyLabel(a)))BeginCapture(i,false);
                 if(QuietButton(new Rect(x+276,y,181,25),captureIndex==i&&capturePad?"PRESS BUTTON":EclipseInput.PadLabel(a)))BeginCapture(i,true);
-                if(controllerFocus&&controlsIndex==i)Fill(new Rect(x-7,y,4,25),Salmon);
             }
+            if(controllerFocus)FillRounded(new Rect(controlsCursorPos.x,controlsCursorPos.y,4,25),Salmon,2f);
             string hint=captureIndex>=0?"PRESS A NEW INPUT / ESC CANCEL":bindingNoticeTime>0?bindingNotice:"Click to change / Tab + Enter: keyboard / D-pad + A: gamepad";
             Text(new Rect(185,582,960,30),hint,16,Paper,false);
             Text(new Rect(185,608,960,22),"Duplicate bindings swap / Auto-save / Gamepad Y: reset defaults.",13,Paper,false);
@@ -768,7 +797,7 @@ namespace Eclipse
             float slide=Mathf.SmoothStep(0,1,selection);
             var a=new Rect(r.x,r.y,half,r.height);
             var b=new Rect(r.x+half,r.y,half,r.height);
-            Fill(new Rect(r.x+half*slide+12,r.y+8,6,r.height-16),Paper);
+            FillRounded(new Rect(r.x+half*slide+12,r.y+8,6,r.height-16),Paper,3f);
             Color muted=new Color(Paper.r,Paper.g,Paper.b,.67f);
             Text(a,left,22,Color.Lerp(Paper,muted,slide),true,TextAnchor.MiddleCenter);
             Text(b,right,22,Color.Lerp(muted,Paper,slide),true,TextAnchor.MiddleCenter);
@@ -779,8 +808,10 @@ namespace Eclipse
         bool QuietButton(Rect r,string label,bool enabled=true)
         {
             bool hover=enabled&&wipe<0&&r.Contains(Event.current.mousePosition);
-            Fill(r,new Color(.8f,.65f,.85f,hover?.14f:.06f));
-            Fill(new Rect(r.x,r.yMax-2,r.width,2),hover?Salmon:new Color(1,.8f,.85f,.25f));
+            float rad=Mathf.Min(10f,r.height*.35f);
+            FillRounded(r,new Color(.8f,.65f,.85f,hover?.16f:.07f),rad);
+            float barPad=Mathf.Min(14f,r.width*.18f);
+            FillRounded(new Rect(r.x+barPad,r.yMax-3,r.width-barPad*2f,3),hover?Salmon:new Color(1,.8f,.85f,.25f),1.5f);
             Text(r,label,20,enabled?Paper:new Color(Paper.r,Paper.g,Paper.b,.35f),true,TextAnchor.MiddleCenter);
             return enabled&&wipe<0&&Hit(r);
         }
@@ -810,8 +841,8 @@ namespace Eclipse
                 var icon=(WorldIcon)index;
                 bool known=EclipseFieldNotes.Known(icon);
                 var card=new Rect(235+(i%2)*405,235+(i/2)*165,395,150);
-                Fill(card,new Color(.07f,.09f,.16f,.9f));
-                Fill(new Rect(card.x,card.y,card.width,1),new Color(1,.8f,.85f,.35f));
+                FillRounded(card,new Color(.07f,.09f,.16f,.9f),12f);
+                FillRounded(new Rect(card.x+14,card.y,card.width-28,2),new Color(1,.8f,.85f,.35f),1f);
                 if(!known)
                 {
                     Text(card,"UNDISCOVERED",18,new Color(.65f,.66f,.74f),true,TextAnchor.MiddleCenter);
@@ -835,14 +866,17 @@ namespace Eclipse
         }
         void Characters()
         {
+            var slideRect=new Rect(Mathf.Lerp(245f,655f,heroSelectSlide),207,380,322);
+            var slideColor=Color.Lerp(Salmon,new Color(1f,.82f,.3f),heroSelectSlide);
+            FillRounded(new Rect(slideRect.x-4,slideRect.y-4,slideRect.width+8,slideRect.height+8),slideColor,14f);
             for(int i=0;i<2;i++)
             {
                 var hero=(EclipseHero)i;
                 var rect=new Rect(245+i*410,207,380,322);
                 bool selected=chosenHero==hero;
-                Fill(new Rect(rect.x-2,rect.y-2,rect.width+4,rect.height+4),selected?Salmon:Paper*.38f);
-                Fill(rect,Navy);
-                Image(new Rect(rect.x,rect.y,rect.width,230),i==0?Gallery("MenuPoster"):lilySelectionPoster?lilySelectionPoster:Gallery("LilyArtwork"),ScaleMode.ScaleAndCrop);
+                if(!selected)FillRounded(new Rect(rect.x-2,rect.y-2,rect.width+4,rect.height+4),Paper*.32f,13f);
+                FillRounded(rect,Navy,11f);
+                Image(new Rect(rect.x+4,rect.y+4,rect.width-8,224),i==0?(noaSelectionPoster?noaSelectionPoster:Gallery("MenuPoster")):(lilySelectionPoster?lilySelectionPoster:Gallery("LilyArtwork")),ScaleMode.ScaleAndCrop);
                 Text(new Rect(rect.x+12,rect.y+231,rect.width-24,34),hero.ToString().ToUpperInvariant(),26,Paper,true,TextAnchor.MiddleCenter);
                 Text(new Rect(rect.x+12,rect.y+266,rect.width-24,25),i==0?"CRIMSON ECLIPSE / Burst damage":"SOLAR BLOOM / Damage + ward",16,i==0?Salmon:new Color(1f,.82f,.3f),true,TextAnchor.MiddleCenter);
                 Text(new Rect(rect.x+12,rect.y+291,rect.width-24,25),"30% energy / "+(i==0?"12s":"15s")+" cooldown",14,Paper,false,TextAnchor.MiddleCenter);
@@ -873,11 +907,13 @@ namespace Eclipse
             if(tab==1){FieldNotes();return;}
             int pages=Mathf.Max(1,Mathf.CeilToInt(ArtKeys.Length/6f));
             galleryPage=Mathf.Clamp(galleryPage,0,pages-1);
+            if(controllerFocus)FillRounded(new Rect(galleryCursorPos.x-4,galleryCursorPos.y-4,328,188),Paper,12f);
             for(int i=0;i<6;i++)
             {
                 int index=galleryPage*6+i;var r=new Rect(108+(i%3)*372,210+(i/3)*230,320,180);
                 bool hover=index<ArtKeys.Length&&wipe<0&&(controllerFocus?gallerySlot==i:r.Contains(Event.current.mousePosition));
-                Fill(new Rect(r.x-2,r.y-2,r.width+4,r.height+4),hover?Paper:new Color(1,1,1,.34f));Fill(r,Navy);
+                if(!controllerFocus||gallerySlot!=i)FillRounded(new Rect(r.x-2,r.y-2,r.width+4,r.height+4),hover?Paper:new Color(1,1,1,.34f),11f);
+                FillRounded(r,Navy,9f);
                 if(index<ArtKeys.Length)
                 {
                     Image(r,Gallery(ArtKeys[index]),ScaleMode.ScaleToFit);
