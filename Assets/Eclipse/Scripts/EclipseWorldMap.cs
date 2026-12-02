@@ -645,7 +645,7 @@ namespace Eclipse
             {
                 Id = 4,
                 Name = "Silent Spire",
-                Objective = "Scale the moonlit tower and claim the Eclipse Scythe",
+                Objective = "Scale the moonlit tower and vanquish the Spire Sovereign",
                 Biome = BiomeKind.SilentSpire,
                 Palette = PaletteFor(BiomeKind.SilentSpire),
                 Bounds = new Rect(-17f, -4f, 36f, 36f),
@@ -667,8 +667,8 @@ namespace Eclipse
                     new BoxDef(-10.0f, 14.2f, 5.5f, 0.9f, true, "Archive Tier 2W"),
                     new BoxDef(11.0f, 18.0f, 5.5f, 0.9f, true, "Archive Tier 2E"),
                     new BoxDef(-7.5f, 21.2f, 5.5f, 0.9f, true, "Bell Gallery W"),
-                    // Summit Sanctum
-                    new BoxDef(1.0f, 24.0f, 10.5f, 1.1f, true, "Eclipse Summit"),
+                    // Summit Sanctum (widened for the Spire Sovereign boss arena)
+                    new BoxDef(1.0f, 24.0f, 14.5f, 1.1f, true, "Eclipse Summit"),
                 },
                 Hazards = new[]
                 {
@@ -725,6 +725,7 @@ namespace Eclipse
                     new EnemySpawnDef(-8.5f, 4.45f, -11.0f, -6.0f, 17), // Eclipse Phantom
                     new EnemySpawnDef(9.0f, 7.65f, 6.2f, 11.8f, 13),  // Bell Keeper
                     new EnemySpawnDef(11.0f, 18.45f, 8.6f, 13.4f, 12), // Crimson Moth
+                    new EnemySpawnDef(4.2f, 24.55f, -5.2f, 7.2f, 18), // THE SPIRE SOVEREIGN (Final Boss)
                 },
                 Pickups = new[]
                 {
@@ -762,7 +763,7 @@ namespace Eclipse
             {
                 Id = 5,
                 Name = "Haven Village",
-                Objective = "Rest at the lantern shrine and travel between shortcuts",
+                Objective = "Rest at the shrine, upgrade with Stars, or Fast Travel [M]",
                 Biome = BiomeKind.HavenVillage,
                 Palette = PaletteFor(BiomeKind.HavenVillage),
                 Bounds = new Rect(-19f, -5f, 38f, 19f),

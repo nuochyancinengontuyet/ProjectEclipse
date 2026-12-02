@@ -11,12 +11,26 @@ namespace Eclipse
     public sealed class EclipseCombat : MonoBehaviour
     {
         public void RestAtShrine(){Health=MaxHealth;}
-        public const int MaxHealth=10;
+        public const int BaseMaxHealth=10;
+        public int VitalityLevel {get;private set;}
+        public int FocusLevel {get;private set;}
+        public int EdgeLevel {get;private set;}
+        public int MaxHealth=>BaseMaxHealth+VitalityLevel*2;
+        public int BonusDamage=>EdgeLevel;
         public const int MaxEnergy=100;
         public const int BindCost=50;
         public const int BindHealAmount=3;
         const float BindDuration=0.65f;
-        public int Health { get; private set; }=MaxHealth;
+        public int Health { get; private set; }=BaseMaxHealth;
+        public void SetUpgrades(int vitality,int focus,int edge,bool healDelta=false)
+        {
+            int prevMax=MaxHealth;
+            VitalityLevel=Mathf.Clamp(vitality,0,3);
+            FocusLevel=Mathf.Clamp(focus,0,2);
+            EdgeLevel=Mathf.Clamp(edge,0,2);
+            if(healDelta&&MaxHealth>prevMax)Health=Mathf.Min(MaxHealth,Health+(MaxHealth-prevMax));
+            Health=Mathf.Clamp(Health,1,MaxHealth);
+        }
         public bool HasKnife { get; private set; }
         public bool HasStar { get; private set; }
         public bool HasAxe {get;private set;}
@@ -30,7 +44,11 @@ namespace Eclipse
         public static bool IsMelee(EclipseWeapon w)=>w==EclipseWeapon.Knife||w==EclipseWeapon.Axe||w==EclipseWeapon.Scythe;
         public static int ComboCount(EclipseWeapon w)=>w==EclipseWeapon.Scythe?5:w==EclipseWeapon.Axe||w==EclipseWeapon.Bow?3:4;
         public static string WeaponName(EclipseWeapon w)=>w==EclipseWeapon.Knife?"Sword":w==EclipseWeapon.Star?"Throwing star":w.ToString();
-        public void GainEnergy(int amount){EclipseEnergy=Mathf.Clamp(EclipseEnergy+amount,0,100);}
+        public void GainEnergy(int amount)
+        {
+            int scaled=amount>0?Mathf.RoundToInt(amount*(1f+FocusLevel*.25f)):amount;
+            EclipseEnergy=Mathf.Clamp(EclipseEnergy+scaled,0,MaxEnergy);
+        }
         public EclipseWeapon Weapon { get; private set; }
         public bool Hurt => invulnerability>.55f;
         public int DamageSequence { get; private set; }

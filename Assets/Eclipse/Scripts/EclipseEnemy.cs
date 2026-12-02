@@ -7,6 +7,7 @@ namespace Eclipse
         public int Health { get; private set; }=3;
         public bool Alive=>Health>0;
         public bool IsBoss {get;private set;}
+        public bool IsFinalBoss {get;private set;}
         public int MaxHealth {get;private set;}=3;
         public bool Enraged=>IsBoss&&Health<=MaxHealth/2;
         public bool Defeated=>Health<=0;
@@ -163,7 +164,7 @@ namespace Eclipse
         }
         public void Setup(EclipseCombat owner,float left,float right,int variant=0,string id=null)
         {
-            combat=owner;this.variant=variant;arena=GetComponentInParent<EclipseArena>();spawnId=id;if(variant==13&&arena)summons=arena.SummonsUsed(id);minX=left;maxX=right;home=transform.position;IsBoss=variant==2;MaxHealth=IsBoss?18:variant==1?5:variant==4?4:variant==5?4:variant==6?6:variant==7?3:3;if(NewCreature)MaxHealth=new[]{3,4,3,6,3,4,4,3,6,4}[variant-8];Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
+            combat=owner;this.variant=variant;arena=GetComponentInParent<EclipseArena>();spawnId=id;if(variant==13&&arena)summons=arena.SummonsUsed(id);minX=left;maxX=right;home=transform.position;IsFinalBoss=variant==18;IsBoss=variant==2||IsFinalBoss;MaxHealth=IsFinalBoss?26:IsBoss?18:variant==1?5:variant==4?4:variant==5?4:variant==6?6:variant==7?3:3;if(NewCreature)MaxHealth=new[]{3,4,3,6,3,4,4,3,6,4}[variant-8];Health=MaxHealth;bars=new SpriteRenderer[MaxHealth];
             gameObject.layer=2;
             var collider=gameObject.AddComponent<BoxCollider2D>();collider.size=IsBoss?new Vector2(1.55f,1.26f):new Vector2(.88f,.72f);
             if(NewCreature)
@@ -177,8 +178,9 @@ namespace Eclipse
             body=gameObject.AddComponent<Rigidbody2D>();body.gravityScale=Flying||Spectral?0:3;body.freezeRotation=true;
             body.collisionDetectionMode=CollisionDetectionMode2D.Continuous;body.interpolation=RigidbodyInterpolation2D.Interpolate;
             var sprite=new GameObject("Masked forest spirit");sprite.transform.SetParent(transform,false);
-            sprite.transform.localPosition=new Vector3(0,-collider.size.y*.5f,0);float scale=IsBoss?2.65f:Shielded?1.75f:Hopper?1.20f:1.48f;sprite.transform.localScale=new Vector3(scale,scale,1);
+            sprite.transform.localPosition=new Vector3(0,-collider.size.y*.5f,0);float scale=IsFinalBoss?2.95f:IsBoss?2.65f:Shielded?1.75f:Hopper?1.20f:1.48f;sprite.transform.localScale=new Vector3(scale,scale,1);
             visual=sprite.AddComponent<SpriteRenderer>();visual.sprite=owner.EnemyIdle;visual.sortingOrder=7;
+            if(IsFinalBoss)visual.color=new Color(.90f,.68f,1f,1f);
             if(owner.Material)visual.sharedMaterial=owner.Material;
             if(Flying){visual.transform.localPosition=Vector3.zero;visual.transform.localScale=new Vector3(1.4f,1.4f,1);visual.sprite=arena.CrowFrame(0);}
             if(NewCreature)
@@ -427,15 +429,18 @@ namespace Eclipse
             {
                 flash=.12f;combat.EnemyHitSound();combat.DungeonNotice("SHIELD / Heavy attack or strike from behind");return false;
             }
-            bool wasEnraged=Enraged;Health=Mathf.Max(0,Health-damage);for(int i=0;i<MaxHealth;i++)bars[i].enabled=i<Health;
-            combat.Impact(damage>1 ? .9f:.45f);
-            if(IsBoss&&!wasEnraged&&Enraged&&Alive)combat.DungeonNotice("THE WARDEN AWAKENS / PHASE II");
+            bool wasEnraged=Enraged;
+            int totalDamage=damage+(combat?combat.BonusDamage:0);
+            Health=Mathf.Max(0,Health-totalDamage);for(int i=0;i<MaxHealth;i++)bars[i].enabled=i<Health;
+            combat.Impact(totalDamage>1 ? .9f:.45f);
+            string bossLabel=IsFinalBoss?"THE SPIRE SOVEREIGN":"THE WARDEN";
+            if(IsBoss&&!wasEnraged&&Enraged&&Alive)combat.DungeonNotice(bossLabel+" AWAKENS / PHASE II");
             if(NewCreature)Cue();else combat.EnemyHitSound();
-            if(Health==0){if(arena&&!IsBoss)arena.RecordDefeat(spawnId);body.simulated=false;if(IsBoss){combat.DungeonNotice("WARDEN DEFEATED");visual.enabled=false;foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())renderer.enabled=false;GetComponent<BoxCollider2D>().enabled=false;}else if(NewCreature){creatureBox.enabled=false;Mirage(false);foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())if(renderer!=visual)renderer.enabled=false;Destroy(gameObject,.34f);}else Destroy(gameObject);return true;}
+            if(Health==0){if(arena&&!IsBoss)arena.RecordDefeat(spawnId);body.simulated=false;if(IsBoss){combat.DungeonNotice(bossLabel+" DEFEATED");visual.enabled=false;foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())renderer.enabled=false;GetComponent<BoxCollider2D>().enabled=false;}else if(NewCreature){creatureBox.enabled=false;Mirage(false);foreach(var renderer in GetComponentsInChildren<SpriteRenderer>())if(renderer!=visual)renderer.enabled=false;Destroy(gameObject,.34f);}else Destroy(gameObject);return true;}
             if(IsBoss)
             {
                 flash=.15f;
-                if(!Staggered){poise+=damage+staggerBonus;poiseDelay=2.5f;if(poise>=7f){poise=0;stagger=2.2f;attacking=lunging=false;slam=0;marker.enabled=false;recovery=.5f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);combat.DungeonNotice("WARDEN STAGGERED");}}
+                if(!Staggered){poise+=totalDamage+staggerBonus;poiseDelay=2.5f;if(poise>=7f){poise=0;stagger=2.2f;attacking=lunging=false;slam=0;marker.enabled=false;recovery=.5f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);combat.DungeonNotice(bossLabel+" STAGGERED");}}
                 return true;
             }
             if(NewCreature){if(variant==10)Mirage(false);if(variant==15)body.gravityScale=3;if(variant!=16)BeginPhase(0,.55f);else if(phase!=2)BeginPhase(0,.55f);}

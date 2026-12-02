@@ -19,13 +19,18 @@ namespace Eclipse
         EclipseIllustratedLevel level;
         EclipseArena arena;
         RoomData currentRoom;
-        bool wardenCleared, memoryClaimed, memoryRevealed, archiveClaimed;
+        bool wardenCleared, sovereignCleared, memoryClaimed, memoryRevealed, archiveClaimed;
         float lanternTime, lanternCooldown, lockNoticeCooldown;
         GameObject roomRoot;
         readonly HashSet<string> clearedEnemies = new HashSet<string>();
         const string EnemySaveKey = "Eclipse.ClearedEnemies";
         int visitedRoomsMask = 1;
-        bool mapOpen;
+        bool mapOpen, shopOpen, victoryOpen;
+        int vitalityLevel, focusLevel, edgeLevel;
+        static readonly Vector2 StarAltarPos = new Vector2(-4.2f, 0f);
+        static readonly int[] VitalityCosts = { 2, 3, 4 };
+        static readonly int[] FocusCosts = { 2, 3 };
+        static readonly int[] EdgeCosts = { 3, 5 };
         bool villageShortcut, vaultBroken;
         int roomNumber = 1, pendingRoom;
         int furthestRoom = 1;
@@ -48,21 +53,26 @@ namespace Eclipse
             if (!combat || !player) return;
             if (enabled)
             {
+                combat.SetUpgrades(3, 2, 2, true);
                 combat.RestoreInventory(true, true, combat.Weapon == EclipseWeapon.None ? EclipseWeapon.Knife : combat.Weapon,
-                    EclipseCombat.MaxHealth, true, true, true, EclipseCombat.MaxEnergy);
+                    combat.MaxHealth, true, true, true, EclipseCombat.MaxEnergy);
                 visitedRoomsMask = 0b11111;
                 CharacterStars = Mathf.Max(CharacterStars, 20);
             }
             else
             {
                 bool hasSave = PlayerPrefs.GetInt("Eclipse.Save", 0) == 1;
+                vitalityLevel = hasSave ? PlayerPrefs.GetInt("Eclipse.Vitality", 0) : 0;
+                focusLevel = hasSave ? PlayerPrefs.GetInt("Eclipse.Focus", 0) : 0;
+                edgeLevel = hasSave ? PlayerPrefs.GetInt("Eclipse.Edge", 0) : 0;
+                combat.SetUpgrades(vitalityLevel, focusLevel, edgeLevel);
                 visitedRoomsMask = hasSave ? Mathf.Max(1, PlayerPrefs.GetInt("Eclipse.VisitedRooms", 1)) : (1 << (roomNumber - 1));
                 CharacterStars = hasSave ? Mathf.Max(0, PlayerPrefs.GetInt("Eclipse.CharacterStars", 0)) : 0;
                 combat.RestoreInventory(
                     hasSave && PlayerPrefs.GetInt("Eclipse.Knife", 0) == 1,
                     hasSave && PlayerPrefs.GetInt("Eclipse.Star", 0) == 1,
                     hasSave ? (EclipseWeapon)PlayerPrefs.GetInt("Eclipse.Weapon", 0) : EclipseWeapon.None,
-                    hasSave ? PlayerPrefs.GetInt("Eclipse.Health", EclipseCombat.MaxHealth) : EclipseCombat.MaxHealth,
+                    hasSave ? PlayerPrefs.GetInt("Eclipse.Health", combat.MaxHealth) : combat.MaxHealth,
                     hasSave && PlayerPrefs.GetInt("Eclipse.Axe", 0) == 1,
                     hasSave && PlayerPrefs.GetInt("Eclipse.Bow", 0) == 1,
                     hasSave && PlayerPrefs.GetInt("Eclipse.Scythe", 0) == 1,
@@ -189,12 +199,15 @@ namespace Eclipse
             UpdateAudioMood();
         }
 
+        bool InBossEncounter => arena && arena.BossHealth > 0 && player
+            && ((roomNumber == 2 && player.transform.position.x > 8f)
+                || (roomNumber == 4 && player.transform.position.y > 21f));
+
         void UpdateAudioMood()
         {
             if (!EclipseAudio.Instance) return;
             if (menu && menu.Visible) { EclipseAudio.Instance.SetMood(EclipseMood.Menu); return; }
-            if (roomNumber == 2 && arena && arena.BossHealth > 0 && player && player.transform.position.x > 8f)
-            { EclipseAudio.Instance.SetMood(EclipseMood.Boss); return; }
+            if (InBossEncounter) { EclipseAudio.Instance.SetMood(EclipseMood.Boss); return; }
             var biome = currentRoom != null ? currentRoom.Biome : BiomeKind.CrimsonHollows;
             EclipseAudio.Instance.SetMood(
                 biome == BiomeKind.BellSanctum ? EclipseMood.BellSanctum :
@@ -211,7 +224,7 @@ namespace Eclipse
             if (combat) combat.ClearHitStop();
             player.enabled = !paused;
             Time.timeScale = paused ? 0 : 1;
-            if (paused) mapOpen = false;
+            if (paused) { mapOpen = false; shopOpen = false; victoryOpen = false; }
         }
 
         public void SaveProgress()
@@ -233,6 +246,10 @@ namespace Eclipse
             PlayerPrefs.SetInt("Eclipse.SecretClaimed", secretClaimedMask);
             PlayerPrefs.SetInt("Eclipse.CharacterStars", CharacterStars);
             PlayerPrefs.SetInt("Eclipse.WardenCleared", wardenCleared ? 1 : 0);
+            PlayerPrefs.SetInt("Eclipse.SovereignCleared", sovereignCleared ? 1 : 0);
+            PlayerPrefs.SetInt("Eclipse.Vitality", vitalityLevel);
+            PlayerPrefs.SetInt("Eclipse.Focus", focusLevel);
+            PlayerPrefs.SetInt("Eclipse.Edge", edgeLevel);
             PlayerPrefs.SetInt("Eclipse.MemoryClaimed", memoryClaimed ? 1 : 0);
             PlayerPrefs.SetInt("Eclipse.ArchiveClaimed", archiveClaimed ? 1 : 0);
             PlayerPrefs.SetInt("Eclipse.Knife", combat.HasKnife ? 1 : 0);
@@ -251,6 +268,8 @@ namespace Eclipse
             bool creative = CreativeMode;
             LoadEnemyProgress(resume);
             mapOpen = false;
+            shopOpen = false;
+            victoryOpen = false;
             SetHero(resume ? (EclipseHero)Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Hero", 0), 0, 1) : chosen);
             int number = resume ? EclipseWorldMap.NormalizeRoom(PlayerPrefs.GetInt("Eclipse.Room", 1)) : 1;
             villageShortcut = resume && PlayerPrefs.GetInt("Eclipse.VillageShortcut") == 1;
@@ -264,6 +283,11 @@ namespace Eclipse
             secretOpenedMask |= secretClaimedMask;
             CharacterStars = creative ? Mathf.Max(20, resume ? PlayerPrefs.GetInt("Eclipse.CharacterStars", 0) : 0) : (resume ? Mathf.Max(0, PlayerPrefs.GetInt("Eclipse.CharacterStars", 0)) : 0);
             wardenCleared = resume && PlayerPrefs.GetInt("Eclipse.WardenCleared", 0) == 1;
+            sovereignCleared = resume && PlayerPrefs.GetInt("Eclipse.SovereignCleared", 0) == 1;
+            vitalityLevel = resume ? PlayerPrefs.GetInt("Eclipse.Vitality", 0) : 0;
+            focusLevel = resume ? PlayerPrefs.GetInt("Eclipse.Focus", 0) : 0;
+            edgeLevel = resume ? PlayerPrefs.GetInt("Eclipse.Edge", 0) : 0;
+            combat.SetUpgrades(creative ? 3 : vitalityLevel, creative ? 2 : focusLevel, creative ? 2 : edgeLevel);
             memoryClaimed = resume && PlayerPrefs.GetInt("Eclipse.MemoryClaimed", 0) == 1;
             archiveClaimed = resume && PlayerPrefs.GetInt("Eclipse.ArchiveClaimed", 0) == 1;
             lanternTime = lanternCooldown = 0;
@@ -273,7 +297,7 @@ namespace Eclipse
                 creative || (resume && PlayerPrefs.GetInt("Eclipse.Knife", 0) == 1),
                 creative || (resume && PlayerPrefs.GetInt("Eclipse.Star", 0) == 1),
                 startWeapon,
-                creative ? EclipseCombat.MaxHealth : (resume ? PlayerPrefs.GetInt("Eclipse.Health", EclipseCombat.MaxHealth) : EclipseCombat.MaxHealth),
+                creative ? combat.MaxHealth : (resume ? PlayerPrefs.GetInt("Eclipse.Health", combat.MaxHealth) : combat.MaxHealth),
                 creative || (resume && PlayerPrefs.GetInt("Eclipse.Axe", 0) == 1),
                 creative || (resume && PlayerPrefs.GetInt("Eclipse.Bow", 0) == 1),
                 creative || (resume && PlayerPrefs.GetInt("Eclipse.Scythe", 0) == 1),
@@ -310,6 +334,14 @@ namespace Eclipse
             if (vaultBroken && roomNumber == 3) level.RemoveCrackedWall();
             level.ConfigureChests(roomNumber, chestOpened, chestStarClaimed, secretOpenedMask, secretClaimedMask);
             if (combat) BuildArena();
+            if (roomNumber == 5)
+            {
+                var pedestal = Shape("Star Reliquary Base", StarAltarPos + new Vector2(0f, .45f), new Vector2(1.05f, .90f), new Color(.14f, .10f, .20f, .95f), 2);
+                pedestal.transform.SetParent(roomRoot.transform, true);
+                var crystal = Shape("Star Reliquary Gem", StarAltarPos + new Vector2(0f, 1.25f), new Vector2(.38f, .38f), new Color(1f, .84f, .36f, .95f), 3);
+                crystal.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
+                crystal.transform.SetParent(roomRoot.transform, true);
+            }
             RefreshTraversal();
         }
 
@@ -328,7 +360,8 @@ namespace Eclipse
         void BuildArena()
         {
             arena = roomRoot.AddComponent<EclipseArena>();
-            arena.Build(combat, roomNumber, wardenCleared, this);
+            bool roomBossCleared = roomNumber == 4 ? sovereignCleared : wardenCleared;
+            arena.Build(combat, roomNumber, roomBossCleared, this);
             combat.SetArena(arena);
         }
 
@@ -377,11 +410,49 @@ namespace Eclipse
             jumpFlash = Mathf.Max(0, jumpFlash - dt);
             if (lastAirJump != player.AirJumpSequence) { lastAirJump = player.AirJumpSequence; jumpFlash = .28f; }
 
+            // Handle Victory overlay dismissal
+            if (victoryOpen)
+            {
+                var kbv = Keyboard.current;
+                if (kbv != null && (kbv.enterKey.wasPressedThisFrame || kbv.spaceKey.wasPressedThisFrame || kbv.escapeKey.wasPressedThisFrame))
+                    victoryOpen = false;
+                return;
+            }
+
+            // Handle Haven Village Star Reliquary modal
+            if (shopOpen)
+            {
+                var kbs = Keyboard.current;
+                if (kbs != null)
+                {
+                    if (kbs.escapeKey.wasPressedThisFrame || EclipseInput.Pressed(EclipseAction.Interact) || EclipseInput.Pressed(EclipseAction.Map))
+                    { shopOpen = false; return; }
+                    if (kbs.digit1Key.wasPressedThisFrame) TryPurchaseUpgrade(0);
+                    else if (kbs.digit2Key.wasPressedThisFrame) TryPurchaseUpgrade(1);
+                    else if (kbs.digit3Key.wasPressedThisFrame) TryPurchaseUpgrade(2);
+                }
+                return;
+            }
+
             // Toggle Silksong-style In-Game World Map via configurable EclipseInput action (M / Tab / Gamepad).
             if (!transitioning && EclipseInput.Pressed(EclipseAction.Map))
             {
                 mapOpen = !mapOpen;
                 EclipseAudio.PlayMap(mapOpen);
+            }
+
+            // Fast Travel shortcuts [1..5] while World Map is open
+            if (mapOpen && !transitioning)
+            {
+                var kbm = Keyboard.current;
+                if (kbm != null)
+                {
+                    if (kbm.digit1Key.wasPressedThisFrame) TryFastTravel(1);
+                    else if (kbm.digit2Key.wasPressedThisFrame) TryFastTravel(2);
+                    else if (kbm.digit3Key.wasPressedThisFrame) TryFastTravel(3);
+                    else if (kbm.digit4Key.wasPressedThisFrame) TryFastTravel(4);
+                    else if (kbm.digit5Key.wasPressedThisFrame) TryFastTravel(5);
+                }
             }
 
             if (transitioning)
@@ -443,13 +514,25 @@ namespace Eclipse
             }
 
             if (archiveClaimed && !combat.HasScythe) { combat.Collect(EclipseWeapon.Scythe); SaveProgress(); }
-            if (arena && arena.BossDefeated && !wardenCleared)
+            if (arena && arena.BossDefeated)
             {
-                wardenCleared = true;
-                CharacterStars++;
-                RefreshTraversal();
-                SaveProgress();
-                Notify("WARDEN DEFEATED / AQUEDUCT UNSEALED");
+                if (roomNumber == 2 && !wardenCleared)
+                {
+                    wardenCleared = true;
+                    CharacterStars += 3;
+                    RefreshTraversal();
+                    SaveProgress();
+                    EclipseAudio.PlayShrine();
+                    Notify("WARDEN DEFEATED / AQUEDUCT UNSEALED / +3 STARS");
+                }
+                else if (roomNumber == 4 && !sovereignCleared)
+                {
+                    sovereignCleared = true;
+                    CharacterStars += 5;
+                    SaveProgress();
+                    EclipseAudio.PlayShrine();
+                    victoryOpen = true;
+                }
             }
 
             lanternTime = Mathf.Max(0, lanternTime - Time.deltaTime);
@@ -504,6 +587,15 @@ namespace Eclipse
                 if (locked != null) { Notify(locked); return; }
                 if (roomNumber == 3 && doorExit.TargetRoom == 5) villageShortcut = true;
                 BeginTransition(doorExit);
+                return;
+            }
+
+            // Open Star Reliquary Upgrade Altar in Haven Village
+            if (roomNumber == 5 && NearWorld(StarAltarPos, 1.8f, 2.0f))
+            {
+                shopOpen = true;
+                mapOpen = false;
+                EclipseAudio.PlayMap(true);
                 return;
             }
 
@@ -577,6 +669,75 @@ namespace Eclipse
             Notify("CHARACTER STARS +" + stars + (energy > 0 ? " / ENERGY +" + energy : ""));
         }
 
+        void TryPurchaseUpgrade(int slot)
+        {
+            if (CreativeMode) { Notify("CREATIVE MODE / All upgrades already at MAX."); return; }
+            if (slot == 0)
+            {
+                if (vitalityLevel >= VitalityCosts.Length) { Notify("VITALITY VESSEL ALREADY MAXED"); return; }
+                int cost = VitalityCosts[vitalityLevel];
+                if (CharacterStars < cost) { Notify("NEED " + cost + " CHARACTER STARS"); return; }
+                CharacterStars -= cost;
+                vitalityLevel++;
+                combat.SetUpgrades(vitalityLevel, focusLevel, edgeLevel, true);
+                EclipseAudio.PlayChest();
+                SaveProgress();
+                Notify("VITALITY VESSEL LV." + vitalityLevel + " / MAX HP " + combat.MaxHealth);
+            }
+            else if (slot == 1)
+            {
+                if (focusLevel >= FocusCosts.Length) { Notify("ECLIPSE FOCUS ALREADY MAXED"); return; }
+                int cost = FocusCosts[focusLevel];
+                if (CharacterStars < cost) { Notify("NEED " + cost + " CHARACTER STARS"); return; }
+                CharacterStars -= cost;
+                focusLevel++;
+                combat.SetUpgrades(vitalityLevel, focusLevel, edgeLevel);
+                EclipseAudio.PlayChest();
+                SaveProgress();
+                Notify("ECLIPSE FOCUS LV." + focusLevel + " / +" + (focusLevel * 25) + "% ENERGY GAIN");
+            }
+            else if (slot == 2)
+            {
+                if (edgeLevel >= EdgeCosts.Length) { Notify("CRIMSON EDGE ALREADY MAXED"); return; }
+                int cost = EdgeCosts[edgeLevel];
+                if (CharacterStars < cost) { Notify("NEED " + cost + " CHARACTER STARS"); return; }
+                CharacterStars -= cost;
+                edgeLevel++;
+                combat.SetUpgrades(vitalityLevel, focusLevel, edgeLevel);
+                EclipseAudio.PlayChest();
+                SaveProgress();
+                Notify("CRIMSON EDGE LV." + edgeLevel + " / +" + edgeLevel + " WEAPON DAMAGE");
+            }
+        }
+
+        void TryFastTravel(int targetRoom)
+        {
+            if (transitioning || targetRoom < 1 || targetRoom > EclipseWorldMap.RoomCount) return;
+            bool visited = CreativeMode || (visitedRoomsMask & (1 << (targetRoom - 1))) != 0;
+            if (!visited) { Notify("DISCOVER THIS BIOME BEFORE FAST TRAVELING"); return; }
+            var dest = EclipseWorldMap.Get(targetRoom);
+            if (!dest.ShrinePos.HasValue) return;
+            mapOpen = false;
+            checkpointRoom = targetRoom;
+            combat.RestAtShrine();
+            EclipseAudio.PlayShrine();
+            if (targetRoom == roomNumber)
+            {
+                player.SetCheckpoint(dest.ShrinePos.Value + Vector2.up * EclipsePlayer.SpawnLift);
+                level.LightCheckpoint();
+                SaveProgress();
+                Notify("RETURNED TO " + dest.Name.ToUpperInvariant() + " SHRINE");
+                return;
+            }
+            BeginTransition(new ExitDef
+            {
+                TargetRoom = targetRoom,
+                ArrivalPosition = dest.ShrinePos.Value,
+                ArrivalFacing = 1f,
+                Label = dest.Name
+            });
+        }
+
         void BeginTransition(ExitDef exit)
         {
             if (transitioning) return;
@@ -644,27 +805,34 @@ namespace Eclipse
                     ui.Image(new Rect((pa.x + pb.x) * .5f - 1.5f, minP.y, 3f, dy), white, new Color(.75f, .62f, .82f, .45f), ScaleMode.StretchToFill);
             }
 
+            bool mouseClicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+            Vector2 clickGui = mouseClicked
+                ? new Vector2(Mouse.current.position.ReadValue().x, Screen.height - Mouse.current.position.ReadValue().y)
+                : new Vector2(-1000f, -1000f);
+
             // Room nodes
             for (int r = 1; r <= EclipseWorldMap.RoomCount; r++)
             {
                 var data = EclipseWorldMap.Get(r);
-                bool visited = (visitedRoomsMask & (1 << (r - 1))) != 0;
+                bool visited = CreativeMode || (visitedRoomsMask & (1 << (r - 1))) != 0;
                 bool current = r == roomNumber;
-                float nw = 128f * hudScale, nh = 50f * hudScale;
+                float nw = 132f * hudScale, nh = 52f * hudScale;
                 float nx = mx + data.MapNode.x * mw - nw * .5f;
                 float ny = my + data.MapNode.y * mh - nh * .5f;
+                Rect nodeRect = new Rect(nx, ny, nw, nh);
+                if (mouseClicked && visited && nodeRect.Contains(clickGui)) TryFastTravel(r);
                 Color fill = current ? new Color(.55f, .18f, .34f, .92f)
                            : visited ? new Color(.14f, .12f, .22f, .92f)
                            : new Color(.07f, .06f, .10f, .75f);
                 Color border = current ? new Color(1f, .82f, .88f, 1f) : visited ? Rose : new Color(.45f, .42f, .52f, .5f);
-                ui.Image(new Rect(nx, ny, nw, nh), white, fill, ScaleMode.StretchToFill);
+                ui.Image(nodeRect, white, fill, ScaleMode.StretchToFill);
                 ui.Image(new Rect(nx, ny, nw, 2), white, border, ScaleMode.StretchToFill);
                 ui.Image(new Rect(nx, ny + nh - 2, nw, 2), white, border, ScaleMode.StretchToFill);
                 ui.Image(new Rect(nx, ny, 2, nh), white, border, ScaleMode.StretchToFill);
                 ui.Image(new Rect(nx + nw - 2, ny, 2, nh), white, border, ScaleMode.StretchToFill);
 
-                string label = visited ? data.Name.ToUpperInvariant() : "???";
-                ui.Text(new Rect(nx + 4, ny + 4, nw - 8, nh - 14), label, 12 * hudScale, current ? Color.white : visited ? Rose : new Color(.55f, .55f, .65f), true, TextAnchor.MiddleCenter);
+                string label = visited ? "[" + r + "] " + data.Name.ToUpperInvariant() : "???";
+                ui.Text(new Rect(nx + 4, ny + 4, nw - 8, nh - 14), label, 11 * hudScale, current ? Color.white : visited ? Rose : new Color(.55f, .55f, .65f), true, TextAnchor.MiddleCenter);
 
                 // Shrine / Boss markers on visited rooms
                 if (visited && data.ShrinePos.HasValue)
@@ -673,7 +841,7 @@ namespace Eclipse
                     Color shrineCol = r == checkpointRoom ? new Color(1f, .88f, .35f, 1f) : new Color(.95f, .72f, .82f, .75f);
                     ui.Image(new Rect(nx + 6 * hudScale, ny + nh - dot - 5 * hudScale, dot, dot), white, shrineCol, ScaleMode.StretchToFill);
                 }
-                if (visited && r == 2 && !wardenCleared)
+                if (visited && ((r == 2 && !wardenCleared) || (r == 4 && !sovereignCleared)))
                 {
                     float dot = 6f * hudScale;
                     ui.Image(new Rect(nx + nw - dot - 6 * hudScale, ny + nh - dot - 5 * hudScale, dot, dot), white, new Color(1f, .20f, .28f, .95f), ScaleMode.StretchToFill);
@@ -691,7 +859,89 @@ namespace Eclipse
                 }
             }
 
-            ui.Text(new Rect(mx + 14, my + mh - 32, mw - 28, 22), "CURRENT: " + currentRoom.Name.ToUpperInvariant() + "   /   WHITE: YOU   GOLD: SHRINE   RED: BOSS", 11 * hudScale, new Color(1, 1, 1, .8f), false, TextAnchor.MiddleCenter);
+            ui.Text(new Rect(mx + 14, my + mh - 32, mw - 28, 22), "CLICK ROOM OR PRESS [1-5] TO FAST TRAVEL   /   GOLD: SHRINE   RED: BOSS", 11 * hudScale, new Color(1, 1, 1, .84f), false, TextAnchor.MiddleCenter);
+        }
+
+        void DrawStarShop(float hudScale)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var ui = EclipseCanvasUi.Hud;
+            var white = Texture2D.whiteTexture;
+            float pw = Mathf.Min(Screen.width * .68f, 560f * hudScale);
+            float ph = 300f * hudScale;
+            float px = (Screen.width - pw) * .5f, py = (Screen.height - ph) * .5f;
+
+            ui.Image(new Rect(px, py, pw, ph), white, new Color(.04f, .025f, .065f, .94f), ScaleMode.StretchToFill);
+            ui.Image(new Rect(px, py, pw, 2), white, new Color(1f, .84f, .36f, .95f), ScaleMode.StretchToFill);
+            ui.Image(new Rect(px, py + ph - 2, pw, 2), white, Rose, ScaleMode.StretchToFill);
+            ui.Text(new Rect(px + 16, py + 12, pw - 32, 30), "STAR RELIQUARY  /  " + CharacterStars + " STARS AVAILABLE", 18 * hudScale, new Color(1f, .86f, .42f), true, TextAnchor.MiddleCenter);
+
+            bool clicked = Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame;
+            Vector2 clickGui = clicked
+                ? new Vector2(Mouse.current.position.ReadValue().x, Screen.height - Mouse.current.position.ReadValue().y)
+                : new Vector2(-1000f, -1000f);
+
+            int vLv = CreativeMode ? 3 : vitalityLevel;
+            int fLv = CreativeMode ? 2 : focusLevel;
+            int eLv = CreativeMode ? 2 : edgeLevel;
+            string[] names = {
+                "[1] VITALITY VESSEL (+2 MAX HP)",
+                "[2] ECLIPSE FOCUS (+25% ENERGY GAIN)",
+                "[3] CRIMSON EDGE (+1 WEAPON DMG)"
+            };
+            int[] levels = { vLv, fLv, eLv };
+            int[] maxLevels = { VitalityCosts.Length, FocusCosts.Length, EdgeCosts.Length };
+            int[][] costTable = { VitalityCosts, FocusCosts, EdgeCosts };
+
+            for (int i = 0; i < 3; i++)
+            {
+                float ry = py + 58 * hudScale + i * 64 * hudScale;
+                Rect rowRect = new Rect(px + 20 * hudScale, ry, pw - 40 * hudScale, 52 * hudScale);
+                bool maxed = levels[i] >= maxLevels[i];
+                int cost = maxed ? 0 : costTable[i][levels[i]];
+                bool canBuy = !CreativeMode && !maxed && CharacterStars >= cost;
+                if (clicked && rowRect.Contains(clickGui)) TryPurchaseUpgrade(i);
+                ui.Image(rowRect, white, canBuy ? new Color(.22f, .10f, .20f, .92f) : new Color(.10f, .08f, .14f, .85f), ScaleMode.StretchToFill);
+                ui.Image(new Rect(rowRect.x, rowRect.y, rowRect.width, 1.5f), white, canBuy ? Rose : new Color(.5f, .45f, .6f, .4f), ScaleMode.StretchToFill);
+                ui.Text(new Rect(rowRect.x + 12, rowRect.y + 4, rowRect.width * .68f, rowRect.height - 8), names[i] + "  LV." + levels[i] + "/" + maxLevels[i], 13 * hudScale, Color.white, true, TextAnchor.MiddleLeft);
+                string tag = maxed ? "MAXED" : cost + " STARS";
+                ui.Text(new Rect(rowRect.x + rowRect.width * .68f, rowRect.y + 4, rowRect.width * .30f, rowRect.height - 8), tag, 14 * hudScale, maxed ? new Color(1f, .86f, .42f) : canBuy ? Rose : new Color(.6f, .55f, .65f), true, TextAnchor.MiddleRight);
+            }
+            ui.Text(new Rect(px + 16, py + ph - 34, pw - 32, 24), "PRESS [1-3] OR CLICK TO UPGRADE   /   [ESC / E] CLOSE", 12 * hudScale, new Color(1, 1, 1, .8f), false, TextAnchor.MiddleCenter);
+        }
+
+        void DrawVictoryScreen(float hudScale)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var ui = EclipseCanvasUi.Hud;
+            var white = Texture2D.whiteTexture;
+            ui.Image(new Rect(0, 0, Screen.width, Screen.height), white, new Color(.02f, .01f, .04f, .76f), ScaleMode.StretchToFill);
+            float vw = Mathf.Min(Screen.width * .66f, 540f * hudScale);
+            float vh = 320f * hudScale;
+            float vx = (Screen.width - vw) * .5f, vy = (Screen.height - vh) * .5f;
+            ui.Image(new Rect(vx, vy, vw, vh), white, new Color(.06f, .03f, .09f, .96f), ScaleMode.StretchToFill);
+            ui.Image(new Rect(vx, vy, vw, 2.5f), white, new Color(1f, .84f, .36f, 1f), ScaleMode.StretchToFill);
+            ui.Image(new Rect(vx, vy + vh - 2.5f, vw, 2.5f), white, Rose, ScaleMode.StretchToFill);
+
+            int explored = 0;
+            for (int i = 0; i < EclipseWorldMap.RoomCount; i++) if ((visitedRoomsMask & (1 << i)) != 0) explored++;
+            int bosses = (wardenCleared ? 1 : 0) + (sovereignCleared ? 1 : 0);
+
+            ui.Text(new Rect(vx, vy + 22 * hudScale, vw, 38 * hudScale), "ECLIPSE CONQUERED", 28 * hudScale, new Color(1f, .88f, .46f), true, TextAnchor.MiddleCenter);
+            ui.Text(new Rect(vx, vy + 66 * hudScale, vw, 24 * hudScale), "THE SPIRE SOVEREIGN HAS FALLEN BENEATH THE BLOOD MOON", 13 * hudScale, Rose, false, TextAnchor.MiddleCenter);
+            ui.Text(new Rect(vx + 36, vy + 114 * hudScale, vw - 72, 26 * hudScale), "HEROINE: " + combat.HeroName.ToUpperInvariant() + "   /   MODE: " + (CreativeMode ? "CREATIVE" : "NORMAL"), 15 * hudScale, Color.white, true, TextAnchor.MiddleCenter);
+            ui.Text(new Rect(vx + 36, vy + 148 * hudScale, vw - 72, 26 * hudScale), "BIOMES EXPLORED: " + explored + " / " + EclipseWorldMap.RoomCount + "   (" + Mathf.RoundToInt(explored * 100f / EclipseWorldMap.RoomCount) + "%)", 15 * hudScale, Color.white, false, TextAnchor.MiddleCenter);
+            ui.Text(new Rect(vx + 36, vy + 180 * hudScale, vw - 72, 26 * hudScale), "BOSSES VANQUISHED: " + bosses + " / 2   /   STARS: " + CharacterStars, 15 * hudScale, Color.white, false, TextAnchor.MiddleCenter);
+            ui.Text(new Rect(vx + 36, vy + 212 * hudScale, vw - 72, 26 * hudScale), "MAX HP: " + combat.MaxHealth + "   /   BONUS DMG: +" + combat.BonusDamage, 14 * hudScale, Rose, false, TextAnchor.MiddleCenter);
+
+            Rect contRect = new Rect(vx + vw * .22f, vy + vh - 58 * hudScale, vw * .56f, 38 * hudScale);
+            ui.Image(contRect, white, new Color(.55f, .18f, .34f, .92f), ScaleMode.StretchToFill);
+            ui.Text(contRect, "[ ENTER / CLICK ] CONTINUE EXPLORING", 14 * hudScale, Color.white, true, TextAnchor.MiddleCenter);
+            if (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                Vector2 clickGui = new Vector2(Mouse.current.position.ReadValue().x, Screen.height - Mouse.current.position.ReadValue().y);
+                if (contRect.Contains(clickGui)) victoryOpen = false;
+            }
         }
 
         void DrawEquipmentBar()
@@ -754,15 +1004,15 @@ namespace Eclipse
             EclipseGlyphText.Draw(new Rect(margin + width * .74f, margin, width * .26f - 6, row), heroBadge, 15 * hudScale, glassRose, true, TextAnchor.MiddleRight);
             if (combat)
             {
-                float healthWidth = width * .19f, pip = healthWidth / EclipseCombat.MaxHealth;
+                float healthWidth = width * .19f, pip = healthWidth / Mathf.Max(1, combat.MaxHealth);
                 if (Event.current.type == EventType.Repaint)
-                    for (int i = 0; i < EclipseCombat.MaxHealth; i++)
+                    for (int i = 0; i < combat.MaxHealth; i++)
                     {
                         float x = margin + 6 + i * pip;
-                        hud.Image(new Rect(x, margin + row + row * .32f, Mathf.Max(1, pip - 3), row * .36f), Texture2D.whiteTexture, i < combat.Health ? new Color(.98f, .35f, .50f, .88f) : new Color(.22f, .07f, .13f, .58f), ScaleMode.StretchToFill);
+                        hud.Image(new Rect(x, margin + row + row * .32f, Mathf.Max(1, pip - 2.5f), row * .36f), Texture2D.whiteTexture, i < combat.Health ? new Color(.98f, .35f, .50f, .88f) : new Color(.22f, .07f, .13f, .58f), ScaleMode.StretchToFill);
                     }
-                EclipseGlyphText.Draw(new Rect(margin + width * .21f, margin + row, width * .26f, row), combat.Health + " / 10   " + (combat.Weapon == EclipseWeapon.None ? "Unarmed" : EclipseCombat.WeaponName(combat.Weapon)), 14 * hudScale, glassText);
-                string bindState = combat.Health >= EclipseCombat.MaxHealth ? "FULL HP" : combat.EclipseEnergy >= EclipseCombat.BindCost ? "READY" : "NEED 50%";
+                EclipseGlyphText.Draw(new Rect(margin + width * .21f, margin + row, width * .26f, row), combat.Health + " / " + combat.MaxHealth + "   " + (combat.Weapon == EclipseWeapon.None ? "Unarmed" : EclipseCombat.WeaponName(combat.Weapon)), 14 * hudScale, glassText);
+                string bindState = combat.Health >= combat.MaxHealth ? "FULL HP" : combat.EclipseEnergy >= EclipseCombat.BindCost ? "READY" : "NEED 50%";
                 EclipseGlyphText.Draw(new Rect(margin + width * .48f, margin + row, width * .28f, row), "ENERGY " + combat.EclipseEnergy + "% / " + EclipseInput.KeyLabel(EclipseAction.Bind) + " BIND " + bindState, 14 * hudScale, glassRose);
                 EclipseGlyphText.Draw(new Rect(margin + width * .77f, margin + row, width * .23f - 6, row), "SKILL / " + (combat.SkillRemaining > 0 ? combat.SkillRemaining.ToString("0.0") + "s" : "READY"), 14 * hudScale, glassRose, true, TextAnchor.MiddleRight);
             }
@@ -785,7 +1035,7 @@ namespace Eclipse
                 }
                 EclipseGlyphText.Draw(new Rect(0, by - 26, Screen.width, 24), "BINDING  /  +" + EclipseCombat.BindHealAmount + " HP", 16, Rose, true, TextAnchor.MiddleCenter);
             }
-            if (roomNumber == 2 && arena && arena.BossHealth > 0 && player.transform.position.x > 8f)
+            if (InBossEncounter)
             {
                 float bScale = Mathf.Clamp(Screen.height / 720f, .75f, 1.35f);
                 float bw = Mathf.Min(Screen.width * .56f, 480f * bScale);
@@ -809,7 +1059,7 @@ namespace Eclipse
                 float stag = arena.BossStaggered ? 1f : Mathf.Clamp01(arena.BossStaggerProgress);
                 hud.Image(new Rect(bx, sy, bw, sh), wTex, new Color(.14f, .11f, .06f, .82f), ScaleMode.StretchToFill);
                 hud.Image(new Rect(bx, sy, bw * stag, sh), wTex, arena.BossStaggered ? new Color(1f, .92f, .42f, 1f) : new Color(.95f, .68f, .24f, .92f), ScaleMode.StretchToFill);
-                string bossTitle = "THE ECLIPSE WARDEN" + (enraged ? "  /  ENRAGED" : "") + (arena.BossStaggered ? "  /  STAGGERED" : "");
+                string bossTitle = arena.BossName + (enraged ? "  /  ENRAGED" : "") + (arena.BossStaggered ? "  /  STAGGERED" : "");
                 EclipseGlyphText.Draw(new Rect(bx, by - 26f * bScale, bw * .74f, 24f * bScale), bossTitle, 16 * bScale, arena.BossStaggered ? new Color(1f, .90f, .40f) : Rose, true, TextAnchor.MiddleLeft);
                 EclipseGlyphText.Draw(new Rect(bx + bw * .74f, by - 26f * bScale, bw * .26f, 24f * bScale), arena.BossHealth + " / " + arena.BossMaxHealth, 15 * bScale, Color.white, true, TextAnchor.MiddleRight);
             }
@@ -817,6 +1067,8 @@ namespace Eclipse
             string prompt = "";
             if (TryFindExit(out var nearExit, false) && !nearExit.Seamless)
                 prompt = "[ E ] " + (CheckExitLock(nearExit) ?? ("Enter " + nearExit.Label));
+            else if (roomNumber == 5 && NearWorld(StarAltarPos, 1.8f, 2.0f))
+                prompt = "[ E ] Star Reliquary (Upgrades)";
             else if (currentRoom.ShrinePos.HasValue && NearWorld(currentRoom.ShrinePos.Value, 1.8f, 2.0f))
                 prompt = "[ E ] Rest at the Shrine";
             else if (currentRoom.MemoryPos.HasValue)
@@ -846,6 +1098,8 @@ namespace Eclipse
             if (noticeTime > 0) EclipseGlyphText.Draw(new Rect(0, Screen.height * .25f, Screen.width, 40), notice, 18, Rose, true, TextAnchor.MiddleCenter);
             DrawEquipmentBar();
             if (mapOpen) DrawWorldMap(hudScale);
+            if (shopOpen) DrawStarShop(hudScale);
+            if (victoryOpen) DrawVictoryScreen(hudScale);
             if (transitioning)
             {
                 float alpha = transitionTime < .22f ? transitionTime / .22f : 1 - (transitionTime - .22f) / .22f;

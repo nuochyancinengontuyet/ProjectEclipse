@@ -60,6 +60,7 @@ namespace Eclipse
         }
         public bool GuardsRemain=>enemies.Exists(enemy=>enemy&&enemy.Alive);
         public bool BossDefeated=>boss&&boss.Defeated;
+        public string BossName=>boss?(boss.IsFinalBoss?"THE SPIRE SOVEREIGN":"THE ECLIPSE WARDEN"):"";
         public int BossHealth=>boss?boss.Health:0;
         public int BossMaxHealth=>boss?boss.MaxHealth:0;
         public bool BossStaggered=>boss&&boss.Staggered;
@@ -80,9 +81,9 @@ namespace Eclipse
             {
                 foreach(var e in data.Enemies)
                 {
-                    if(e.Variant==2)
+                    if(e.Variant==2||e.Variant==18)
                     {
-                        if(!bossCleared)boss=AddEnemy(e.X,e.FloorY,e.MinX,e.MaxX,2);
+                        if(!bossCleared)boss=AddEnemy(e.X,e.FloorY,e.MinX,e.MaxX,e.Variant);
                     }
                     else AddEnemy(e.X,e.FloorY,e.MinX,e.MaxX,e.Variant);
                 }
