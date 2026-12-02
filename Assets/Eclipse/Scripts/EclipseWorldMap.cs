@@ -527,7 +527,7 @@ namespace Eclipse
                     // Upper aqueduct bridge piers & pogo channel
                     new BoxDef(-6.0f, 3.6f, 4.4f, 1.0f, true, "Aqueduct Pier 1"),
                     new BoxDef(3.5f, 4.8f, 4.6f, 1.0f, true, "Aqueduct Pier 2"),
-                    new BoxDef(18.5f, 0.5f, 8.0f, 7f, true, "Shrine Cistern"),
+                    new BoxDef(18.5f, 2.5f, 8.0f, 3.0f, true, "Shrine Cistern"),
                     // Shortcut balcony up to Haven Village
                     new BoxDef(6.0f, 9.6f, 5.8f, 0.9f, true, "Village Drain Balcony"),
                     // East spire approach
