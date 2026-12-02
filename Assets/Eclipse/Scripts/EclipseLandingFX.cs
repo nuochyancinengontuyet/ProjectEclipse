@@ -8,13 +8,27 @@ namespace Eclipse
         readonly List<Dust> dust = new List<Dust>();
         EclipsePlayer player;
         Sprite sprite;
+        Texture2D puffTex;
         Material material;
         AudioSource audioSource;
         AudioClip thump;
         int lastLanding;
         public void Setup(Sprite square, Material shared)
         {
-            sprite=square; material=shared;
+            material=shared;
+            const int n=32;
+            puffTex=new Texture2D(n,n,TextureFormat.RGBA32,false);
+            var px=new Color[n*n];
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+            {
+                float u=(x+.5f)/n*2f-1f, v=(y+.5f)/n*2f-1f;
+                float r=Mathf.Sqrt(u*u+v*v);
+                float puff=Mathf.Clamp01(1f-r*1.12f);
+                float wisp=Mathf.Pow(puff,1.35f);
+                px[y*n+x]=new Color(1f,1f,1f,wisp);
+            }
+            puffTex.SetPixels(px);puffTex.Apply();puffTex.filterMode=FilterMode.Bilinear;puffTex.wrapMode=TextureWrapMode.Clamp;
+            sprite=Sprite.Create(puffTex,new Rect(0,0,n,n),new Vector2(.5f,.5f),n);
             player=GetComponent<EclipsePlayer>();
             audioSource=gameObject.AddComponent<AudioSource>();
             audioSource.playOnAwake=false; audioSource.spatialBlend=0;
@@ -68,6 +82,8 @@ namespace Eclipse
         {
             foreach(var d in dust)if(d.sprite)Destroy(d.sprite.gameObject);
             if(thump)Destroy(thump);
+            if(sprite)Destroy(sprite);
+            if(puffTex)Destroy(puffTex);
         }
     }
 }

@@ -336,11 +336,7 @@ namespace Eclipse
             if (combat) BuildArena();
             if (roomNumber == 5)
             {
-                var pedestal = Shape("Star Reliquary Base", StarAltarPos + new Vector2(0f, .45f), new Vector2(1.05f, .90f), new Color(.14f, .10f, .20f, .95f), 2);
-                pedestal.transform.SetParent(roomRoot.transform, true);
-                var crystal = Shape("Star Reliquary Gem", StarAltarPos + new Vector2(0f, 1.25f), new Vector2(.38f, .38f), new Color(1f, .84f, .36f, .95f), 3);
-                crystal.transform.rotation = Quaternion.Euler(0f, 0f, 45f);
-                crystal.transform.SetParent(roomRoot.transform, true);
+                BuildStarAltarVisual();
             }
             RefreshTraversal();
         }
@@ -758,6 +754,66 @@ namespace Eclipse
             rigid.simulated = false;
         }
 
+        Sprite starAltarSprite;
+        Texture2D starAltarTex;
+
+        void BuildStarAltarVisual()
+        {
+            if (!starAltarSprite)
+            {
+                const int n = 128;
+                starAltarTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                var px = new Color[n * n];
+                Color ink = new Color(.035f, .02f, .05f, 1f);
+                Color stoneDark = new Color(.13f, .10f, .19f, 1f);
+                Color stoneRim = new Color(.36f, .30f, .46f, 1f);
+                Color gold = new Color(1f, .82f, .30f, 1f);
+                Color goldGlow = new Color(1f, .94f, .68f, 1f);
+                for (int y = 0; y < n; y++) for (int x = 0; x < n; x++)
+                {
+                    float u = (x + .5f) / n * 2f - 1f, v = (y + .5f) / n;
+                    float ax = Mathf.Abs(u);
+                    Color c = Color.clear;
+                    // Stepped gothic stone pedestal with carved bowl
+                    bool step1 = v < .10f && ax < .52f;
+                    bool step2 = v >= .10f && v < .19f && ax < .38f;
+                    bool pillar = v >= .19f && v < .48f && ax < Mathf.Lerp(.24f, .17f, (v - .19f) / .29f);
+                    bool bowl = v >= .46f && v < .56f && ax < Mathf.Lerp(.20f, .36f, (v - .46f) / .10f);
+                    if (step1 || step2 || pillar || bowl)
+                    {
+                        float maxW = step1 ? .52f : step2 ? .38f : bowl ? Mathf.Lerp(.20f, .36f, (v - .46f) / .10f) : Mathf.Lerp(.24f, .17f, (v - .19f) / .29f);
+                        bool edge = ax > maxW - .035f || (bowl && v > .535f) || (step1 && v < .025f);
+                        c = edge ? ink : (u > .04f ? Color.Lerp(stoneDark, stoneRim, .55f) : stoneDark);
+                    }
+                    // Floating 4-point golden Eclipse Star above the pedestal + soft golden aura
+                    float sy = v - .74f;
+                    float r = Mathf.Sqrt(u * u + sy * sy);
+                    float starDist = Mathf.Pow(Mathf.Abs(u), .65f) + Mathf.Pow(Mathf.Abs(sy), .65f);
+                    if (starDist < .34f)
+                    {
+                        c = starDist > .29f ? ink : Color.Lerp(goldGlow, gold, starDist / .29f);
+                    }
+                    else if (r < .38f && c.a < .01f)
+                    {
+                        float halo = Mathf.Pow(Mathf.Clamp01(1f - r / .38f), 2.2f) * .38f;
+                        c = new Color(1f, .82f, .32f, halo);
+                    }
+                    px[y * n + x] = c;
+                }
+                starAltarTex.SetPixels(px); starAltarTex.Apply();
+                starAltarTex.filterMode = FilterMode.Bilinear; starAltarTex.wrapMode = TextureWrapMode.Clamp;
+                starAltarSprite = Sprite.Create(starAltarTex, new Rect(0, 0, n, n), new Vector2(.5f, 0f), n);
+            }
+            var obj = new GameObject("Star Reliquary Altar");
+            obj.transform.SetParent(roomRoot.transform, false);
+            obj.transform.position = StarAltarPos;
+            obj.transform.localScale = new Vector3(2.2f, 2.2f, 1f);
+            var sr = obj.AddComponent<SpriteRenderer>();
+            sr.sprite = starAltarSprite;
+            sr.sortingOrder = 3;
+            if (material) sr.sharedMaterial = material;
+        }
+
         GameObject Shape(string label, Vector2 position, Vector2 size, Color color, int order)
         {
             var obj = new GameObject(label);
@@ -1123,6 +1179,8 @@ namespace Eclipse
             if (material) Destroy(material);
             if (glowMaterial) Destroy(glowMaterial);
             if (bloomProfile) Destroy(bloomProfile);
+            if (starAltarSprite) Destroy(starAltarSprite);
+            if (starAltarTex) Destroy(starAltarTex);
         }
     }
 }

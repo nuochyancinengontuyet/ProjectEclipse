@@ -198,27 +198,48 @@ namespace Eclipse
                 return c;
             });
 
-            // Delicate overhanging grass/fern/rose tufts along ground tops
-            grassTuftSprite = MakeMask(96, (u, v) =>
+            // Hand-inked arching gothic grass & briar fern tufts along ground tops
+            grassTuftSprite = MakeMask(128, (u, v) =>
             {
                 float y = (v + 1f) * .5f;
-                if (y < .04f) return Color.clear;
-                float blades = 0f;
-                for (int b = -2; b <= 2; b++)
+                if (y < .02f) return Color.clear;
+                // Dark mossy root clump at base
+                float clumpDist = Mathf.Sqrt((u * 1.15f) * (u * 1.15f) + ((y - .04f) * 3.8f) * ((y - .04f) * 3.8f));
+                bool inClump = clumpDist < .52f && y < .22f;
+
+                float bestBlade = 0f, bestEdge = 0f, bestH = 0f;
+                float[] roots  = { -.44f, -.28f, -.13f,  .01f,  .15f,  .30f,  .45f };
+                float[] bends  = { -.58f, -.36f, -.18f,  .08f,  .22f,  .40f,  .56f };
+                float[] heights= {  .48f,  .74f,  .88f,  .94f,  .82f,  .68f,  .46f };
+                for (int b = 0; b < roots.Length; b++)
                 {
-                    float bx = b * .24f + y * y * (b * .16f);
-                    float h = .62f + (2 - Mathf.Abs(b)) * .16f;
-                    if (y < h)
+                    float h = heights[b];
+                    if (y > h) continue;
+                    float t = y / h;
+                    // Graceful outward quadratic arch
+                    float cx = roots[b] + bends[b] * (t * t * 1.15f + t * .20f);
+                    float halfW = (1f - Mathf.Pow(t, .85f)) * .072f + .008f;
+                    float d = Mathf.Abs(u - cx);
+                    if (d < halfW)
                     {
-                        float w = (1f - y / h) * .085f;
-                        float d = Mathf.Abs(u - bx);
-                        if (d < w) blades = Mathf.Max(blades, Mathf.Clamp01((w - d) / .025f));
+                        float cov = Mathf.Clamp01((halfW - d) / .018f);
+                        float rim = Mathf.Clamp01((d - (halfW - .022f)) / .018f);
+                        if (cov > bestBlade) { bestBlade = cov; bestEdge = rim; bestH = t; }
                     }
                 }
-                if (blades <= .01f) return Color.clear;
-                Color c = Color.Lerp(pal.StoneBase * 1.1f, pal.MossAccent, .35f + y * .65f);
-                c.a = blades * .92f;
-                return c;
+                if (bestBlade <= .01f && !inClump) return Color.clear;
+                Color ink = new Color(.035f, .018f, .048f, 1f);
+                if (bestBlade > .01f)
+                {
+                    Color body = Color.Lerp(pal.StoneBase * .75f, pal.MossAccent, .28f + bestH * .68f);
+                    body = Color.Lerp(body, Color.Lerp(pal.LightTint, Color.white, .35f), Mathf.Pow(bestH, 3f) * .35f);
+                    Color finalCol = Color.Lerp(body, ink, bestEdge * .82f);
+                    finalCol.a = bestBlade * .95f;
+                    return finalCol;
+                }
+                Color rootCol = Color.Lerp(ink, pal.StoneBase * .8f, Mathf.Clamp01(1f - clumpDist / .52f));
+                rootCol.a = Mathf.Clamp01((.52f - clumpDist) / .08f) * .92f;
+                return rootCol;
             });
 
             // Load hand-painted Gothic Platform Ledge & Ground Cap art
@@ -470,21 +491,96 @@ namespace Eclipse
                     Draw("Shimmering water", waterTex, new Vector2(w.X, w.Y), new Vector2(w.W, w.H), 14);
             }
 
-            // Sharp crimson thorn hazards (pogo-able!)
+            // Hand-inked gothic wrought-iron & crimson briar thorn hazards (pogo-able!)
             if (data.Hazards != null && data.Hazards.Length > 0)
             {
-                var spike = MakeMask(128, (u, v) =>
+                var spike = MakeMask(256, (u, v) =>
                 {
                     float x = (u + 1f) * .5f, y = (v + 1f) * .5f;
-                    float tooth = 1f - Mathf.Abs(Mathf.Repeat(x * 5f, 1f) * 2f - 1f);
-                    return y < tooth ? Color.Lerp(new Color(.12f, .025f, .06f), new Color(.98f, .28f, .42f), y) : Color.clear;
+                    Color ink = new Color(.03f, .012f, .035f, 1f);
+                    Color ironDark = new Color(.11f, .065f, .12f, 1f);
+                    Color ironMid = new Color(.28f, .15f, .24f, 1f);
+                    Color crimsonDark = new Color(.48f, .06f, .15f, 1f);
+                    Color crimsonBright = new Color(.98f, .24f, .38f, 1f);
+                    Color rimLight = new Color(1f, .86f, .90f, 1f);
+
+                    // 5 varied asymmetric curved gothic blades per tile (seamless horizontal repeat)
+                    float[] centers = { .10f, .30f, .51f, .72f, .91f };
+                    float[] heights = { .84f, .96f, .76f, .94f, .82f };
+                    float[] leans   = { -.035f, .028f, -.022f, .032f, -.018f };
+                    float[] widths  = { .095f, .108f, .088f, .104f, .092f };
+
+                    // Back row of darker smaller thorns for depth
+                    bool inBack = false;
+                    float backH = 0f;
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float bx = Mathf.Repeat(centers[i] + .10f, 1f);
+                        float dx = Mathf.DeltaAngle(x * 360f, bx * 360f) / 360f;
+                        float h = .58f + (i % 2) * .12f;
+                        if (y < h)
+                        {
+                            float t = y / h;
+                            float w = (1f - Mathf.Pow(t, .80f)) * .078f;
+                            if (Mathf.Abs(dx) < w) { inBack = true; backH = t; break; }
+                        }
+                    }
+
+                    // Front row of bold hand-inked gothic spikes with metallic bevel & blood-crimson tips
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float h = heights[i];
+                        if (y > h) continue;
+                        float t = y / h;
+                        float curveX = centers[i] + leans[i] * t * t;
+                        float dx = Mathf.DeltaAngle(curveX * 360f, x * 360f) / 360f;
+                        // Concave sword-like taper with subtle thorny barb notch at mid-height
+                        float barb = (t > .34f && t < .44f) ? Mathf.Sin((t - .34f) / .10f * Mathf.PI) * .022f : 0f;
+                        float halfW = Mathf.Pow(1f - t, 1.18f) * widths[i] + barb + .004f;
+                        float adx = Mathf.Abs(dx);
+                        if (adx <= halfW)
+                        {
+                            float outline = .018f;
+                            if (adx > halfW - outline || t > .96f) return ink;
+                            // Faceted blade shading: dark left facet, bright crimson-steel right bevel
+                            float facet = dx / Mathf.Max(.005f, halfW);
+                            Color baseBlade = facet < 0f
+                                ? Color.Lerp(ironDark, crimsonDark, Mathf.SmoothStep(.28f, .88f, t))
+                                : Color.Lerp(ironMid, crimsonBright, Mathf.SmoothStep(.22f, .82f, t));
+                            // Crisp center ridge & razor specular highlight on right edge
+                            float ridge = Mathf.Clamp01(1f - Mathf.Abs(facet) * 4.5f) * .28f;
+                            float spec = facet > .52f ? Mathf.SmoothStep(.52f, .82f, facet) * (.35f + .55f * t) : 0f;
+                            Color c = Color.Lerp(baseBlade, rimLight, Mathf.Clamp01(ridge + spec));
+                            return c;
+                        }
+                    }
+
+                    // Wrought-iron base rail with rivets & thorny briar vine
+                    if (y < .17f)
+                    {
+                        if (y > .145f) return ink;
+                        float rivet = Mathf.Abs(Mathf.Repeat(x * 5f, 1f) - .5f);
+                        bool isRivet = rivet < .09f && Mathf.Abs(y - .085f) < .032f;
+                        if (isRivet) return Color.Lerp(ironMid, rimLight, .45f);
+                        return Color.Lerp(ink, ironDark, Mathf.Clamp01(y / .14f));
+                    }
+
+                    // Intertwined dark briar vine arcing between spikes near the base
+                    float vineY = .20f + Mathf.Sin(x * Mathf.PI * 6f) * .055f;
+                    if (Mathf.Abs(y - vineY) < .024f) return ink;
+                    if (Mathf.Abs(y - vineY) < .014f) return crimsonDark;
+
+                    if (inBack) return Color.Lerp(ink, new Color(.22f, .05f, .11f, .94f), backH * .65f);
+                    return Color.clear;
                 });
                 spike.texture.wrapMode = TextureWrapMode.Repeat;
                 foreach (var h in data.Hazards)
                 {
-                    var sr = Draw("Thorn hazard", spike, new Vector2(h.X, h.Y), new Vector2(1.4f, h.H), 5);
+                    float tileW = 1.85f;
+                    float visualH = Mathf.Max(h.H * 1.45f, .76f);
+                    var sr = Draw("Thorn hazard", spike, new Vector2(h.X, h.Y + (visualH - h.H) * .35f), new Vector2(tileW, visualH), 5);
                     sr.drawMode = SpriteDrawMode.Tiled;
-                    sr.size = new Vector2(h.W / 1.4f, 1f);
+                    sr.size = new Vector2(Mathf.Max(1f, h.W / tileW), 1f);
                 }
             }
 
@@ -540,18 +636,7 @@ namespace Eclipse
                         return pal.StoneRim;
                     });
                 }
-                var nodeSprite = MakeMask(96, (u, v) =>
-                {
-                    float y = (v + 1f) * .5f;
-                    if (y < .05f) return Color.clear;
-                    bool s1 = Mathf.Abs(u) < (1f - y) * .30f && y < .95f;
-                    bool s2 = Mathf.Abs(u + .26f - y * .22f) < (.75f - y) * .28f && y < .72f;
-                    bool s3 = Mathf.Abs(u - .26f + y * .20f) < (.70f - y) * .26f && y < .68f;
-                    if (!s1 && !s2 && !s3) return Color.clear;
-                    Color c = Color.Lerp(pal.MossAccent, Color.white, .25f + y * .45f);
-                    c.a = .92f;
-                    return c;
-                });
+                var nodeSprite = MakeCrystalClusterSprite(pal, 128, true);
                 foreach (var br in data.Breakables)
                 {
                     bool isNode = br.Kind == BreakableKind.CrystalNode;
@@ -676,58 +761,118 @@ namespace Eclipse
                 return new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, beam * vert * pal.LightTint.a * .55f);
             });
 
-            var bannerSprite = MakeMask(64, (u, v) =>
+            // Tattered hand-inked gothic heraldic banner
+            var bannerSprite = MakeMask(128, (u, v) =>
             {
                 float x = Mathf.Abs(u), y = (v + 1f) * .5f;
-                float cut = y < .22f ? Mathf.Abs(u) * .35f : 0f;
-                bool body = x < .42f && y > cut;
-                Color c = Color.Lerp(pal.StoneRim, pal.MossAccent, .6f);
-                return body ? new Color(c.r, c.g, c.b, .78f) : Color.clear;
+                Color ink = new Color(.035f, .02f, .05f, 1f);
+                // Top wrought-iron crossbar & finials
+                if (y > .90f && y < .96f && x < .62f)
+                    return (x > .55f || y > .945f || y < .915f) ? ink : new Color(.30f, .24f, .34f, 1f);
+                // Swallowtail & ragged hem at bottom
+                float hem = .16f + (1f - x / .46f) * .16f + Mathf.Sin(u * 26f) * .025f;
+                if (x > .46f || y > .91f || y < hem) return Color.clear;
+                // Bold ink outline & gold/rose inner border trim
+                if (x > .42f || y < hem + .03f) return ink;
+                Color cloth = Color.Lerp(pal.StoneBase * 1.15f, pal.MossAccent, .52f);
+                // Vertical drapery folds
+                cloth *= .82f + .18f * Mathf.Sin(u * 22f);
+                if (x > .35f && x < .385f) cloth = Color.Lerp(cloth, pal.LightTint, .65f);
+                // Central Eclipse crescent emblem
+                float er = Mathf.Sqrt(u * u + (y - .58f) * (y - .58f) * 2.1f);
+                float eCut = Mathf.Sqrt((u - .05f) * (u - .05f) + (y - .60f) * (y - .60f) * 2.1f);
+                if (er < .16f && eCut > .12f) cloth = Color.Lerp(pal.LightTint, Color.white, .55f);
+                cloth.a = .92f;
+                return cloth;
             });
 
-            var stalactiteSprite = MakeMask(64, (u, v) =>
+            // Craggy multi-spike hand-inked gothic stalactite cluster
+            var stalactiteSprite = MakeMask(128, (u, v) =>
             {
-                float x = Mathf.Abs(u), y = (v + 1f) * .5f;
-                bool body = x < y * .48f;
-                return body ? pal.StoneBase * .85f : Color.clear;
-            });
-
-            // Gothic wrought-iron lamp post
-            var lampPostSprite = MakeMask(96, (u, v) =>
-            {
-                float x = Mathf.Abs(u), y = (v + 1f) * .5f;
-                bool baseFoot = y < .08f && x < .24f;
-                bool pole = y < .86f && x < .045f;
-                bool hook = y >= .82f && y <= .94f && u >= -.05f && u <= .32f && Mathf.Abs(y - (.86f + Mathf.Sin(Mathf.Clamp01(u / .32f) * Mathf.PI) * .06f)) < .03f;
-                bool lamp = y >= .66f && y <= .83f && Mathf.Abs(u - .26f) < .10f;
-                if (lamp) return Color.Lerp(pal.LightTint, Color.white, .75f);
-                if (baseFoot || pole || hook) return new Color(.08f, .06f, .10f, .96f);
+                float y = (v + 1f) * .5f; // y = 1 is ceiling top, y = 0 is hanging tip
+                Color ink = new Color(.03f, .018f, .04f, 1f);
+                float[] sx = { -.36f, .04f, .42f };
+                float[] len = { .62f, .94f, .54f };
+                float[] wid = { .22f, .28f, .19f };
+                for (int i = 0; i < 3; i++)
+                {
+                    float t = 1f - y; // 0 at ceiling, 1 at bottom
+                    if (t > len[i]) continue;
+                    float f = t / len[i];
+                    float jag = Mathf.Sin(f * 18f + i * 2.1f) * .025f * (1f - f);
+                    float hw = (1f - Mathf.Pow(f, .88f)) * wid[i] + jag;
+                    float dx = u - sx[i];
+                    if (Mathf.Abs(dx) <= hw)
+                    {
+                        if (Mathf.Abs(dx) > hw - .032f || f > .94f) return ink;
+                        float facet = dx / Mathf.Max(.02f, hw);
+                        Color stone = facet < 0f ? pal.StoneBase * .65f : Color.Lerp(pal.StoneBase, pal.StoneRim, .42f * (1f - f));
+                        return new Color(stone.r, stone.g, stone.b, .96f);
+                    }
+                }
                 return Color.clear;
             });
 
-            // Gothic iron & stone Shrine Bench
+            // Ornate hand-inked wrought-iron gothic lamp post
+            var lampPostSprite = MakeMask(128, (u, v) =>
+            {
+                float x = Mathf.Abs(u), y = (v + 1f) * .5f;
+                Color ink = new Color(.025f, .015f, .035f, 1f);
+                Color iron = new Color(.14f, .10f, .18f, 1f);
+                Color rim = new Color(.44f, .36f, .52f, 1f);
+                // Fluted stepped base
+                bool baseFoot = (y < .07f && x < .28f) || (y < .13f && x < .16f);
+                // Tapered pole with decorative collars
+                float poleW = Mathf.Lerp(.058f, .036f, y);
+                bool collar = (Mathf.Abs(y - .26f) < .022f || Mathf.Abs(y - .72f) < .022f) && x < .085f;
+                bool pole = y < .88f && (x < poleW || collar);
+                // Arched scrollwork bracket arm
+                float armT = Mathf.Clamp01((u + .03f) / .38f);
+                float armY = .85f + Mathf.Sin(armT * Mathf.PI) * .085f;
+                bool hook = u >= -.03f && u <= .36f && Mathf.Abs(y - armY) < .026f;
+                // Pointed gothic lantern housing + warm glowing core
+                float lx = Mathf.Abs(u - .30f);
+                bool roof = y >= .78f && y <= .86f && lx < (1f - (y - .78f) / .08f) * .13f;
+                bool glass = y >= .63f && y < .78f && lx < Mathf.Lerp(.085f, .115f, (y - .63f) / .15f);
+                if (glass)
+                {
+                    if (lx > .082f || y < .65f) return ink;
+                    float core = 1f - Mathf.Clamp01(lx / .085f);
+                    return Color.Lerp(pal.LightTint, Color.white, .45f + core * .50f);
+                }
+                if (roof || baseFoot || pole || hook)
+                {
+                    bool edge = (pole && x > poleW - .015f && !collar) || (baseFoot && y > .055f && x > .16f);
+                    return edge ? rim : Color.Lerp(ink, iron, u > 0 ? .65f : .25f);
+                }
+                return Color.clear;
+            });
+
+            // Hand-inked carved gothic iron & stone Shrine Bench
             var benchSprite = MakeMask(128, (u, v) =>
             {
                 float x = Mathf.Abs(u), y = (v + 1f) * .5f;
-                bool legs = y < .38f && (Mathf.Abs(x - .68f) < .06f || Mathf.Abs(x - .32f) < .04f);
-                bool seat = y >= .34f && y <= .45f && x < .82f;
-                bool back = y >= .45f && y <= .78f && x < .74f && (y > .70f || Mathf.Repeat(u * 4f + 4f, 1f) < .24f || x > .66f);
-                if (legs || seat || back) return Color.Lerp(pal.StoneBase * .7f, pal.StoneRim, seat ? .45f : .22f);
+                Color ink = new Color(.03f, .018f, .04f, 1f);
+                bool legs = y < .36f && (Mathf.Abs(x - .72f) < .065f || Mathf.Abs(x - .36f) < .042f);
+                bool seat = y >= .33f && y <= .44f && x < .86f;
+                bool arm = y >= .44f && y <= .56f && x > .70f && x < .84f;
+                // Arched gothic filigree backrest
+                float archH = .82f - x * x * .26f;
+                bool backFrame = y >= .44f && y <= archH && x < .74f && (y > archH - .065f || x > .66f);
+                bool backBars = y >= .44f && y <= archH && x < .66f && (Mathf.Abs(Mathf.Repeat(u * 4.5f + 4.5f, 1f) - .5f) < .10f);
+                if (legs || seat || arm || backFrame || backBars)
+                {
+                    bool isOutline = (seat && (y > .42f || y < .345f || x > .83f)) || (backFrame && y > archH - .022f);
+                    if (isOutline) return ink;
+                    Color body = Color.Lerp(pal.StoneBase * .75f, pal.StoneRim, seat ? .58f : .30f);
+                    if (seat && y > .395f) body = Color.Lerp(body, Color.white, .16f);
+                    return new Color(body.r, body.g, body.b, .98f);
+                }
                 return Color.clear;
             });
 
-            // Glowing biome crystal cluster
-            var crystalSprite = MakeMask(96, (u, v) =>
-            {
-                float y = (v + 1f) * .5f;
-                bool c1 = Mathf.Abs(u) < (.92f - y) * .26f && y < .92f;
-                bool c2 = Mathf.Abs(u + .28f - y * .22f) < (.70f - y) * .24f && y < .70f;
-                bool c3 = Mathf.Abs(u - .25f + y * .18f) < (.64f - y) * .22f && y < .64f;
-                if (!c1 && !c2 && !c3) return Color.clear;
-                Color c = Color.Lerp(pal.MossAccent, Color.white, .22f + y * .45f);
-                c.a = .85f;
-                return c;
-            });
+            // Hand-inked faceted biome crystal cluster prop
+            var crystalSprite = MakeCrystalClusterSprite(pal, 128, false);
 
             // Map ruin decor props ONLY to columns, totems, and waystones (never extra doors!)
             Sprite[] handInkedRuins = { ruinColumnSprite, ruinTotemSprite, ruinWaystoneSprite };
@@ -1137,6 +1282,64 @@ namespace Eclipse
             sr.sortingOrder = order;
             if (material) sr.sharedMaterial = material;
             return sr;
+        }
+
+        Sprite MakeCrystalClusterSprite(BiomePalette pal, int size, bool brightCore)
+        {
+            // 5 faceted hexagonal-tipped crystal spires with bold ink outlines and cel-shaded specular ridges
+            return MakeMask(size, (u, v) =>
+            {
+                float y = (v + 1f) * .5f;
+                if (y < .03f) return Color.clear;
+                Color ink = new Color(.035f, .016f, .055f, 1f);
+                Color baseTint = brightCore ? Color.Lerp(pal.MossAccent, new Color(.98f, .36f, .62f), .45f) : pal.MossAccent;
+                Color darkFacet = Color.Lerp(pal.StoneBase, baseTint, .45f);
+                Color midFacet = Color.Lerp(baseTint, Color.white, .26f);
+                Color brightFacet = Color.Lerp(baseTint, Color.white, .76f);
+
+                float[] rx = { -.36f,  .38f, -.18f,  .22f,  .01f };
+                float[] ln = { -.30f,  .28f, -.16f,  .15f,  .03f };
+                float[] ht = {  .46f,  .44f,  .70f,  .66f,  .93f };
+                float[] hw = {  .11f,  .11f,  .14f,  .135f, .165f };
+
+                Color result = Color.clear;
+                for (int i = 0; i < 5; i++)
+                {
+                    float h = ht[i];
+                    if (y > h) continue;
+                    float t = y / h;
+                    float cx = rx[i] + ln[i] * t;
+                    float w = t < .74f
+                        ? hw[i] * Mathf.Lerp(.82f, 1.0f, t / .74f)
+                        : hw[i] * Mathf.Clamp01((1f - t) / .26f);
+                    float dx = u - cx;
+                    float adx = Mathf.Abs(dx);
+                    if (adx <= w)
+                    {
+                        float outline = .026f;
+                        if (adx > w - outline || (t > .74f && t > .96f))
+                            result = ink;
+                        else
+                        {
+                            float f = dx / Mathf.Max(.01f, w);
+                            Color col = f < -.18f ? darkFacet
+                                      : f <  .32f ? Color.Lerp(midFacet, brightFacet, t * .45f)
+                                                  : Color.Lerp(brightFacet, Color.white, .32f + t * .48f);
+                            if (Mathf.Abs(f - .32f) < .07f && t > .20f && t < .82f) col = Color.white;
+                            col.a = .96f;
+                            result = col;
+                        }
+                    }
+                }
+
+                float mound = Mathf.Sqrt((u * 1.15f) * (u * 1.15f) + ((y - .03f) * 3.8f) * ((y - .03f) * 3.8f));
+                if (mound < .56f && y < .17f)
+                {
+                    if (mound > .49f) return ink;
+                    return Color.Lerp(ink, pal.StoneBase * 1.1f, Mathf.Clamp01(1f - mound / .56f));
+                }
+                return result;
+            });
         }
 
         Sprite MakeMask(int n, System.Func<float, float, Color> sample)
