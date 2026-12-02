@@ -466,7 +466,14 @@ namespace Eclipse
         {
             float t=Time.unscaledTime;
             var logo=new Rect(54,110,408,75);
-            float jitter=intro<1.0f?Mathf.Sin(t*80)*3:0;
+            float jitter=intro<1f ? Mathf.Sin(t*80)*3f : 0f;
+            if(intro>=1f && wipe<0)
+            {
+                float phase=Mathf.Repeat(pageAge,3.1f);
+                // Step the two colored outlines apart, then briefly swap sides.
+                if(phase<.10f)jitter=-7f;
+                else if(phase<.17f)jitter=8f;
+            }
             Text(new Rect(logo.x-3+jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Blue,true,TextAnchor.MiddleCenter);
             Text(new Rect(logo.x+3-jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Salmon,true,TextAnchor.MiddleCenter);
             Text(logo,"ECLIPSE",62,Paper,true,TextAnchor.MiddleCenter);
