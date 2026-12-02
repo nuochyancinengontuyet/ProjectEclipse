@@ -132,7 +132,6 @@ namespace Eclipse
             incoming.volume = MusicEnabled ? .05f : 0f;
             incoming.Play();
             crossfade = 0f;
-            Debug.Log("[EclipseAudio] Mood=" + mood + " Clip=" + clip.name + " Custom=" + currentClipIsCustom + " LoadState=" + clip.loadState + " Playing=" + incoming.isPlaying + " MusicEnabled=" + MusicEnabled + " ListenerVol=" + AudioListener.volume);
         }
 
         void Update()
