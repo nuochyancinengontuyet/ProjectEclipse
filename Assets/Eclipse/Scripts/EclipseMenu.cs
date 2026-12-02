@@ -85,15 +85,19 @@ namespace Eclipse
             strip=new Texture2D(128,1,TextureFormat.RGBA32,false);
             for(int x=0;x<128;x++)strip.SetPixel(x,0,new Color(1,1,1,.89f*Mathf.SmoothStep(1,0,Mathf.Abs(x/127f*2-1))));
             strip.wrapMode=TextureWrapMode.Clamp;strip.Apply();strip.filterMode=FilterMode.Bilinear;owned.Add(strip);
-            cursor=new Texture2D(24,24,TextureFormat.RGBA32,false);
-            for(int y=0;y<24;y++)for(int x=0;x<24;x++)
+            cursor=Load("GameCursor");
+            if(!cursor)
             {
-                int fromTop=23-y;
-                bool fill=fromTop<20&&x<=fromTop*.60f&&x<12;
-                bool tail=fromTop>11&&fromTop<22&&x>=4&&x<=7;
-                cursor.SetPixel(x,y,fill||tail?Salmon:Color.clear);
+                cursor=new Texture2D(24,24,TextureFormat.RGBA32,false);
+                for(int y=0;y<24;y++)for(int x=0;x<24;x++)
+                {
+                    int fromTop=23-y;
+                    bool fill=fromTop<20&&x<=fromTop*.60f&&x<12;
+                    bool tail=fromTop>11&&fromTop<22&&x>=4&&x<=7;
+                    cursor.SetPixel(x,y,fill||tail?Salmon:Color.clear);
+                }
+                cursor.Apply();owned.Add(cursor);
             }
-            cursor.Apply();owned.Add(cursor);
             string[] installed=Font.GetOSInstalledFontNames();
             foreach(var family in new[]{"Segoe UI","Arial","Noto Sans","DejaVu Sans"})
             {
@@ -458,7 +462,7 @@ namespace Eclipse
             }
             var m=Event.current.mousePosition;
             // The cursor is drawn last, above the transition and all menu controls.
-            Image(new Rect(m.x,m.y,24,24),cursor,ScaleMode.StretchToFill);
+            Image(new Rect(m.x-3,m.y-2,28,28),cursor,ScaleMode.StretchToFill);
             GUI.matrix=old;
             if(Event.current.type==EventType.Repaint)EclipseCanvasUi.Menu.End();
         }
