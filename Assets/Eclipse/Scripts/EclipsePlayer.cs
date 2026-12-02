@@ -46,6 +46,7 @@ namespace Eclipse
         float diveTime, diveFacing;
         public bool StrikeMoving=>strikeTime>0;
         public bool Diving=>diveTime>0;
+        public bool FastFalling { get; private set; }
         public bool WallSliding { get; private set; }
         public int WallDir => wallDir;
         public bool Binding { get; set; }
@@ -289,8 +290,20 @@ namespace Eclipse
                 }
             }
             Vector2 v = body.linearVelocity;
-            // Keep the rise familiar, but make descent more decisive.
-            body.gravityScale = v.y < -0.05f && !grounded ? 5.4f : 3f;
+            // Hold Down (S) in midair past the jump apex to Fast Fall smoothly (never cuts upward jump height!).
+            bool wantsFastFall = !grounded && !WallSliding && !Dashing && !Diving && !Grappling && !Hanging && !Climbing && !Binding
+                && (EclipseInput.Held(EclipseAction.Down) || EclipseInput.Vertical < -0.55f);
+            FastFalling = wantsFastFall && v.y <= 1.2f;
+            if (FastFalling)
+            {
+                body.gravityScale = 9.2f;
+                if (v.y > -14.5f) v.y = Mathf.MoveTowards(v.y, -15.5f, 52f * dt);
+            }
+            else
+            {
+                // Keep the rise familiar, but make descent more decisive.
+                body.gravityScale = v.y < -0.05f && !grounded ? 5.4f : 3f;
+            }
             if(strikeBraking){v.x=0;strikeBraking=false;}
             if(StrikeMoving)
             {
@@ -343,7 +356,8 @@ namespace Eclipse
                 }
             }
             jumpBuffer = Mathf.Max(0, jumpBuffer - dt);
-            float maxFall = WallSliding ? -3.8f : -21f;
+            if (grounded || WallSliding || Dashing || Diving) FastFalling = false;
+            float maxFall = WallSliding ? -3.8f : FastFalling ? -30f : -21f;
             v.y = Mathf.Max(v.y, maxFall);
             incomingFallSpeed = Mathf.Max(0, -v.y - Physics2D.gravity.y * body.gravityScale * dt);
             SetSafeVelocity(v);

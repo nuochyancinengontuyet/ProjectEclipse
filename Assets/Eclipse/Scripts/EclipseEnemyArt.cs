@@ -20,8 +20,28 @@ namespace Eclipse
 
         readonly Dictionary<int, Sprite[]> cache = new Dictionary<int, Sprite[]>();
         readonly List<Texture2D> textures = new List<Texture2D>();
-        Sprite glintSprite;
-        Texture2D glintTex;
+        Sprite glintSprite, shadowSprite;
+        Texture2D glintTex, shadowTex;
+
+        public Sprite ShadowSprite
+        {
+            get
+            {
+                if (shadowSprite) return shadowSprite;
+                shadowTex = new Texture2D(64, 32, TextureFormat.RGBA32, false);
+                var px = new Color[64 * 32];
+                for (int y = 0; y < 32; y++) for (int x = 0; x < 64; x++)
+                {
+                    float u = (x + .5f) / 64f * 2f - 1f, v = (y + .5f) / 32f * 2f - 1f;
+                    float r = Mathf.Sqrt(u * u + v * v);
+                    px[y * 64 + x] = new Color(.02f, .008f, .03f, Mathf.Pow(Mathf.Clamp01(1f - r), 1.8f) * .56f);
+                }
+                shadowTex.SetPixels(px); shadowTex.Apply();
+                shadowTex.filterMode = FilterMode.Bilinear; shadowTex.wrapMode = TextureWrapMode.Clamp;
+                shadowSprite = Sprite.Create(shadowTex, new Rect(0, 0, 64, 32), new Vector2(.5f, .5f), 64f);
+                return shadowSprite;
+            }
+        }
 
         public Sprite GlintSprite
         {
@@ -271,6 +291,8 @@ namespace Eclipse
             textures.Clear();
             if (glintSprite) Destroy(glintSprite);
             if (glintTex) Destroy(glintTex);
+            if (shadowSprite) Destroy(shadowSprite);
+            if (shadowTex) Destroy(shadowTex);
         }
     }
 }

@@ -46,6 +46,8 @@ namespace Eclipse
         readonly List<Vector2> dustOrigins = new List<Vector2>();
         readonly List<SpriteRenderer> fogLayers = new List<SpriteRenderer>();
         readonly List<Vector2> fogOrigins = new List<Vector2>();
+        struct FlickerLight { public SpriteRenderer sr; public float baseAlpha, baseScale, phase; }
+        readonly List<FlickerLight> flickerLights = new List<FlickerLight>();
         readonly List<SpriteRenderer> swayingProps = new List<SpriteRenderer>();
         readonly List<SpriteRenderer> waterLayers = new List<SpriteRenderer>();
         readonly List<Sprite> ownedSprites = new List<Sprite>();
@@ -135,22 +137,32 @@ namespace Eclipse
 
         void BuildTextures(BiomePalette pal)
         {
-            // Dark gothic stone blocks with subtle beveled edges and recessed mortar.
+            // Hand-inked dark gothic ashlar stone blocks with recessed ink mortar, weathered cracks & beveled top rims.
             stoneSprite = MakeMask(256, (u, v) =>
             {
                 float x = (u + 1f) * .5f, y = (v + 1f) * .5f;
                 float row = Mathf.Floor(y * 4f);
-                float brick = Mathf.Repeat(x * 5f + (row % 2f) * .5f, 1f);
-                float mortarX = Mathf.Min(brick, 1f - brick);
-                float mortarY = Mathf.Min(Mathf.Repeat(y * 4f, 1f), 1f - Mathf.Repeat(y * 4f, 1f));
+                float brickX = Mathf.Repeat(x * 4f + (row % 2f) * .5f, 1f);
+                float brickY = Mathf.Repeat(y * 4f, 1f);
+                float blockHash = Mathf.PerlinNoise(Mathf.Floor(x * 4f + (row % 2f) * .5f) * 3.1f, row * 5.7f);
+                float mortarX = Mathf.Min(brickX, 1f - brickX);
+                float mortarY = Mathf.Min(brickY, 1f - brickY);
                 float mortar = Mathf.Min(mortarX, mortarY);
-                float grain = Mathf.PerlinNoise(x * 16f + 2.3f, y * 16f + 4.1f) * .65f
-                            + Mathf.PerlinNoise(x * 38f, y * 38f) * .35f;
-                Color c = Color.Lerp(pal.StoneBase * .72f, pal.StoneBase * 1.32f, grain);
-                if (mortar < .042f) c *= Mathf.Lerp(.38f, 1f, mortar / .042f);
-                else if (Mathf.Repeat(y * 4f, 1f) > .87f) c = Color.Lerp(c, pal.StoneRim, .22f);
-                c.a = 1f;
-                return c;
+                float grain = Mathf.PerlinNoise(x * 18f + 2.3f, y * 18f + 4.1f) * .60f
+                            + Mathf.PerlinNoise(x * 42f, y * 42f) * .40f;
+                Color blockTint = Color.Lerp(pal.StoneBase * .64f, pal.StoneBase * 1.28f, .35f + blockHash * .45f + (grain - .5f) * .42f);
+                // Crisp dark ink mortar groove + bottom underside shadow + pale beveled top rim
+                if (mortar < .032f) blockTint = Color.Lerp(new Color(.018f, .009f, .026f), blockTint, mortar / .032f * .45f);
+                else
+                {
+                    if (brickY > .84f) blockTint = Color.Lerp(blockTint, pal.StoneRim, Mathf.SmoothStep(.84f, .96f, brickY) * .42f);
+                    else if (brickY < .14f) blockTint *= Mathf.Lerp(.68f, 1f, brickY / .14f);
+                    // Subtle hand-inked hairline crack inside select stones
+                    float crack = Mathf.Abs(Mathf.PerlinNoise(x * 11f + 9f, y * 11f + 3f) - .5f);
+                    if (crack < .014f && blockHash > .58f) blockTint *= .58f;
+                }
+                blockTint.a = 1f;
+                return blockTint;
             });
             stoneSprite.texture.wrapMode = TextureWrapMode.Repeat;
 
@@ -286,6 +298,64 @@ namespace Eclipse
             }
         }
 
+        void BuildMidgroundParallax(RoomData data)
+        {
+            // Translucent biome-specific gothic midground silhouettes for true Silksong parallax depth (never solid black bars!)
+            var pal = data.Palette;
+            var b = data.Bounds;
+            Color mistTint = Color.Lerp(pal.SkyTop, pal.SkyHorizon, .48f);
+            Sprite midSilhouette = MakeMask(256, (u, v) =>
+            {
+                float x = (u + 1f) * .5f, y = (v + 1f) * .5f;
+                float ridge = 0f;
+                if (data.Biome == BiomeKind.CrimsonHollows)
+                {
+                    // Distant misty hills + slender organic dead-tree silhouettes & gnarled boughs
+                    ridge = .26f + Mathf.Sin(x * Mathf.PI * 2f) * .06f + Mathf.PerlinNoise(x * 5f + 1.3f, .7f) * .12f;
+                    float treeCell = Mathf.Repeat(x * 3f + .18f, 1f) - .5f;
+                    float trunkW = Mathf.Lerp(.028f, .008f, Mathf.Clamp01((y - ridge) / .55f));
+                    float bend = Mathf.Sin((y - ridge) * 10f) * .025f;
+                    bool trunk = y >= ridge && y < ridge + .48f && Mathf.Abs(treeCell - bend) < trunkW;
+                    bool bough = y > ridge + .20f && y < ridge + .46f && Mathf.Abs(Mathf.Abs(treeCell - bend) - (y - ridge - .20f) * .62f) < .012f;
+                    if (!trunk && !bough && y > ridge) return Color.clear;
+                }
+                else if (data.Biome == BiomeKind.BellSanctum || data.Biome == BiomeKind.SilentSpire)
+                {
+                    // Receding gothic pointed cathedral arches & distant lancet spires
+                    float cell = Mathf.Repeat(x * 3f, 1f) - .5f;
+                    float spire = .34f + Mathf.Clamp01(1f - Mathf.Abs(cell) * 5.2f) * .42f;
+                    bool window = Mathf.Abs(cell) < .16f && y > .18f && y < .48f - Mathf.Abs(cell) * .9f;
+                    if (y > spire || window) return Color.clear;
+                }
+                else if (data.Biome == BiomeKind.DrownedAqueduct)
+                {
+                    // Distant vaulted subterranean aqueduct piers & misty arch cutouts
+                    float cell = Mathf.Repeat(x * 2f, 1f) - .5f;
+                    float arch = .42f - cell * cell * 1.45f;
+                    bool cutout = Mathf.Abs(cell) < .30f && y < arch;
+                    if (y > .54f || cutout) return Color.clear;
+                }
+                else
+                {
+                    // Haven Village: distant steep gothic roofs & warm faint cottage window glints
+                    float cell = Mathf.Repeat(x * 3f, 1f) - .5f;
+                    float roof = .28f + Mathf.Clamp01(1f - Mathf.Abs(cell) * 2.6f) * .28f;
+                    if (y > roof) return Color.clear;
+                    bool win = Mathf.Abs(cell) < .045f && y > .16f && y < .23f;
+                    if (win) return new Color(1f, .86f, .48f, .42f);
+                }
+                float fadeTop = Mathf.SmoothStep(.88f, .16f, y);
+                return new Color(mistTint.r, mistTint.g, mistTint.b, .34f * fadeTop);
+            });
+            midSilhouette.texture.wrapMode = TextureWrapMode.Repeat;
+            float span = Mathf.Max(34f, b.width * 1.15f);
+            float tileW = 20f;
+            var sr = Draw("Midground parallax silhouettes", midSilhouette, new Vector2(b.center.x, b.yMin + 7.5f), new Vector2(tileW, 14f), -22);
+            sr.drawMode = SpriteDrawMode.Tiled;
+            sr.size = new Vector2(span / tileW, 1f);
+            sr.transform.SetParent(midLayer, true);
+        }
+
         void BuildBackdropAndParallax(RoomData data)
         {
             var pal = data.Palette;
@@ -313,6 +383,7 @@ namespace Eclipse
                     ? new Color(.94f, .90f, .92f, 1f)
                     : Color.Lerp(Color.white, pal.SkyHorizon * 2.1f, .24f);
                 skyLayer = sr.transform;
+                BuildMidgroundParallax(data);
                 UpdatePanorama();
                 return;
             }
@@ -702,8 +773,9 @@ namespace Eclipse
                     c.a = Mathf.Clamp01((1f - d) * 1.4f);
                     return c;
                 });
-                var halo = Draw("Shrine aura", glowSprite, sp + Vector2.up * 1.0f, new Vector2(4.6f, 4.6f), -6);
-                halo.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .34f);
+                var halo = Draw("Shrine aura", glowSprite, sp + Vector2.up * 1.0f, new Vector2(4.8f, 4.8f), -6);
+                halo.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .36f);
+                flickerLights.Add(new FlickerLight { sr = halo, baseAlpha = .36f, baseScale = 4.8f, phase = sp.x * .7f });
                 shrineBeacon = Draw("Rest Shrine", shrineSprite, sp + Vector2.up * 1.15f, new Vector2(2.3f, 2.3f), 3);
                 shrineBeacon.color = new Color(1f, .96f, .94f);
                 shrineFlame = Draw("Shrine flame", flameSprite, sp + Vector2.up * .92f, new Vector2(.58f, .78f), 4);
@@ -937,8 +1009,9 @@ namespace Eclipse
                             shaft.transform.rotation = Quaternion.Euler(0, 0, -14f);
                             break;
                         case PropKind.Lantern:
-                            var glow = Draw("Lantern glow", glowSprite, pos, new Vector2(p.W * 4.5f, p.W * 4.5f), -6);
-                            glow.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .35f);
+                            var glow = Draw("Lantern glow", glowSprite, pos, new Vector2(p.W * 4.6f, p.W * 4.6f), -6);
+                            glow.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .38f);
+                            flickerLights.Add(new FlickerLight { sr = glow, baseAlpha = .38f, baseScale = p.W * 4.6f, phase = pos.x * 1.3f });
                             var core = Draw("Lantern core", glowSprite, pos, new Vector2(.55f, .65f), 2);
                             core.color = Color.Lerp(pal.LightTint, Color.white, .65f);
                             break;
@@ -946,15 +1019,20 @@ namespace Eclipse
                             if (propLampSprite)
                             {
                                 Draw("Gothic lamppost", propLampSprite, pos, new Vector2(p.H * 1.15f, p.H * 1.15f), -2).color = BiomePropTint(pal, 1.25f);
-                                var lGlow = Draw("Lamp halo", glowSprite, pos + new Vector2(.34f, p.H * .72f), new Vector2(4.4f, 4.4f), -6);
-                                lGlow.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .36f);
+                                var lGlow = Draw("Lamp halo", glowSprite, pos + new Vector2(.34f, p.H * .72f), new Vector2(4.6f, 4.6f), -6);
+                                lGlow.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .40f);
+                                flickerLights.Add(new FlickerLight { sr = lGlow, baseAlpha = .40f, baseScale = 4.6f, phase = pos.x * .9f });
                             }
                             else
                             {
                                 Draw("Gothic lamppost", lampPostSprite, pos + Vector2.up * (p.H * .5f), new Vector2(p.W * 1.4f, p.H), -2);
-                                var lGlow = Draw("Lamp halo", glowSprite, pos + new Vector2(.28f, p.H * .75f), new Vector2(4.2f, 4.2f), -6);
-                                lGlow.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .34f);
+                                var lGlow = Draw("Lamp halo", glowSprite, pos + new Vector2(.28f, p.H * .75f), new Vector2(4.4f, 4.4f), -6);
+                                lGlow.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .38f);
+                                flickerLights.Add(new FlickerLight { sr = lGlow, baseAlpha = .38f, baseScale = 4.4f, phase = pos.x * .9f });
                             }
+                            // Soft warm candlelight pool bouncing on the stone floor beneath each lamp post
+                            var pool = Draw("Lamp floor reflection", glowSprite, pos + new Vector2(.28f, .08f), new Vector2(3.6f, .62f), -1);
+                            pool.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .22f);
                             break;
                         case PropKind.Bench:
                             if (propBenchSprite)
@@ -963,8 +1041,9 @@ namespace Eclipse
                                 Draw("Shrine bench", benchSprite, pos + Vector2.up * (p.H * .48f), new Vector2(p.W, p.H), -1);
                             break;
                         case PropKind.CrystalCluster:
-                            var cGlow = Draw("Crystal glow", glowSprite, pos + Vector2.up * (p.H * .45f), new Vector2(p.W * 2.5f, p.H * 2.5f), -6);
-                            cGlow.color = new Color(pal.MossAccent.r, pal.MossAccent.g, pal.MossAccent.b, .28f);
+                            var cGlow = Draw("Crystal glow", glowSprite, pos + Vector2.up * (p.H * .45f), new Vector2(p.W * 2.8f, p.H * 2.8f), -6);
+                            cGlow.color = new Color(pal.MossAccent.r, pal.MossAccent.g, pal.MossAccent.b, .32f);
+                            flickerLights.Add(new FlickerLight { sr = cGlow, baseAlpha = .32f, baseScale = p.W * 2.8f, phase = pos.x * 1.7f });
                             Draw("Crystal cluster", crystalSprite, pos + Vector2.up * (p.H * .48f), new Vector2(p.W, p.H), -2);
                             break;
                         case PropKind.Banner:
@@ -1022,18 +1101,31 @@ namespace Eclipse
                 fogLayers.Add(Draw("Crimson blood mist", crimsonFog, redPos, new Vector2(19f, 4.6f), -10));
             }
 
-            // Floating crimson blood-moon embers & dark ash motes (kept light for smooth FPS)
+            // Tailored biome atmospheric particles (blood-moon petals, aqueduct cave-rain, lunar starlight, village fireflies)
             var random = new System.Random(data.Id * 271);
-            for (int i = 0; i < 26; i++)
+            int moteCount = data.Biome == BiomeKind.DrownedAqueduct ? 34 : 28;
+            for (int i = 0; i < moteCount; i++)
             {
                 Vector2 p = new Vector2(
                     Mathf.Lerp(b.xMin, b.xMax, (float)random.NextDouble()),
                     Mathf.Lerp(b.yMin + 1f, b.yMax - 1f, (float)random.NextDouble()));
                 float size = .08f + (float)random.NextDouble() * .15f;
                 dustOrigins.Add(p);
-                var mote = Draw("Ambient mote", glowSprite, p, new Vector2(size, size), 15);
-                bool crimsonSpark = i % 3 != 0;
-                mote.color = crimsonSpark ? Color.Lerp(pal.LightTint, new Color(1f, .25f, .35f), .5f) : new Color(.12f, .04f, .08f, .75f);
+                Vector2 dims = data.Biome == BiomeKind.DrownedAqueduct ? new Vector2(.032f, .42f)
+                    : data.Biome == BiomeKind.CrimsonHollows ? new Vector2(size * 1.55f, size * .72f)
+                    : new Vector2(size, size);
+                var mote = Draw("Ambient mote", glowSprite, p, dims, 15);
+                if (data.Biome == BiomeKind.DrownedAqueduct)
+                {
+                    mote.transform.rotation = Quaternion.Euler(0, 0, -14f);
+                    mote.color = new Color(.62f, .92f, 1f, .48f);
+                }
+                else if (data.Biome == BiomeKind.HavenVillage)
+                    mote.color = new Color(1f, .86f, .42f, .78f);
+                else if (data.Biome == BiomeKind.SilentSpire || data.Biome == BiomeKind.BellSanctum)
+                    mote.color = Color.Lerp(pal.LightTint, Color.white, .45f);
+                else
+                    mote.color = i % 3 != 0 ? Color.Lerp(pal.LightTint, new Color(1f, .22f, .34f), .58f) : new Color(.14f, .04f, .09f, .78f);
                 driftingDust.Add(mote);
             }
         }
@@ -1243,13 +1335,39 @@ namespace Eclipse
                 var sr = fogLayers[i];
                 if (sr) sr.transform.position = fogOrigins[i] + new Vector2(Mathf.Sin(t * .16f + i) * 2.2f, Mathf.Sin(t * .22f + i) * .30f);
             }
+            bool isRain = CurrentRoom != null && CurrentRoom.Biome == BiomeKind.DrownedAqueduct;
+            bool isPetals = CurrentRoom != null && CurrentRoom.Biome == BiomeKind.CrimsonHollows;
             for (int i = 0; i < driftingDust.Count; i++)
             {
                 var sr = driftingDust[i];
                 if (!sr) continue;
                 float phase = t * .45f + i * 1.7f;
-                sr.transform.position = dustOrigins[i] + new Vector2(Mathf.Sin(phase) * .55f, Mathf.Cos(phase * .7f) * .35f);
-                var c = sr.color; c.a = .30f + .26f * Mathf.Sin(phase); sr.color = c;
+                if (isRain)
+                {
+                    float fall = Mathf.Repeat(t * 6.5f + i * 1.37f, 12f);
+                    sr.transform.position = dustOrigins[i] + new Vector2(-fall * .24f, 6f - fall);
+                    var c = sr.color; c.a = .25f + .32f * Mathf.Sin(fall / 12f * Mathf.PI); sr.color = c;
+                }
+                else if (isPetals)
+                {
+                    sr.transform.position = dustOrigins[i] + new Vector2(Mathf.Sin(phase * 1.1f) * .95f, Mathf.Cos(phase * .65f) * .55f);
+                    sr.transform.rotation = Quaternion.Euler(0, 0, Mathf.Sin(phase * 2.2f) * 32f);
+                    var c = sr.color; c.a = .36f + .34f * Mathf.Sin(phase); sr.color = c;
+                }
+                else
+                {
+                    sr.transform.position = dustOrigins[i] + new Vector2(Mathf.Sin(phase) * .62f, Mathf.Cos(phase * .75f) * .42f);
+                    var c = sr.color; c.a = .32f + .34f * Mathf.Sin(phase * 1.4f); sr.color = c;
+                }
+            }
+            for (int i = 0; i < flickerLights.Count; i++)
+            {
+                var fl = flickerLights[i];
+                if (!fl.sr) continue;
+                float f = .88f + .08f * Mathf.Sin(t * 5.2f + fl.phase) + .04f * Mathf.Sin(t * 13.7f + fl.phase * 2.1f);
+                var c = fl.sr.color; c.a = fl.baseAlpha * f; fl.sr.color = c;
+                float sc = fl.baseScale * (.96f + .05f * f);
+                fl.sr.transform.localScale = new Vector3(sc, sc, 1f);
             }
             for (int i = 0; i < swayingProps.Count; i++)
             {

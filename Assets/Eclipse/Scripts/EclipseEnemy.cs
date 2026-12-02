@@ -31,7 +31,7 @@ namespace Eclipse
         Vector2 home, lockedPoint;
         EclipseCombat combat;
         Rigidbody2D body;
-        SpriteRenderer visual;
+        SpriteRenderer visual, groundShadow;
         SpriteRenderer[] bars = new SpriteRenderer[3];
         SpriteRenderer[] illusions;
         SpriteRenderer burrowTell;
@@ -571,6 +571,15 @@ namespace Eclipse
             }
             sprite.transform.localScale = new Vector3(baseScale, baseScale, 1);
 
+            // Soft elliptical ground contact shadow under every enemy to anchor them to the illustrated floor
+            var artHost = customArt ?? arena.GetComponent<EclipseEnemyArt>() ?? arena.gameObject.AddComponent<EclipseEnemyArt>();
+            var shObj = new GameObject("Enemy contact shadow");
+            shObj.transform.SetParent(transform, false);
+            groundShadow = shObj.AddComponent<SpriteRenderer>();
+            groundShadow.sprite = artHost.ShadowSprite;
+            groundShadow.sortingOrder = 1;
+            if (owner.Material) groundShadow.sharedMaterial = owner.Material;
+
             if (Shielded)
             {
                 accessory = DrawIcon("Iron shield", WorldIcon.Shield, .53f, .02f, 1.05f, 9);
@@ -795,6 +804,7 @@ namespace Eclipse
             // Unified dramatic death dissolve for ALL enemy types
             if (!Alive)
             {
+                if (groundShadow) groundShadow.enabled = false;
                 if (!IsBoss)
                 {
                     deathClock += dt;
@@ -833,6 +843,22 @@ namespace Eclipse
             float sy = baseScale * (1f - visualSquash * .85f);
             visual.transform.localScale = new Vector3(sx, sy, 1f);
             visual.flipX = direction < 0;
+
+            if (groundShadow)
+            {
+                var hit = !concealed ? Physics2D.Raycast(transform.position, Vector2.down, 4.5f, EclipsePlayer.WalkableMask) : default;
+                if (hit)
+                {
+                    float dist = Mathf.Max(0f, transform.position.y - (creatureBox ? creatureBox.size.y * .5f : .4f) - hit.point.y);
+                    float f = Mathf.Clamp01(1f - dist / 3.6f);
+                    groundShadow.enabled = f > .05f;
+                    groundShadow.transform.position = new Vector3(transform.position.x, hit.point.y + .02f, 0f);
+                    float sw = (IsBoss ? 2.15f : creatureBox ? Mathf.Max(.95f, creatureBox.size.x * 1.15f) : 1.0f) * (.85f + .18f * f);
+                    groundShadow.transform.localScale = new Vector3(sw, sw * .44f, 1f);
+                    groundShadow.color = new Color(1f, 1f, 1f, f * .82f);
+                }
+                else groundShadow.enabled = false;
+            }
 
             // Spin rotation for Briar Crawler rolling attack (variant 21 phase 2), wall spider (15 phase 1), else kinematic lean
             if (variant == 21 && phase == 2)
