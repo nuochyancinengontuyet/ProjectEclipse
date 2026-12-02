@@ -98,12 +98,12 @@ namespace Eclipse
                 fullscreen=PlayerPrefs.GetInt("Eclipse.Fullscreen",0)==1;
                 Screen.fullScreenMode=fullscreen?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;
             }
+            else fullscreen=Screen.fullScreen;
+            archiveSelection=tab==1?1f:0f;
             displayModeSlide=fullscreen?1f:0f;
             creativeModeSlide=PrototypeRoom.CreativeMode?1f:0f;
             musicModeSlide=EclipseAudio.MusicEnabled?1f:0f;
             heroSelectSlide=chosenHero==EclipseHero.Lily?1f:0f;
-            else fullscreen=Screen.fullScreen;
-            archiveSelection=tab==1?1f:0f;
             Open(false);
         }
         Texture2D Load(string name)
