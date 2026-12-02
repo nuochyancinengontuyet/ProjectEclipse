@@ -333,11 +333,12 @@ namespace Eclipse
             var s=new GUIStyle(GUI.skin.label){fontSize=size,fontStyle=bold?FontStyle.Bold:FontStyle.Normal,alignment=align};
             s.normal.textColor=color;if(uiFont)s.font=uiFont;return s;
         }
+        float homeDrawOffset; // Screen pixels, applied only to the painted home controls.
         Rect NativeRect(Rect r)
         {
             Vector3 pos=GUI.matrix.MultiplyPoint3x4(new Vector3(r.x,r.y,0));
             Vector3 end=GUI.matrix.MultiplyPoint3x4(new Vector3(r.xMax,r.yMax,0));
-            return new Rect(pos.x,pos.y,end.x-pos.x,end.y-pos.y);
+            return new Rect(pos.x+homeDrawOffset,pos.y,end.x-pos.x,end.y-pos.y);
         }
         void Fill(Rect r,Color c)
         {
@@ -372,8 +373,17 @@ namespace Eclipse
             Fill(canvas,Navy);
             if(page==Page.Home)
             {
-                Image(canvas,intro<.65f?greyPoster:homePoster);
+                bool ambient=Event.current.type==EventType.Repaint && intro>=1f && wipe<0;
+                float phase=Mathf.Repeat(pageAge,4.2f);
+                float kick=ambient && pageAge>=4.2f ? (phase<.045f ? 4f : phase<.095f ? -2f : 0f) : 0f;
+                if(kick!=0 && homePoster)
+                    PosterSlice(canvas,-kick,1f);
+                else
+                    Image(canvas,intro<.65f?greyPoster:homePoster);
+                if(ambient && homePoster)DrawHomeInterference(kick);
+                homeDrawOffset=kick*scale;
                 if(intro>.65f)Home();
+                homeDrawOffset=0f;
             }
             else
             {
@@ -411,7 +421,7 @@ namespace Eclipse
         {
             float t=Time.unscaledTime;
             var logo=new Rect(54,110,408,75);
-            float jitter=intro<1.0f||Mathf.Repeat(t,4.2f)<.08f?Mathf.Sin(t*80)*3:0;
+            float jitter=intro<1.0f?Mathf.Sin(t*80)*3:0;
             Text(new Rect(logo.x-3+jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Blue,true,TextAnchor.MiddleCenter);
             Text(new Rect(logo.x+3-jitter,logo.y,logo.width,logo.height),"ECLIPSE",62,Salmon,true,TextAnchor.MiddleCenter);
             Text(logo,"ECLIPSE",62,Paper,true,TextAnchor.MiddleCenter);
@@ -473,17 +483,46 @@ namespace Eclipse
         void DistortRibbonBackground(Rect row,float age,float tear)
         {
             if(!homePoster)return;
-            float aspect=(float)homePoster.width/homePoster.height;
-            float u=Mathf.Min(1f,(1280f/720)/aspect),v=Mathf.Min(1f,aspect/(1280f/720));
             int tick=Mathf.FloorToInt(age*30);
             for(int band=0;band<12;band++)
             {
                 float height=row.height/12;
                 var dest=new Rect(row.x,row.y+band*height,row.width,height);
                 float shift=Mathf.Sin(band*3.7f+tick*2.1f)*18*tear;
-                var uv=new Rect((1-u)*.5f+(dest.x+shift)*u/1280,
-                    (1-v)*.5f+(720-dest.yMax)*v/720,dest.width*u/1280,height*v/720);
-                EclipseCanvasUi.Menu.Image(NativeRect(dest),homePoster,new Color(1,1,1,tear),ScaleMode.StretchToFill,uv);
+                PosterSlice(dest,shift,tear);
+            }
+        }
+
+        void PosterSlice(Rect dest,float shift,float opacity)
+        {
+            float aspect=(float)homePoster.width/homePoster.height;
+            float u=Mathf.Min(1f,(1280f/720)/aspect),v=Mathf.Min(1f,aspect/(1280f/720));
+            var uv=new Rect((1-u)*.5f+(dest.x+shift)*u/1280,
+                (1-v)*.5f+(720-dest.yMax)*v/720,dest.width*u/1280,dest.height*v/720);
+            EclipseCanvasUi.Menu.Image(NativeRect(dest),homePoster,new Color(1,1,1,opacity),ScaleMode.StretchToFill,uv);
+        }
+
+        void DrawHomeInterference(float kick)
+        {
+            // Hold the same fragment for several frames, with quiet gaps between bursts.
+            int burst=Mathf.FloorToInt(pageAge/.47f);
+            if(Mathf.Repeat(pageAge,.47f)<.13f)
+            {
+                for(int i=0;i<2;i++)
+                {
+                    int seed=(burst%512)*2+i;
+                    float x=18+Mathf.Repeat(seed*419f,1210f);
+                    float y=12+Mathf.Repeat(seed*173f,684f);
+                    float width=8+Mathf.Repeat(seed*13f,28f);
+                    PosterSlice(new Rect(x,y,width,3),i==0?7:-5,.85f);
+                    Fill(new Rect(x+2,y+2,width*.45f,1),new Color(.96f,.45f,.53f,.34f));
+                }
+            }
+            if(kick!=0)
+            {
+                float y=80+Mathf.Repeat(Mathf.Floor(pageAge/4.2f)*137f,520f);
+                PosterSlice(new Rect(0,y,1280,5),kick*2f,.95f);
+                PosterSlice(new Rect(0,y+17,1280,2),-kick*3f,.8f);
             }
         }
 
