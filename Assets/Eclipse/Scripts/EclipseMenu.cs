@@ -14,7 +14,7 @@ namespace Eclipse
         Page page, next;
         PrototypeRoom room;
         Texture2D homePoster, lilySelectionPoster;
-        Texture2D greyPoster, softPoster, strip, cursor;
+        Texture2D greyPoster, softPoster, strip, cursor, circleMask, ringMask;
         readonly List<Texture2D> owned=new List<Texture2D>();
         readonly Dictionary<string,Texture2D> gallery=new Dictionary<string,Texture2D>();
         float intro, pageAge, wipe=-1, volume;
@@ -23,7 +23,6 @@ namespace Eclipse
         float settingsHoverStart, settingsHintStart;
         bool draggingVolume;
         bool starting, continuing, pausedGame, fullscreen;
-        bool started;
         int tab, galleryPage;
         int menuIndex,controlsIndex,settingsIndex;
         EclipseHero chosenHero;
@@ -253,7 +252,7 @@ namespace Eclipse
                 if(starting)
                 {
                     if(!pausedGame||!continuing)room.StartFromMenu(continuing,chosenHero);
-                    started=true; room.SetMenuPaused(true);
+                    room.SetMenuPaused(true);
                 }
                 else {page=next;pageAge=0;expanded=null;}
             }
@@ -590,11 +589,72 @@ namespace Eclipse
             if(hint!=settingsHint){settingsHint=hint;settingsHintStart=pageAge;}
         }
 
+        void EnsureRoundedMasks()
+        {
+            if(circleMask&&ringMask)return;
+            const int n=64;
+            circleMask=new Texture2D(n,n,TextureFormat.RGBA32,false);
+            ringMask=new Texture2D(n,n,TextureFormat.RGBA32,false);
+            var fillPx=new Color32[n*n];
+            var ringPx=new Color32[n*n];
+            float half=n*.5f, radius=half-1f;
+            for(int y=0;y<n;y++)for(int x=0;x<n;x++)
+            {
+                float d=Mathf.Sqrt((x+.5f-half)*(x+.5f-half)+(y+.5f-half)*(y+.5f-half));
+                byte fa=(byte)Mathf.RoundToInt(Mathf.Clamp01(radius-d+1f)*255f);
+                byte ra=(byte)Mathf.RoundToInt(Mathf.Clamp01(1f-Mathf.Abs(d-(radius-1.5f))/2.2f)*255f);
+                fillPx[y*n+x]=new Color32(255,255,255,fa);
+                ringPx[y*n+x]=new Color32(255,255,255,ra);
+            }
+            circleMask.SetPixels32(fillPx);circleMask.Apply(false,true);circleMask.filterMode=FilterMode.Bilinear;circleMask.wrapMode=TextureWrapMode.Clamp;
+            ringMask.SetPixels32(ringPx);ringMask.Apply(false,true);ringMask.filterMode=FilterMode.Bilinear;ringMask.wrapMode=TextureWrapMode.Clamp;
+            owned.Add(circleMask);owned.Add(ringMask);
+        }
+
+        void FillRounded(Rect r,Color color,float radius)
+        {
+            if(r.width<=0||r.height<=0)return;
+            EnsureRoundedMasks();
+            float rad=Mathf.Min(radius,r.width*.5f,r.height*.5f);
+            if(rad<1f){Fill(r,color);return;}
+            var canvas=EclipseCanvasUi.Menu;
+            canvas.Image(NativeRect(new Rect(r.x,r.y,rad,rad)),circleMask,color,ScaleMode.StretchToFill,new Rect(0f,.5f,.5f,.5f));
+            canvas.Image(NativeRect(new Rect(r.xMax-rad,r.y,rad,rad)),circleMask,color,ScaleMode.StretchToFill,new Rect(.5f,.5f,.5f,.5f));
+            canvas.Image(NativeRect(new Rect(r.x,r.yMax-rad,rad,rad)),circleMask,color,ScaleMode.StretchToFill,new Rect(0f,0f,.5f,.5f));
+            canvas.Image(NativeRect(new Rect(r.xMax-rad,r.yMax-rad,rad,rad)),circleMask,color,ScaleMode.StretchToFill,new Rect(.5f,0f,.5f,.5f));
+            float innerW=r.width-rad*2f;
+            if(innerW>0)
+            {
+                Fill(new Rect(r.x+rad,r.y,innerW,rad),color);
+                Fill(new Rect(r.x+rad,r.yMax-rad,innerW,rad),color);
+            }
+            float innerH=r.height-rad*2f;
+            if(innerH>0)Fill(new Rect(r.x,r.y+rad,r.width,innerH),color);
+        }
+
+        void OutlineLeftRounded(Rect bounds,float spanWidth,Color color,float radius)
+        {
+            if(spanWidth<=0||bounds.height<=0)return;
+            EnsureRoundedMasks();
+            float rad=Mathf.Min(radius,bounds.height*.5f,spanWidth);
+            var canvas=EclipseCanvasUi.Menu;
+            canvas.Image(NativeRect(new Rect(bounds.x,bounds.y,rad,rad)),ringMask,color,ScaleMode.StretchToFill,new Rect(0f,.5f,.5f,.5f));
+            canvas.Image(NativeRect(new Rect(bounds.x,bounds.yMax-rad,rad,rad)),ringMask,color,ScaleMode.StretchToFill,new Rect(0f,0f,.5f,.5f));
+            float lineW=spanWidth-rad;
+            if(lineW>0)
+            {
+                Fill(new Rect(bounds.x+rad,bounds.y,lineW,1.5f),color);
+                Fill(new Rect(bounds.x+rad,bounds.yMax-1.5f,lineW,1.5f),color);
+            }
+            float sideH=bounds.height-rad*2f;
+            if(sideH>0)Fill(new Rect(bounds.x,bounds.y+rad,1.5f,sideH),color);
+        }
+
         bool SettingsOption(Rect bounds,string label,bool selected=false)
         {
             bool hover=settingsHover==label;
             // The selection marker survives a hover on another choice.
-            if(selected)Fill(new Rect(bounds.x,bounds.y,12,bounds.height),Paper);
+            if(selected)FillRounded(new Rect(bounds.x,bounds.y,12,bounds.height),Paper,5f);
             Text(new Rect(bounds.x+17,bounds.y,bounds.width-17,bounds.height),label,27,hover?HoverPink:Paper);
             if(hover)
             {
@@ -604,12 +664,10 @@ namespace Eclipse
                 float width=(front-back)*bounds.width;
                 if(width>0)
                 {
-                    Fill(new Rect(bounds.x+back*bounds.width,bounds.y,width,bounds.height),Color.white);
+                    FillRounded(new Rect(bounds.x+back*bounds.width,bounds.y,width,bounds.height),Color.white,7f);
                     float edge=1-back;
                     var outline=new Color(1,1,1,edge);
-                    Fill(new Rect(bounds.x,bounds.y,back*bounds.width,1),outline);
-                    Fill(new Rect(bounds.x,bounds.yMax-1,back*bounds.width,1),outline);
-                    Fill(new Rect(bounds.x,bounds.y,1,bounds.height),outline);
+                    OutlineLeftRounded(bounds,back*bounds.width,outline,7f);
                 }
             }
             return wipe<0&&Hit(bounds);
@@ -626,11 +684,11 @@ namespace Eclipse
             Text(new Rect(55,277,255,42),"Master Volume",27,Paper,true,TextAnchor.MiddleRight);
             var track=VolumeTrack;
             float offset=(track.width-16)*volume;
-            Fill(track,new Color(.56f,.56f,.56f,1));
-            Fill(new Rect(track.x,track.y,offset+8,track.height),Color.white);
+            FillRounded(track,new Color(.56f,.56f,.56f,1),9f);
+            FillRounded(new Rect(track.x,track.y,offset+8,track.height),Color.white,9f);
             var thumb=new Rect(track.x+offset,track.y,16,track.height);
-            Fill(thumb,Paper);
-            Fill(new Rect(thumb.x+1,thumb.y+1,14,thumb.height-2),Color.black);
+            FillRounded(thumb,Paper,6f);
+            FillRounded(new Rect(thumb.x+1,thumb.y+1,14,thumb.height-2),Color.black,5f);
             Text(new Rect(930,277,100,42),Mathf.RoundToInt(volume*100)+"%",18,Paper);
             var e=Event.current;
             int sliderId=GUIUtility.GetControlID(FocusType.Passive);
@@ -652,7 +710,7 @@ namespace Eclipse
             if(SettingsOption(CreativeOffOption,"Off",!creative)&&creative)room.SetCreativeMode(false);
             if(SettingsOption(CreativeOnOption,"On",creative)&&!creative)room.SetCreativeMode(true);
             Text(new Rect(350,470,800,38),"Gamepad: D-Pad to navigate / A confirm / B back",18,Paper,false);
-            if(controllerFocus&&settingsIndex==1)Fill(new Rect(track.x-9,track.y,4,track.height),HoverPink);
+            if(controllerFocus&&settingsIndex==1)FillRounded(new Rect(track.x-9,track.y,4,track.height),HoverPink,2f);
         }
         void BeginCapture(int index,bool pad)
         {

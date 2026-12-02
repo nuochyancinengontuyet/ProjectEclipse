@@ -32,7 +32,6 @@ namespace Eclipse
         float pendingFacing = 1f;
         Vector2 pendingArrival;
         RigidbodyInterpolation2D previousInterpolation;
-        bool shrineCheckpoint;
         int checkpointRoom;
         const string CheckpointRoomKey = "Eclipse.CheckpointRoom";
         const string CreativeModeKey = "Eclipse.CreativeMode";
@@ -184,8 +183,25 @@ namespace Eclipse
             follow = camera.gameObject.AddComponent<EclipseCamera>();
             follow.target = actor.transform;
             level.Focus(actor.transform);
+            gameObject.AddComponent<EclipseAudio>();
             menu = gameObject.AddComponent<EclipseMenu>();
             menu.Setup(this);
+            UpdateAudioMood();
+        }
+
+        void UpdateAudioMood()
+        {
+            if (!EclipseAudio.Instance) return;
+            if (menu && menu.Visible) { EclipseAudio.Instance.SetMood(EclipseMood.Menu); return; }
+            if (roomNumber == 2 && arena && arena.BossHealth > 0 && player && player.transform.position.x > 8f)
+            { EclipseAudio.Instance.SetMood(EclipseMood.Boss); return; }
+            var biome = currentRoom != null ? currentRoom.Biome : BiomeKind.CrimsonHollows;
+            EclipseAudio.Instance.SetMood(
+                biome == BiomeKind.BellSanctum ? EclipseMood.BellSanctum :
+                biome == BiomeKind.DrownedAqueduct ? EclipseMood.DrownedAqueduct :
+                biome == BiomeKind.SilentSpire ? EclipseMood.SilentSpire :
+                biome == BiomeKind.HavenVillage ? EclipseMood.HavenVillage :
+                EclipseMood.CrimsonHollows);
         }
 
         public bool CanPause => !transitioning;
@@ -269,7 +285,6 @@ namespace Eclipse
             Vector2 spawnPos = currentRoom.DefaultEntry;
             if (number == checkpointRoom && currentRoom.ShrinePos.HasValue)
             {
-                shrineCheckpoint = true;
                 level.LightCheckpoint();
                 spawnPos = currentRoom.ShrinePos.Value;
             }
@@ -285,7 +300,6 @@ namespace Eclipse
             roomNumber = EclipseWorldMap.NormalizeRoom(number);
             if (roomNumber <= 4) furthestRoom = Mathf.Max(furthestRoom, roomNumber);
             visitedRoomsMask |= 1 << (roomNumber - 1);
-            shrineCheckpoint = false;
             memoryRevealed = false;
             lanternTime = 0;
             currentRoom = EclipseWorldMap.Get(roomNumber);
@@ -355,6 +369,7 @@ namespace Eclipse
 
         void Update()
         {
+            UpdateAudioMood();
             if (!player || (menu && menu.Visible)) return;
             float dt = Time.unscaledDeltaTime;
             noticeTime = Mathf.Max(0, noticeTime - dt);
@@ -364,7 +379,10 @@ namespace Eclipse
 
             // Toggle Silksong-style In-Game World Map via configurable EclipseInput action (M / Tab / Gamepad).
             if (!transitioning && EclipseInput.Pressed(EclipseAction.Map))
+            {
                 mapOpen = !mapOpen;
+                EclipseAudio.PlayMap(mapOpen);
+            }
 
             if (transitioning)
             {
@@ -492,11 +510,11 @@ namespace Eclipse
             // Rest at Shrine (available in every room with a Shrine!)
             if (currentRoom.ShrinePos.HasValue && NearWorld(currentRoom.ShrinePos.Value, 1.8f, 2.0f))
             {
-                shrineCheckpoint = true;
                 checkpointRoom = roomNumber;
                 player.RememberCheckpoint(currentRoom.ShrinePos.Value + Vector2.up * EclipsePlayer.SpawnLift);
                 level.LightCheckpoint();
                 combat.RestAtShrine();
+                EclipseAudio.PlayShrine();
                 player.ShowPose(NoaPose.Rest, .35f);
                 SaveProgress();
                 Notify("RESTED AT SHRINE / HEALTH RESTORED & PROGRESS SAVED");
@@ -538,6 +556,7 @@ namespace Eclipse
                 if (id == 0) { chestOpened = true; RefreshTraversal(); Notify("MOON SEAL / SPRINT + LEDGE + GRAPPLE UNLOCKED"); }
                 else { secretOpenedMask |= 1 << (id - 1); Notify("RELIQUARY OPENED / Collect reward"); }
                 player.ShowPose(NoaPose.OpenChest, .3f);
+                EclipseAudio.PlayChest();
                 level.SetChestState(id, true, false);
                 SaveProgress();
                 return;
@@ -607,7 +626,7 @@ namespace Eclipse
             ui.Image(new Rect(mx, my, 2, mh), white, Rose, ScaleMode.StretchToFill);
             ui.Image(new Rect(mx + mw - 2, my, 2, mh), white, Rose, ScaleMode.StretchToFill);
 
-            ui.Text(new Rect(mx + 14, my + 10, mw - 28, 28), "ECLIPSE WORLD MAP   [ M / TAB ]", 17 * hudScale, Rose, true, TextAnchor.MiddleCenter);
+            ui.Text(new Rect(mx + 14, my + 10, mw - 28, 28), "ECLIPSE WORLD MAP   [ " + EclipseInput.KeyLabel(EclipseAction.Map) + " ]", 17 * hudScale, Rose, true, TextAnchor.MiddleCenter);
 
             // Connection lines between rooms: (1-2), (2-3), (3-4), (1-5), (5-3)
             int[,] links = { { 1, 2 }, { 2, 3 }, { 3, 4 }, { 1, 5 }, { 5, 3 } };
@@ -631,7 +650,7 @@ namespace Eclipse
                 var data = EclipseWorldMap.Get(r);
                 bool visited = (visitedRoomsMask & (1 << (r - 1))) != 0;
                 bool current = r == roomNumber;
-                float nw = 122f * hudScale, nh = 46f * hudScale;
+                float nw = 128f * hudScale, nh = 50f * hudScale;
                 float nx = mx + data.MapNode.x * mw - nw * .5f;
                 float ny = my + data.MapNode.y * mh - nh * .5f;
                 Color fill = current ? new Color(.55f, .18f, .34f, .92f)
@@ -645,10 +664,34 @@ namespace Eclipse
                 ui.Image(new Rect(nx + nw - 2, ny, 2, nh), white, border, ScaleMode.StretchToFill);
 
                 string label = visited ? data.Name.ToUpperInvariant() : "???";
-                ui.Text(new Rect(nx + 4, ny + 4, nw - 8, nh - 8), label, 12 * hudScale, current ? Color.white : visited ? Rose : new Color(.55f, .55f, .65f), true, TextAnchor.MiddleCenter);
+                ui.Text(new Rect(nx + 4, ny + 4, nw - 8, nh - 14), label, 12 * hudScale, current ? Color.white : visited ? Rose : new Color(.55f, .55f, .65f), true, TextAnchor.MiddleCenter);
+
+                // Shrine / Boss markers on visited rooms
+                if (visited && data.ShrinePos.HasValue)
+                {
+                    float dot = 5f * hudScale;
+                    Color shrineCol = r == checkpointRoom ? new Color(1f, .88f, .35f, 1f) : new Color(.95f, .72f, .82f, .75f);
+                    ui.Image(new Rect(nx + 6 * hudScale, ny + nh - dot - 5 * hudScale, dot, dot), white, shrineCol, ScaleMode.StretchToFill);
+                }
+                if (visited && r == 2 && !wardenCleared)
+                {
+                    float dot = 6f * hudScale;
+                    ui.Image(new Rect(nx + nw - dot - 6 * hudScale, ny + nh - dot - 5 * hudScale, dot, dot), white, new Color(1f, .20f, .28f, .95f), ScaleMode.StretchToFill);
+                }
+
+                // Pulsing player location dot inside current room
+                if (current && player)
+                {
+                    float px = Mathf.Clamp01((player.transform.position.x - data.Bounds.xMin) / Mathf.Max(1f, data.Bounds.width));
+                    float dot = (6f + 1.5f * Mathf.Sin(Time.unscaledTime * 7f)) * hudScale;
+                    float dxPos = nx + 10 * hudScale + px * (nw - 20 * hudScale) - dot * .5f;
+                    float dyPos = ny + nh - dot - 4 * hudScale;
+                    ui.Image(new Rect(dxPos - 1, dyPos - 1, dot + 2, dot + 2), white, new Color(.08f, .02f, .05f, .9f), ScaleMode.StretchToFill);
+                    ui.Image(new Rect(dxPos, dyPos, dot, dot), white, Color.white, ScaleMode.StretchToFill);
+                }
             }
 
-            ui.Text(new Rect(mx + 14, my + mh - 32, mw - 28, 22), "CURRENT: " + currentRoom.Name.ToUpperInvariant() + "   /   REST AT SHRINES WITH [ E ]", 12 * hudScale, new Color(1, 1, 1, .8f), false, TextAnchor.MiddleCenter);
+            ui.Text(new Rect(mx + 14, my + mh - 32, mw - 28, 22), "CURRENT: " + currentRoom.Name.ToUpperInvariant() + "   /   WHITE: YOU   GOLD: SHRINE   RED: BOSS", 11 * hudScale, new Color(1, 1, 1, .8f), false, TextAnchor.MiddleCenter);
         }
 
         void DrawEquipmentBar()
@@ -659,10 +702,11 @@ namespace Eclipse
             float hudScale = Mathf.Clamp(Screen.height / 720f, .75f, 1.25f);
             float scale = Mathf.Min(hudScale * .48f, (Screen.width - 28f) / 820f);
             float slot = 73 * scale, gap = 7 * scale;
-            float width = slot * 10 + gap * 9, x = Screen.width - width - 12 * hudScale, y = 81 * hudScale + 5;
-            for (int i = 0; i < 10; i++)
+            const int slotCount = 6;
+            float width = slot * slotCount + gap * (slotCount - 1), x = Screen.width - width - 12 * hudScale, y = 81 * hudScale + 5;
+            for (int i = 0; i < slotCount; i++)
             {
-                bool lantern = i == 5, empty = i > 5;
+                bool lantern = i == 5, empty = false;
                 var weapon = i < 5 ? (EclipseWeapon)(i + 1) : EclipseWeapon.None;
                 bool unlocked = lantern || (!empty && combat.Owns(weapon));
                 bool selected = lantern ? combat.Weapon == EclipseWeapon.Lantern : !empty && combat.Weapon == weapon && weapon != EclipseWeapon.None;
@@ -742,7 +786,33 @@ namespace Eclipse
                 EclipseGlyphText.Draw(new Rect(0, by - 26, Screen.width, 24), "BINDING  /  +" + EclipseCombat.BindHealAmount + " HP", 16, Rose, true, TextAnchor.MiddleCenter);
             }
             if (roomNumber == 2 && arena && arena.BossHealth > 0 && player.transform.position.x > 8f)
-                EclipseGlyphText.Draw(new Rect(0, Screen.height - 200 * Mathf.Clamp(Screen.height / 720f, .75f, 1.5f), Screen.width, 32), "THE ECLIPSE WARDEN  /  " + arena.BossHealth + " / " + arena.BossMaxHealth + (arena.BossStaggered ? "  /  STAGGERED" : "  /  STAGGER " + Mathf.RoundToInt(arena.BossStaggerProgress * 100) + "%"), 19, Rose, true, TextAnchor.MiddleCenter);
+            {
+                float bScale = Mathf.Clamp(Screen.height / 720f, .75f, 1.35f);
+                float bw = Mathf.Min(Screen.width * .56f, 480f * bScale);
+                float bh = 13f * bScale;
+                float bx = (Screen.width - bw) * .5f;
+                float by = Screen.height - 82f * bScale;
+                float hpRatio = Mathf.Clamp01((float)arena.BossHealth / Mathf.Max(1, arena.BossMaxHealth));
+                bool enraged = hpRatio <= .5f;
+                Color hpColor = enraged
+                    ? Color.Lerp(new Color(.96f, .14f, .24f, .96f), new Color(1f, .42f, .48f, 1f), .5f + .5f * Mathf.Sin(Time.unscaledTime * 8f))
+                    : new Color(.88f, .18f, .34f, .94f);
+                var wTex = Texture2D.whiteTexture;
+                hud.Image(new Rect(bx - 3, by - 3, bw + 6, bh + 13 * bScale), wTex, new Color(.04f, .02f, .06f, .86f), ScaleMode.StretchToFill);
+                hud.Image(new Rect(bx - 3, by - 3, bw + 6, 1.5f), wTex, enraged ? new Color(1f, .35f, .42f, .95f) : Rose, ScaleMode.StretchToFill);
+                hud.Image(new Rect(bx - 3, by + bh + 10 * bScale - 1.5f, bw + 6, 1.5f), wTex, new Color(Rose.r, Rose.g, Rose.b, .45f), ScaleMode.StretchToFill);
+                hud.Image(new Rect(bx, by, bw, bh), wTex, new Color(.16f, .05f, .10f, .85f), ScaleMode.StretchToFill);
+                hud.Image(new Rect(bx, by, bw * hpRatio, bh), wTex, hpColor, ScaleMode.StretchToFill);
+                hud.Image(new Rect(bx, by, bw * hpRatio, Mathf.Max(1.5f, bh * .22f)), wTex, new Color(1f, .88f, .92f, .32f), ScaleMode.StretchToFill);
+                // Stagger bar underneath HP
+                float sy = by + bh + 4f * bScale, sh = 4.5f * bScale;
+                float stag = arena.BossStaggered ? 1f : Mathf.Clamp01(arena.BossStaggerProgress);
+                hud.Image(new Rect(bx, sy, bw, sh), wTex, new Color(.14f, .11f, .06f, .82f), ScaleMode.StretchToFill);
+                hud.Image(new Rect(bx, sy, bw * stag, sh), wTex, arena.BossStaggered ? new Color(1f, .92f, .42f, 1f) : new Color(.95f, .68f, .24f, .92f), ScaleMode.StretchToFill);
+                string bossTitle = "THE ECLIPSE WARDEN" + (enraged ? "  /  ENRAGED" : "") + (arena.BossStaggered ? "  /  STAGGERED" : "");
+                EclipseGlyphText.Draw(new Rect(bx, by - 26f * bScale, bw * .74f, 24f * bScale), bossTitle, 16 * bScale, arena.BossStaggered ? new Color(1f, .90f, .40f) : Rose, true, TextAnchor.MiddleLeft);
+                EclipseGlyphText.Draw(new Rect(bx + bw * .74f, by - 26f * bScale, bw * .26f, 24f * bScale), arena.BossHealth + " / " + arena.BossMaxHealth, 15 * bScale, Color.white, true, TextAnchor.MiddleRight);
+            }
 
             string prompt = "";
             if (TryFindExit(out var nearExit, false) && !nearExit.Seamless)

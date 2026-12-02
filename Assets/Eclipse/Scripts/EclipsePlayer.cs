@@ -254,6 +254,7 @@ namespace Eclipse
                 cooldown = 0.28f;
                 if (WallSliding) facing = -wallDir;
                 airDashUsed = true;dashQueued=false;dashBuffer=0;swiftStepActive=false;
+                EclipseAudio.PlayDash();
             }
             if(dashBuffer<=0)dashQueued=false;
             if (Dashing)
@@ -316,6 +317,7 @@ namespace Eclipse
                     Grounded = false;
                     jumpLock = .07f;
                     coyote = jumpBuffer = 0;
+                    EclipseAudio.PlayJump(false);
                 }
                 else if (wallCoyote > 0 && lastWallDir != 0)
                 {
@@ -327,6 +329,7 @@ namespace Eclipse
                     jumpLock = .07f;
                     wallJumpLock = .10f;
                     wallCoyote = jumpBuffer = 0;
+                    EclipseAudio.PlayJump(false);
                 }
                 else if (!grounded && !airJumpUsed)
                 {
@@ -336,6 +339,7 @@ namespace Eclipse
                     Grounded = false;
                     jumpLock = .07f;
                     jumpBuffer = 0;
+                    EclipseAudio.PlayJump(true);
                 }
             }
             jumpBuffer = Mathf.Max(0, jumpBuffer - dt);
@@ -376,6 +380,7 @@ namespace Eclipse
         void TryGrapple()
         {
             if(!EclipseAnchor.Find(body.position,facing,out grappleTarget))return;
+            EclipseAudio.PlayGrapple();
             grappleTime=.65f;CancelStrike();body.gravityScale=0;body.linearVelocity=Vector2.zero;
             if(!grappleLine)
             {

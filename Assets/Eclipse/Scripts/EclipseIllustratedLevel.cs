@@ -275,17 +275,20 @@ namespace Eclipse
             foreLayer = new GameObject("Foreground parallax layer").transform;
             foreLayer.SetParent(transform, false);
 
-            // Load our cached hand-inked 2D Blood Moon Dead Forest backdrop (skips full-screen sky gradient overdraw!)
-            var painting = LoadLayer("BloodMoonBackdrop");
+            // Load each biome's dedicated HD backdrop (CrimsonHollows keeps BloodMoonBackdrop; others load pal.PanoramaName with fallback).
+            string layerName = data.Biome == BiomeKind.CrimsonHollows || string.IsNullOrEmpty(pal.PanoramaName)
+                ? "BloodMoonBackdrop"
+                : pal.PanoramaName;
+            var painting = LoadLayer(layerName) ?? LoadLayer("BloodMoonBackdrop");
             if (painting)
             {
                 var bg = Sprite.Create(painting, new Rect(0, 0, painting.width, painting.height), new Vector2(.5f, .5f), painting.width, 0, SpriteMeshType.FullRect);
                 ownedSprites.Add(bg);
                 skyAspect = (float)painting.width / painting.height;
-                var sr = Draw("Blood Moon 2D backdrop", bg, b.center, Vector2.one, -40);
+                var sr = Draw(layerName + " 2D backdrop", bg, b.center, Vector2.one, -40);
                 sr.color = data.Biome == BiomeKind.CrimsonHollows
                     ? new Color(.94f, .90f, .92f, 1f)
-                    : Color.Lerp(Color.white, pal.SkyHorizon * 2.4f, .52f);
+                    : Color.Lerp(Color.white, pal.SkyHorizon * 2.1f, .24f);
                 skyLayer = sr.transform;
                 UpdatePanorama();
                 return;
