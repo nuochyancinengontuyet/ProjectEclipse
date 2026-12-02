@@ -10,7 +10,7 @@ namespace Eclipse.Editor
         {
             if (!assetPath.Replace('\\', '/').Contains("/Resources/Eclipse/Music/")) return;
             var importer = (AudioImporter)assetImporter;
-            importer.loadInBackground = true;
+            importer.loadInBackground = false;
             var settings = importer.defaultSampleSettings;
             settings.loadType = AudioClipLoadType.Streaming;
             settings.compressionFormat = AudioCompressionFormat.Vorbis;

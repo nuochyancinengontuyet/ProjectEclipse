@@ -86,6 +86,7 @@ namespace Eclipse
             src.loop = true;
             src.playOnAwake = false;
             src.spatialBlend = 0f;
+            src.ignoreListenerPause = true;
             src.volume = 0f;
             return src;
         }
@@ -123,11 +124,13 @@ namespace Eclipse
                 return;
             }
             currentClipIsCustom = !proceduralClips.Contains(clip);
+            if (clip.loadState == AudioDataLoadState.Unloaded) clip.LoadAudioData();
             activeA = !activeA;
             var incoming = activeA ? bgmA : bgmB;
             incoming.clip = clip;
+            incoming.loop = true;
             incoming.volume = 0f;
-            incoming.Play();
+            if (clip.loadState == AudioDataLoadState.Loaded) incoming.Play();
             crossfade = 0f;
         }
 
@@ -139,17 +142,27 @@ namespace Eclipse
                 if (bgmB && bgmB.volume > 0f) bgmB.volume = 0f;
                 return;
             }
+            var incoming = activeA ? bgmA : bgmB;
+            var outgoing = activeA ? bgmB : bgmA;
+            if (incoming && incoming.clip && !incoming.isPlaying)
+            {
+                if (incoming.clip.loadState == AudioDataLoadState.Unloaded) incoming.clip.LoadAudioData();
+                if (incoming.clip.loadState == AudioDataLoadState.Loaded) incoming.Play();
+                else return;
+            }
+            float targetVol = currentClipIsCustom
+                ? (currentMood == EclipseMood.Menu || currentMood == EclipseMood.Credits ? .65f : .55f)
+                : (currentMood == EclipseMood.Boss ? .24f : currentMood == EclipseMood.Menu || currentMood == EclipseMood.Credits ? .20f : .17f);
             if (crossfade < 1f)
             {
                 crossfade = Mathf.Min(1f, crossfade + Time.unscaledDeltaTime / 1.25f);
-                float targetVol = currentClipIsCustom
-                    ? (currentMood == EclipseMood.Menu || currentMood == EclipseMood.Credits ? .55f : .48f)
-                    : (currentMood == EclipseMood.Boss ? .24f : currentMood == EclipseMood.Menu || currentMood == EclipseMood.Credits ? .20f : .17f);
-                var incoming = activeA ? bgmA : bgmB;
-                var outgoing = activeA ? bgmB : bgmA;
                 incoming.volume = Mathf.SmoothStep(0f, targetVol, crossfade);
-                outgoing.volume = Mathf.SmoothStep(targetVol, 0f, crossfade);
-                if (crossfade >= 1f && outgoing.isPlaying) outgoing.Stop();
+                if (outgoing) outgoing.volume = Mathf.SmoothStep(targetVol, 0f, crossfade);
+                if (crossfade >= 1f && outgoing && outgoing.isPlaying) outgoing.Stop();
+            }
+            else if (incoming && Mathf.Abs(incoming.volume - targetVol) > .01f)
+            {
+                incoming.volume = targetVol;
             }
         }
 
