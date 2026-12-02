@@ -10,6 +10,8 @@ namespace Eclipse
     public sealed class EclipseAudio : MonoBehaviour
     {
         public static EclipseAudio Instance { get; private set; }
+        const string MusicPrefKey = "Eclipse.Music";
+        public static bool MusicEnabled => PlayerPrefs.GetInt(MusicPrefKey, 1) == 1;
 
         const int SampleRate = 22050;
         AudioSource bgmA, bgmB, sfx;
@@ -19,6 +21,7 @@ namespace Eclipse
 
         readonly Dictionary<EclipseMood, AudioClip> moodClips = new Dictionary<EclipseMood, AudioClip>();
         AudioClip jumpClip, doubleJumpClip, dashClip, grappleClip, shrineClip, chestClip, mapOpenClip, mapCloseClip;
+        AudioClip parryClip, bellClip, shatterClip, menuTickClip;
 
         void Awake()
         {
@@ -37,6 +40,10 @@ namespace Eclipse
             chestClip = MakeArpeggio("Chest", .42f, new[] { 523.25f, 659.25f, 783.99f, 1046.5f }, .22f);
             mapOpenClip = MakeSweep("MapOpen", .09f, 340f, 540f, .12f, .25f);
             mapCloseClip = MakeSweep("MapClose", .08f, 480f, 280f, .11f, .22f);
+            parryClip = MakeChord("Parry", .28f, new[] { 1180f, 1760f, 2640f }, .30f);
+            bellClip = MakeChord("PogoBell", .58f, new[] { 659.25f, 987.77f, 1318.5f }, .26f);
+            shatterClip = MakeSweep("Shatter", .18f, 1650f, 380f, .14f, .52f);
+            menuTickClip = MakeSweep("MenuTick", .045f, 740f, 960f, .14f, .06f);
         }
 
         void OnDestroy()
@@ -47,6 +54,23 @@ namespace Eclipse
             DestroyClip(jumpClip); DestroyClip(doubleJumpClip); DestroyClip(dashClip);
             DestroyClip(grappleClip); DestroyClip(shrineClip); DestroyClip(chestClip);
             DestroyClip(mapOpenClip); DestroyClip(mapCloseClip);
+            DestroyClip(parryClip); DestroyClip(bellClip); DestroyClip(shatterClip); DestroyClip(menuTickClip);
+        }
+
+        public static void SetMusicEnabled(bool enabled)
+        {
+            PlayerPrefs.SetInt(MusicPrefKey, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            if (!Instance) return;
+            if (!enabled)
+            {
+                if (Instance.bgmA) Instance.bgmA.volume = 0f;
+                if (Instance.bgmB) Instance.bgmB.volume = 0f;
+            }
+            else
+            {
+                Instance.crossfade = 0f;
+            }
         }
 
         static void DestroyClip(AudioClip clip) { if (clip) Destroy(clip); }
@@ -79,6 +103,12 @@ namespace Eclipse
 
         void Update()
         {
+            if (!MusicEnabled)
+            {
+                if (bgmA && bgmA.volume > 0f) bgmA.volume = 0f;
+                if (bgmB && bgmB.volume > 0f) bgmB.volume = 0f;
+                return;
+            }
             if (crossfade < 1f)
             {
                 crossfade = Mathf.Min(1f, crossfade + Time.unscaledDeltaTime / 1.25f);
@@ -97,6 +127,10 @@ namespace Eclipse
         public static void PlayShrine() { if (Instance) Instance.PlayOne(Instance.shrineClip, .55f); }
         public static void PlayChest() { if (Instance) Instance.PlayOne(Instance.chestClip, .50f); }
         public static void PlayMap(bool open) { if (Instance) Instance.PlayOne(open ? Instance.mapOpenClip : Instance.mapCloseClip, .30f); }
+        public static void PlayParry() { if (Instance) Instance.PlayOne(Instance.parryClip, .62f); }
+        public static void PlayBell() { if (Instance) Instance.PlayOne(Instance.bellClip, .52f); }
+        public static void PlayShatter() { if (Instance) Instance.PlayOne(Instance.shatterClip, .46f); }
+        public static void PlayMenuTick() { if (Instance) Instance.PlayOne(Instance.menuTickClip, .16f); }
 
         void PlayOne(AudioClip clip, float vol)
         {

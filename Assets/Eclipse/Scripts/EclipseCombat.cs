@@ -369,11 +369,13 @@ namespace Eclipse
         public bool Damage(float direction,EclipseEnemy attacker=null)
         {
             if(invulnerability>0||!player||!player.enabled)return false;
-            if(ShieldRemaining>0){ShieldRemaining=0;invulnerability=.4f;Show("SOLAR BLOOM / GUARDED");return false;}
+            if(ShieldRemaining>0){ShieldRemaining=0;invulnerability=.4f;EclipseAudio.PlayParry();PrototypeRoom.SpawnPopup((Vector2)transform.position+Vector2.up*1.1f,"GUARDED",new Color(1f,.88f,.42f));Show("SOLAR BLOOM / GUARDED");return false;}
             SignatureCast=0;
             if(attacker&&Time.time<parryUntil&&player.Facing*direction<0)
             {
                 parryUntil=0;invulnerability=.25f;cooldown=.08f;
+                EclipseAudio.PlayParry();
+                PrototypeRoom.SpawnPopup((Vector2)transform.position+Vector2.up*1.1f,"RIPOSTE!",new Color(1f,.90f,.38f));
                 attacker.Hit(-direction,2,3);Impact(.8f);Show("RIPOSTE");return false;
             }
             Health=Mathf.Max(0,Health-1);DamageSequence++;invulnerability=.9f;

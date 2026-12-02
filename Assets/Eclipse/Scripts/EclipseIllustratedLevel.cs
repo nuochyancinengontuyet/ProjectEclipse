@@ -47,11 +47,12 @@ namespace Eclipse
         readonly List<SpriteRenderer> fogLayers = new List<SpriteRenderer>();
         readonly List<Vector2> fogOrigins = new List<Vector2>();
         readonly List<SpriteRenderer> swayingProps = new List<SpriteRenderer>();
+        readonly List<SpriteRenderer> waterLayers = new List<SpriteRenderer>();
         readonly List<Sprite> ownedSprites = new List<Sprite>();
         readonly List<Texture2D> ownedTextures = new List<Texture2D>();
         static readonly Dictionary<string, Texture2D> sharedLayerCache = new Dictionary<string, Texture2D>();
 
-        SpriteRenderer shrineBeacon, memoryMarker;
+        SpriteRenderer shrineBeacon, shrineFlame, memoryMarker;
         GameObject crackedWall;
         EclipseWorldIcons worldIcons;
         Camera view;
@@ -76,7 +77,8 @@ namespace Eclipse
 
         public void LightCheckpoint()
         {
-            if (shrineBeacon) shrineBeacon.color = new Color(.65f, 1f, .86f);
+            if (shrineBeacon) shrineBeacon.color = Color.white;
+            if (shrineFlame) shrineFlame.color = new Color(1f, .92f, .46f, 1f);
         }
 
         public void RemoveCrackedWall()
@@ -477,18 +479,25 @@ namespace Eclipse
                 }
             }
 
-            // Water pools (translucent shimmer)
+            // Water pools (translucent gothic shimmer with wavy foam crest & depth caustic bands)
             if (data.Waters != null)
             {
                 var waterTex = MakeMask(128, (u, v) =>
                 {
-                    float y = (v + 1f) * .5f;
-                    float foam = Mathf.Clamp01((y - .86f) / .14f);
-                    Color c = Color.Lerp(new Color(.04f, .24f, .32f, .52f), new Color(.55f, .96f, 1f, .75f), foam);
+                    float x = (u + 1f) * .5f, y = (v + 1f) * .5f;
+                    float wave = Mathf.Sin(x * Mathf.PI * 6f) * .022f;
+                    float surface = .93f + wave;
+                    if (y > surface) return Color.clear;
+                    float foam = Mathf.Clamp01((y - (surface - .11f)) / .11f);
+                    float caustic = Mathf.Pow(.5f + .5f * Mathf.Sin(x * Mathf.PI * 10f + y * 9f), 3f) * .18f * y;
+                    Color deep = new Color(.03f, .16f, .24f, .60f);
+                    Color crest = new Color(.62f, .96f, 1f, .86f);
+                    Color c = Color.Lerp(deep, crest, foam * .85f + caustic);
+                    if (y > surface - .022f) c = Color.Lerp(c, Color.white, .65f);
                     return c;
                 });
                 foreach (var w in data.Waters)
-                    Draw("Shimmering water", waterTex, new Vector2(w.X, w.Y), new Vector2(w.W, w.H), 14);
+                    waterLayers.Add(Draw("Shimmering water", waterTex, new Vector2(w.X, w.Y), new Vector2(w.W, w.H), 14));
             }
 
             // Hand-inked gothic wrought-iron & crimson briar thorn hazards (pogo-able!)
@@ -653,14 +662,52 @@ namespace Eclipse
                 }
             }
 
-            // Shrine / Bench beacon
+            // Hand-inked gothic Rest Shrine lantern pedestal & spirit flame
             if (data.ShrinePos.HasValue)
             {
                 Vector2 sp = data.ShrinePos.Value;
-                var halo = Draw("Shrine aura", glowSprite, sp + Vector2.up * .85f, new Vector2(4.4f, 4.4f), -6);
+                var shrineSprite = MakeMask(128, (u, v) =>
+                {
+                    float ax = Mathf.Abs(u), y = (v + 1f) * .5f;
+                    Color ink = new Color(.03f, .016f, .042f, 1f);
+                    Color stoneDark = Color.Lerp(pal.StoneBase, ink, .32f);
+                    Color stoneRim = Color.Lerp(pal.StoneRim, Color.white, .18f);
+                    // Stepped stone plinth
+                    bool plinth1 = y < .09f && ax < .52f;
+                    bool plinth2 = y >= .09f && y < .17f && ax < .40f;
+                    // Gothic arch pillars & pointed canopy roof
+                    bool pillars = y >= .17f && y < .62f && ax > .18f && ax < .32f;
+                    float roofT = Mathf.Clamp01((y - .60f) / .34f);
+                    float roofW = (1f - Mathf.Pow(roofT, .85f)) * .44f;
+                    bool roof = y >= .60f && y < .94f && ax <= roofW;
+                    // Hollow inner arch niche
+                    bool niche = y >= .22f && y < .60f && ax <= .18f;
+                    if (plinth1 || plinth2 || pillars || roof)
+                    {
+                        float maxW = plinth1 ? .52f : plinth2 ? .40f : roof ? roofW : .32f;
+                        bool edge = ax > maxW - .035f || (pillars && ax < .21f) || (roof && roofT > .92f) || (plinth1 && y < .025f);
+                        if (edge) return ink;
+                        return u > 0 ? Color.Lerp(stoneDark, stoneRim, .55f) : stoneDark;
+                    }
+                    if (niche) return new Color(.06f, .03f, .08f, .78f);
+                    return Color.clear;
+                });
+                var flameSprite = MakeMask(64, (u, v) =>
+                {
+                    float y = (v + 1f) * .5f;
+                    float w = Mathf.Sin(Mathf.Clamp01(y) * Mathf.PI) * (1f - y * .45f) * .52f;
+                    float d = Mathf.Abs(u) / Mathf.Max(.01f, w);
+                    if (y < .06f || y > .96f || d > 1f) return Color.clear;
+                    Color c = Color.Lerp(Color.white, new Color(1f, .46f, .58f), Mathf.Clamp01(d * .85f + (1f - y) * .25f));
+                    c.a = Mathf.Clamp01((1f - d) * 1.4f);
+                    return c;
+                });
+                var halo = Draw("Shrine aura", glowSprite, sp + Vector2.up * 1.0f, new Vector2(4.6f, 4.6f), -6);
                 halo.color = new Color(pal.LightTint.r, pal.LightTint.g, pal.LightTint.b, .34f);
-                shrineBeacon = Draw("Rest Shrine", worldIcons.Get(WorldIcon.Checkpoint), sp + Vector2.up * .75f, new Vector2(1.2f, 1.2f), 4);
-                shrineBeacon.color = new Color(1f, .92f, .85f);
+                shrineBeacon = Draw("Rest Shrine", shrineSprite, sp + Vector2.up * 1.15f, new Vector2(2.3f, 2.3f), 3);
+                shrineBeacon.color = new Color(1f, .96f, .94f);
+                shrineFlame = Draw("Shrine flame", flameSprite, sp + Vector2.up * .92f, new Vector2(.58f, .78f), 4);
+                shrineFlame.color = new Color(1f, .76f, .82f, .85f);
             }
 
             // Exit doorways / seamless arches using our clean hand-inked Hollow Knight archway
@@ -736,6 +783,7 @@ namespace Eclipse
                             float size = .55f + Mathf.Abs(Mathf.Cos(gx * 2.1f)) * .35f;
                             var tuft = Draw("Surface tuft", grassTuftSprite, new Vector2(gx + jitter, topY + size * .36f), new Vector2(size * 1.25f, size), -2);
                             tuft.flipX = Mathf.Sin(gx * 5.3f) > 0;
+                            swayingProps.Add(tuft);
                         }
                     }
                 }
@@ -1206,7 +1254,20 @@ namespace Eclipse
             for (int i = 0; i < swayingProps.Count; i++)
             {
                 var sr = swayingProps[i];
-                if (sr) sr.transform.rotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 1.1f + i * 1.3f) * 3.2f);
+                if (sr) sr.transform.rotation = Quaternion.Euler(0, 0, Mathf.Sin(t * 1.25f + i * 1.3f) * 2.8f);
+            }
+            for (int i = 0; i < waterLayers.Count; i++)
+            {
+                var w = waterLayers[i];
+                if (!w) continue;
+                var wc = w.color;
+                wc.a = .86f + .10f * Mathf.Sin(t * 2.4f + i * 1.5f);
+                w.color = wc;
+            }
+            if (shrineFlame)
+            {
+                float pulse = 1f + .12f * Mathf.Sin(t * 7.5f) + .05f * Mathf.Sin(t * 16f);
+                shrineFlame.transform.localScale = new Vector3(.58f * pulse, .78f * (2f - pulse * .88f), 1f);
             }
             for (int i = 0; i < pogoBells.Count; i++)
             {

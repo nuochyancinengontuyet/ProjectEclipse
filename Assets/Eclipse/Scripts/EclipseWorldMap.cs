@@ -331,6 +331,7 @@ namespace Eclipse
                 {
                     new EnemySpawnDef(-12.5f, 0f, -15.5f, -9.8f, 8),  // Hollow Marionette
                     new EnemySpawnDef(-5.0f, 2.2f, -8.5f, -1.5f, 12), // Crimson Moth
+                    new EnemySpawnDef(12.5f, -0.6f, 10.9f, 14.1f, 9), // Abyss Worm (Broken Pier)
                     new EnemySpawnDef(18.0f, 0f, 15.6f, 19.8f, 5),    // Ash Charger
                     new EnemySpawnDef(27.5f, 0f, 24.0f, 30.8f, 1),    // Shrine Hunter
                     new EnemySpawnDef(15.0f, 6.95f, 12.8f, 17.2f, 3), // Crimson Raven
@@ -458,9 +459,10 @@ namespace Eclipse
                 },
                 Enemies = new[]
                 {
-                    new EnemySpawnDef(-1.5f, 0f, -4.4f, 1.4f, 11),  // Iron Sentinel
+                    new EnemySpawnDef(-1.5f, 0f, -4.4f, 1.4f, 11),      // Iron Sentinel
                     new EnemySpawnDef(-12.0f, 5.65f, -14.0f, -10.0f, 10), // Mirror Spirit
-                    new EnemySpawnDef(24.0f, 0f, 11.0f, 34.5f, 2),  // THE ECLIPSE WARDEN (Boss)
+                    new EnemySpawnDef(-1.5f, 11.05f, -4.4f, 1.4f, 7),   // Grave Hopper (Bell Choir Altar)
+                    new EnemySpawnDef(24.0f, 0f, 11.0f, 34.5f, 2),      // THE ECLIPSE WARDEN (Boss)
                 },
                 Pickups = new[]
                 {

@@ -718,9 +718,9 @@ namespace Eclipse
             // Pogo off hanging Sanctuary Bells
             if(!spin&&!pogoTriggered&&player&&level!=null&&level.SlashHitsPogoBell(slashPos,reach*.95f,out Vector2 bellHit))
             {
-                if(dirY==-1||!player.Grounded){pogoTriggered=true;player.PogoBounce();}
+                if(dirY==-1||!player.Grounded){pogoTriggered=true;player.PogoBounce();PrototypeRoom.SpawnPopup(bellHit+Vector2.up*.55f,"POGO!",new Color(1f,.86f,.46f));}
                 ArmorImpact(bellHit,-direction);
-                combat.EnemyHitSound();
+                EclipseAudio.PlayBell();
                 combat.Impact(.35f);
             }
             // Smash breakable Silk Urns & Crystal Nodes for Eclipse Energy
@@ -728,7 +728,8 @@ namespace Eclipse
             {
                 Burst(breakHit,direction,12,true);
                 combat.GainEnergy(reward);
-                combat.EnemyHitSound();
+                EclipseAudio.PlayShatter();
+                PrototypeRoom.SpawnPopup(breakHit+Vector2.up*.45f,"+"+reward+" ENERGY",new Color(.68f,.95f,1f));
                 combat.Impact(.25f);
             }
             // Pogo off thorns/spikes when slashing downward.
@@ -737,7 +738,7 @@ namespace Eclipse
                 pogoTriggered=true;
                 player.PogoBounce();
                 ArmorImpact(thornHit,-direction);
-                combat.EnemyHitSound();
+                EclipseAudio.PlayParry();
                 combat.Impact(.35f);
             }
         }

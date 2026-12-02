@@ -193,50 +193,66 @@ namespace Eclipse
             }
             if(Mouse.current!=null&&(Mouse.current.delta.ReadValue()!=Vector2.zero||Mouse.current.leftButton.wasPressedThisFrame))controllerFocus=false;
             var pad=Gamepad.current;
-            if(pad!=null&&wipe<0&&intro>.65f)
+            if(wipe<0&&intro>.65f&&(pad!=null||k!=null))
             {
-                int vertical=(pad.dpad.down.wasPressedThisFrame?1:0)-(pad.dpad.up.wasPressedThisFrame?1:0);
-                int horizontal=(pad.dpad.right.wasPressedThisFrame?1:0)-(pad.dpad.left.wasPressedThisFrame?1:0);
-                if(vertical!=0||horizontal!=0||pad.buttonSouth.wasPressedThisFrame)controllerFocus=true;
+                int vertical=(pad!=null&&pad.dpad.down.wasPressedThisFrame?1:0)-(pad!=null&&pad.dpad.up.wasPressedThisFrame?1:0);
+                int horizontal=(pad!=null&&pad.dpad.right.wasPressedThisFrame?1:0)-(pad!=null&&pad.dpad.left.wasPressedThisFrame?1:0);
+                bool confirm=pad!=null&&pad.buttonSouth.wasPressedThisFrame;
+                bool altAction=pad!=null&&pad.buttonNorth.wasPressedThisFrame;
+                if(k!=null&&page!=Page.Controls)
+                {
+                    int kv=(k.downArrowKey.wasPressedThisFrame||k.sKey.wasPressedThisFrame?1:0)-(k.upArrowKey.wasPressedThisFrame||k.wKey.wasPressedThisFrame?1:0);
+                    int kh=(k.rightArrowKey.wasPressedThisFrame||k.dKey.wasPressedThisFrame?1:0)-(k.leftArrowKey.wasPressedThisFrame||k.aKey.wasPressedThisFrame?1:0);
+                    if(kv!=0)vertical=kv;
+                    if(kh!=0)horizontal=kh;
+                    if(k.enterKey.wasPressedThisFrame||k.spaceKey.wasPressedThisFrame)confirm=true;
+                    if(k.tabKey.wasPressedThisFrame)altAction=true;
+                }
+                if(vertical!=0||horizontal!=0||confirm)
+                {
+                    controllerFocus=true;
+                    if(vertical!=0||horizontal!=0)EclipseAudio.PlayMenuTick();
+                }
                 if(page==Page.Home)
                 {
                     int homeCount=pausedGame?7:6;
                     menuIndex=(menuIndex+vertical+homeCount)%homeCount;
                     if(vertical!=0&&menuIndex==1&&PlayerPrefs.GetInt("Eclipse.Save",0)!=1)menuIndex+=vertical;
-                    if(pad.buttonSouth.wasPressedThisFrame)ActivateHome(menuIndex);
+                    if(confirm)ActivateHome(menuIndex);
                 }
                 else if(page==Page.Characters)
                 {
                     if(horizontal!=0)chosenHero=horizontal>0?EclipseHero.Lily:EclipseHero.Noa;
-                    if(pad.buttonSouth.wasPressedThisFrame)ConfirmHero();
+                    if(confirm)ConfirmHero();
                 }
                 else if(page==Page.Settings)
                 {
-                    settingsIndex=(settingsIndex+vertical+4)%4;
+                    settingsIndex=(settingsIndex+vertical+5)%5;
                     if(settingsIndex==0&&horizontal!=0){fullscreen=horizontal>0;Screen.fullScreenMode=fullscreen?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;PlayerPrefs.SetInt("Eclipse.Fullscreen",fullscreen?1:0);PlayerPrefs.Save();}
                     if(settingsIndex==1&&horizontal!=0){volume=Mathf.Clamp01(volume+horizontal*.05f);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();}
-                    if(settingsIndex==2&&pad.buttonSouth.wasPressedThisFrame)Go(Page.Controls);
+                    if(settingsIndex==2&&confirm)Go(Page.Controls);
                     if(settingsIndex==3&&horizontal!=0)room.SetCreativeMode(horizontal>0);
+                    if(settingsIndex==4&&horizontal!=0)EclipseAudio.SetMusicEnabled(horizontal>0);
                 }
                 else if(page==Page.Memories&&expanded==null)
                 {
-                    if(pad.buttonNorth.wasPressedThisFrame){tab=1-tab;galleryPage=0;gallerySlot=0;}
-                    if(tab==0&&(horizontal!=0||vertical!=0||pad.buttonSouth.wasPressedThisFrame))
+                    if(altAction){tab=1-tab;galleryPage=0;gallerySlot=0;}
+                    if(tab==0&&(horizontal!=0||vertical!=0||confirm))
                     {
                         int index=Mathf.Clamp(galleryPage*6+gallerySlot,0,ArtKeys.Length-1);
                         index=Mathf.Clamp(index+horizontal+vertical*3,0,ArtKeys.Length-1);
                         galleryPage=index/6;gallerySlot=index%6;
-                        if(pad.buttonSouth.wasPressedThisFrame)expanded=ArtKeys[index];
+                        if(confirm)expanded=ArtKeys[index];
                     }
                     else if(tab==1)galleryPage=Mathf.Clamp(galleryPage+horizontal,0,1);
                 }
-                else if(page==Page.Controls)
+                else if(page==Page.Controls&&pad!=null)
                 {
                     controlsIndex=(controlsIndex+vertical+horizontal*ControlRows+Actions.Length)%Actions.Length;
                     if(pad.buttonSouth.wasPressedThisFrame){BeginCapture(controlsIndex,true);return;}
                     if(pad.buttonNorth.wasPressedThisFrame){EclipseInput.Reset();bindingNotice="Default bindings restored";bindingNoticeTime=3f;}
                 }
-                if(pad.buttonEast.wasPressedThisFrame){if(expanded!=null)expanded=null;else if(page==Page.Controls)Go(Page.Settings);else if(page!=Page.Home)Go(Page.Home);else if(pausedGame)BeginGame(false,true);}
+                if(pad!=null&&pad.buttonEast.wasPressedThisFrame){if(expanded!=null)expanded=null;else if(page==Page.Controls)Go(Page.Settings);else if(page!=Page.Home)Go(Page.Home);else if(pausedGame)BeginGame(false,true);}
             }
             if((k!=null&&k.escapeKey.wasPressedThisFrame||pad!=null&&pad.startButton.wasPressedThisFrame)&&wipe<0)
             {
@@ -560,6 +576,8 @@ namespace Eclipse
         static readonly Rect BindingsOption=new Rect(350,340,320,36);
         static readonly Rect CreativeOffOption=new Rect(350,405,178,36);
         static readonly Rect CreativeOnOption=new Rect(540,405,178,36);
+        static readonly Rect MusicOffOption=new Rect(350,470,178,36);
+        static readonly Rect MusicOnOption=new Rect(540,470,178,36);
 
         void UpdateSettingsFocus()
         {
@@ -568,24 +586,28 @@ namespace Eclipse
             if(wipe<0)
             {
                 if(controllerFocus)
-                    target=settingsIndex==0?(fullscreen?"Fullscreen":"Windowed"):settingsIndex==1?"Volume":settingsIndex==2?"Customize controls":(PrototypeRoom.CreativeMode?"On":"Off");
+                    target=settingsIndex==0?(fullscreen?"Fullscreen":"Windowed"):settingsIndex==1?"Volume":settingsIndex==2?"Customize controls":settingsIndex==3?(PrototypeRoom.CreativeMode?"CreativeOn":"CreativeOff"):(EclipseAudio.MusicEnabled?"MusicOn":"MusicOff");
                 else if(WindowOption.Contains(mouse))target="Windowed";
                 else if(FullOption.Contains(mouse))target="Fullscreen";
                 else if(draggingVolume||VolumeTrack.Contains(mouse))target="Volume";
                 else if(BindingsOption.Contains(mouse))target="Customize controls";
-                else if(CreativeOffOption.Contains(mouse))target="Off";
-                else if(CreativeOnOption.Contains(mouse))target="On";
+                else if(CreativeOffOption.Contains(mouse))target="CreativeOff";
+                else if(CreativeOnOption.Contains(mouse))target="CreativeOn";
+                else if(MusicOffOption.Contains(mouse))target="MusicOff";
+                else if(MusicOnOption.Contains(mouse))target="MusicOn";
             }
             if(target!=settingsHover)
             {
                 settingsHover=target;
                 settingsHoverStart=Time.unscaledTime;
+                if(target!=null)EclipseAudio.PlayMenuTick();
             }
             string hint="Make the world your own.";
             if(target=="Windowed"||target=="Fullscreen")hint="How would you like your world to unfold before you?";
             else if(target=="Volume")hint="How loud should the world sound?";
             else if(target=="Customize controls")hint="Choose your own rhythm.";
-            else if(target=="Off"||target=="On")hint="Sandbox mode: all weapons, abilities, doors & achievements unlocked.";
+            else if(target=="CreativeOff"||target=="CreativeOn")hint="Sandbox mode: all weapons, abilities, doors & achievements unlocked.";
+            else if(target=="MusicOff"||target=="MusicOn")hint="Toggle ambient gothic soundtrack while keeping sound effects.";
             if(hint!=settingsHint){settingsHint=hint;settingsHintStart=pageAge;}
         }
 
@@ -650,9 +672,9 @@ namespace Eclipse
             if(sideH>0)Fill(new Rect(bounds.x,bounds.y+rad,1.5f,sideH),color);
         }
 
-        bool SettingsOption(Rect bounds,string label,bool selected=false)
+        bool SettingsOption(Rect bounds,string label,bool selected=false,string focusKey=null)
         {
-            bool hover=settingsHover==label;
+            bool hover=settingsHover==(focusKey??label);
             // The selection marker survives a hover on another choice.
             if(selected)FillRounded(new Rect(bounds.x,bounds.y,12,bounds.height),Paper,5f);
             Text(new Rect(bounds.x+17,bounds.y,bounds.width-17,bounds.height),label,27,hover?HoverPink:Paper);
@@ -707,9 +729,13 @@ namespace Eclipse
             if(SettingsOption(BindingsOption,"Customize controls")){controlsIndex=0;Go(Page.Controls);}
             bool creative=PrototypeRoom.CreativeMode;
             Text(new Rect(55,402,255,42),"Creative Mode",27,Paper,true,TextAnchor.MiddleRight);
-            if(SettingsOption(CreativeOffOption,"Off",!creative)&&creative)room.SetCreativeMode(false);
-            if(SettingsOption(CreativeOnOption,"On",creative)&&!creative)room.SetCreativeMode(true);
-            Text(new Rect(350,470,800,38),"Gamepad: D-Pad to navigate / A confirm / B back",18,Paper,false);
+            if(SettingsOption(CreativeOffOption,"Off",!creative,"CreativeOff")&&creative)room.SetCreativeMode(false);
+            if(SettingsOption(CreativeOnOption,"On",creative,"CreativeOn")&&!creative)room.SetCreativeMode(true);
+            bool musicOn=EclipseAudio.MusicEnabled;
+            Text(new Rect(55,467,255,42),"Ambient Music",27,Paper,true,TextAnchor.MiddleRight);
+            if(SettingsOption(MusicOffOption,"Off",!musicOn,"MusicOff")&&musicOn)EclipseAudio.SetMusicEnabled(false);
+            if(SettingsOption(MusicOnOption,"On",musicOn,"MusicOn")&&!musicOn)EclipseAudio.SetMusicEnabled(true);
+            Text(new Rect(350,536,800,38),"Keyboard: Arrows / WASD + Enter   /   Gamepad: D-Pad + A / B",17,Paper,false);
             if(controllerFocus&&settingsIndex==1)FillRounded(new Rect(track.x-9,track.y,4,track.height),HoverPink,2f);
         }
         void BeginCapture(int index,bool pad)

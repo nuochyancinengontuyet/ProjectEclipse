@@ -7,6 +7,7 @@ namespace Eclipse
     {
         struct Echo { public SpriteRenderer renderer; public float life,duration; }
         readonly List<Echo> echoes=new List<Echo>();
+        readonly Stack<SpriteRenderer> echoPool=new Stack<SpriteRenderer>();
         public readonly NoaAnimationMachine Motion=new NoaAnimationMachine();
         Texture2D blinkTexture;
         Texture2D sheet,attackSheet;
@@ -240,7 +241,8 @@ namespace Eclipse
             }
             moveLean=Mathf.Lerp(moveLean,targetLean,Mathf.Clamp01(dt*15f));
             moveCompression=Mathf.Lerp(moveCompression,targetCompression,Mathf.Clamp01(dt*18f));
-            visual.transform.localRotation=Quaternion.Euler(0,0,attacking?attackTilt:moveLean);
+            float diveTilt=player.Diving?-player.Facing*34f:0f;
+            visual.transform.localRotation=Quaternion.Euler(0,0,player.Diving?diveTilt:attacking?attackTilt:moveLean);
             visual.color=combat&&combat.Hurt?new Color(1,.55f,.64f,Mathf.Repeat(Time.time*14,1)>.5f ? .5f : 1f):combat&&combat.Binding?Color.Lerp(Color.white,new Color(1f,.58f,.80f),.5f+.5f*Mathf.Sin(Time.time*26f)):Color.white;
             if(combat.CharacterCasting)visual.color=lily?new Color(1f,.89f,.48f):new Color(1f,.46f,.55f);
             if(Motion.State==NoaPose.Death||Motion.State==NoaPose.Revive)
@@ -251,28 +253,35 @@ namespace Eclipse
             }
             float squash=landingTime>0 && player.Grounded ?
                 (.12f+.09f*player.LandingStrength)*Mathf.Pow(landingTime/.13f,2):0;
-            float targetStretch=player.Dashing?-.10f:!player.Grounded?Mathf.Clamp(velocity.y*.009f,-.08f,.10f):0;
+            float targetStretch=player.Dashing||player.Diving?-.10f:!player.Grounded?Mathf.Clamp(velocity.y*.009f,-.08f,.10f):0;
             poseStretch=Mathf.MoveTowards(poseStretch,targetStretch,dt*1.8f);
             visual.transform.localScale=new Vector3(VisualScale*(1+squash*.4f-poseStretch*.4f+moveCompression*.25f),VisualScale*(1-squash+poseStretch-moveCompression),1);
             landingTime=Mathf.Max(0,landingTime-dt);
             echoClock-=dt;
-            if((player.Dashing||player.Grappling||player.Sliding||(attacking&&combat.AttackProgress>.23f))&&echoClock<=0&&dt>0)
+            if((player.Dashing||player.Diving||player.Grappling||player.Sliding||(attacking&&combat.AttackProgress>.23f))&&echoClock<=0&&dt>0)
             {
                 bool reaping=attacking&&w==EclipseWeapon.Scythe;
-                echoClock=reaping?.033f:.045f;
-                var ghost=new GameObject(combat.HeroName+" echo").AddComponent<SpriteRenderer>();
+                echoClock=reaping?.033f:player.Diving?.032f:.045f;
+                SpriteRenderer ghost=null;
+                while(echoPool.Count>0&&!ghost)ghost=echoPool.Pop();
+                if(!ghost)ghost=new GameObject(combat.HeroName+" echo").AddComponent<SpriteRenderer>();
+                else ghost.gameObject.SetActive(true);
                 ghost.transform.SetPositionAndRotation(visual.transform.position,visual.transform.rotation);
                 ghost.transform.localScale=visual.transform.lossyScale;
                 ghost.sprite=visual.sprite;ghost.flipX=visual.flipX;
                 ghost.sharedMaterial=visual.sharedMaterial;ghost.sortingOrder=2;
-                ghost.color=lily?new Color(1f,.78f,.32f,.42f):reaping?new Color(.81f,.23f,.64f,.42f):attacking?new Color(1,.08f,.16f,.42f):new Color(.97f,.37f,.56f,.35f);
+                ghost.color=lily?new Color(1f,.78f,.32f,.42f):reaping?new Color(.81f,.23f,.64f,.42f):(attacking||player.Diving)?new Color(1,.08f,.16f,.42f):new Color(.97f,.37f,.56f,.35f);
                 float duration=reaping?.34f:.16f;
                 echoes.Add(new Echo{renderer=ghost,life=duration,duration=duration});
             }
             for(int i=echoes.Count-1;i>=0;i--)
             {
                 var echo=echoes[i];echo.life-=dt;
-                if(echo.life<=0){Destroy(echo.renderer.gameObject);echoes.RemoveAt(i);continue;}
+                if(echo.life<=0)
+                {
+                    if(echo.renderer){echo.renderer.gameObject.SetActive(false);echoPool.Push(echo.renderer);}
+                    echoes.RemoveAt(i);continue;
+                }
                 var tint=echo.renderer.color;tint.a=.35f*echo.life/echo.duration;echo.renderer.color=tint;
                 echoes[i]=echo;
             }
@@ -307,6 +316,7 @@ namespace Eclipse
         void Release()
         {
             foreach(var echo in echoes)if(echo.renderer)Destroy(echo.renderer.gameObject);
+            while(echoPool.Count>0){var r=echoPool.Pop();if(r)Destroy(r.gameObject);}
             if(poses!=null)foreach(var pose in new HashSet<Sprite>(poses))if(pose)Destroy(pose);
             foreach(var frames in new[]{lilyCombat,lilyExtra,lilyGrace,noaSignature})if(frames!=null)foreach(var sprite in frames)if(sprite)Destroy(sprite);
             if(noaSignatureSheet)Destroy(noaSignatureSheet);if(lilyCombatSheet)Destroy(lilyCombatSheet);if(lilyExtraSheet)Destroy(lilyExtraSheet);if(lilyGraceSheet)Destroy(lilyGraceSheet);

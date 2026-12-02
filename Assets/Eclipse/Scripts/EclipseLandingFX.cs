@@ -6,6 +6,7 @@ namespace Eclipse
     {
         struct Dust { public SpriteRenderer sprite; public Vector2 velocity; public float remaining, duration; }
         readonly List<Dust> dust = new List<Dust>();
+        readonly Stack<SpriteRenderer> dustPool = new Stack<SpriteRenderer>();
         EclipsePlayer player;
         Sprite sprite;
         Texture2D puffTex;
@@ -55,15 +56,23 @@ namespace Eclipse
                 audioSource.PlayOneShot(thump,Mathf.Lerp(.23f,.56f,strength));
                 for(int i=0;i<6+Mathf.RoundToInt(strength*5);i++)
                 {
-                    var obj=new GameObject("Landing dust");
+                    SpriteRenderer sr=null;
+                    while(dustPool.Count>0&&!sr)sr=dustPool.Pop();
+                    GameObject obj;
+                    if(!sr)
+                    {
+                        obj=new GameObject("Landing dust");
+                        sr=obj.AddComponent<SpriteRenderer>();
+                        sr.sprite=sprite; if(material)sr.sharedMaterial=material;
+                        sr.sortingOrder=3;
+                    }
+                    else { obj=sr.gameObject; obj.SetActive(true); }
                     float side=i%2==0?-1:1;
                     obj.transform.position=player.LandingPoint+new Vector2(side*Random.Range(.08f,.28f),.05f);
-                    float size=Random.Range(.045f,.11f);
-                    obj.transform.localScale=new Vector3(size*1.5f,size,1);
+                    float size=Random.Range(.065f,.14f);
+                    obj.transform.localScale=new Vector3(size*1.45f,size,1);
                     obj.transform.rotation=Quaternion.Euler(0,0,Random.Range(-25f,25f));
-                    var sr=obj.AddComponent<SpriteRenderer>();
-                    sr.sprite=sprite; if(material)sr.sharedMaterial=material;
-                    sr.sortingOrder=3; sr.color=new Color(.91f,.70f,.79f,.75f);
+                    sr.color=new Color(.91f,.70f,.79f,.75f);
                     float duration=Random.Range(.18f,.28f);
                     dust.Add(new Dust{sprite=sr,velocity=new Vector2(side*Random.Range(.8f,2.4f),Random.Range(.4f,1.3f)),remaining=duration,duration=duration});
                 }
@@ -71,7 +80,11 @@ namespace Eclipse
             for(int i=dust.Count-1;i>=0;i--)
             {
                 var d=dust[i]; d.remaining-=Time.deltaTime;
-                if(d.remaining<=0){Destroy(d.sprite.gameObject);dust.RemoveAt(i);continue;}
+                if(d.remaining<=0)
+                {
+                    if(d.sprite){d.sprite.gameObject.SetActive(false);dustPool.Push(d.sprite);}
+                    dust.RemoveAt(i);continue;
+                }
                 d.sprite.transform.position+=(Vector3)(d.velocity*Time.deltaTime);
                 d.velocity*=Mathf.Exp(-5*Time.deltaTime);
                 var c=d.sprite.color;c.a=.75f*d.remaining/d.duration;d.sprite.color=c;
@@ -81,6 +94,7 @@ namespace Eclipse
         void OnDestroy()
         {
             foreach(var d in dust)if(d.sprite)Destroy(d.sprite.gameObject);
+            while(dustPool.Count>0){var r=dustPool.Pop();if(r)Destroy(r.gameObject);}
             if(thump)Destroy(thump);
             if(sprite)Destroy(sprite);
             if(puffTex)Destroy(puffTex);

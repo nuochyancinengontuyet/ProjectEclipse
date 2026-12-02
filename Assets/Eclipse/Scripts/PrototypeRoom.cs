@@ -93,9 +93,19 @@ namespace Eclipse
         float transitionTime;
         string notice = "";
         float noticeTime;
-        int lastAirJump;
-        float jumpFlash;
+        int lastAirJump, lastDamageSeq;
+        float jumpFlash, hurtFlash;
         static Color Rose => new Color(0.95f, 0.57f, 0.72f);
+
+        struct FloatingPopup { public Vector2 worldPos; public string text; public Color color; public float age, duration; }
+        static readonly List<FloatingPopup> popups = new List<FloatingPopup>();
+
+        public static void SpawnPopup(Vector2 worldPos, string text, Color color)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+            if (popups.Count > 24) popups.RemoveAt(0);
+            popups.Add(new FloatingPopup { worldPos = worldPos, text = text, color = color, age = 0f, duration = .78f });
+        }
 
         void LoadEnemyProgress(bool resume)
         {
@@ -404,7 +414,17 @@ namespace Eclipse
             noticeTime = Mathf.Max(0, noticeTime - dt);
             lockNoticeCooldown = Mathf.Max(0, lockNoticeCooldown - dt);
             jumpFlash = Mathf.Max(0, jumpFlash - dt);
+            hurtFlash = Mathf.Max(0, hurtFlash - dt);
             if (lastAirJump != player.AirJumpSequence) { lastAirJump = player.AirJumpSequence; jumpFlash = .28f; }
+            if (combat && lastDamageSeq != combat.DamageSequence) { lastDamageSeq = combat.DamageSequence; hurtFlash = .36f; }
+            for (int i = popups.Count - 1; i >= 0; i--)
+            {
+                var p = popups[i];
+                p.age += dt;
+                p.worldPos.y += dt * 1.15f;
+                if (p.age >= p.duration) popups.RemoveAt(i);
+                else popups[i] = p;
+            }
 
             // Handle Victory overlay dismissal
             if (victoryOpen)
@@ -1061,15 +1081,27 @@ namespace Eclipse
             if (combat)
             {
                 float healthWidth = width * .19f, pip = healthWidth / Mathf.Max(1, combat.MaxHealth);
-                if (Event.current.type == EventType.Repaint)
-                    for (int i = 0; i < combat.MaxHealth; i++)
-                    {
-                        float x = margin + 6 + i * pip;
-                        hud.Image(new Rect(x, margin + row + row * .32f, Mathf.Max(1, pip - 2.5f), row * .36f), Texture2D.whiteTexture, i < combat.Health ? new Color(.98f, .35f, .50f, .88f) : new Color(.22f, .07f, .13f, .58f), ScaleMode.StretchToFill);
-                    }
-                EclipseGlyphText.Draw(new Rect(margin + width * .21f, margin + row, width * .26f, row), combat.Health + " / " + combat.MaxHealth + "   " + (combat.Weapon == EclipseWeapon.None ? "Unarmed" : EclipseCombat.WeaponName(combat.Weapon)), 14 * hudScale, glassText);
-                string bindState = combat.Health >= combat.MaxHealth ? "FULL HP" : combat.EclipseEnergy >= EclipseCombat.BindCost ? "READY" : "NEED 50%";
-                EclipseGlyphText.Draw(new Rect(margin + width * .48f, margin + row, width * .28f, row), "ENERGY " + combat.EclipseEnergy + "% / " + EclipseInput.KeyLabel(EclipseAction.Bind) + " BIND " + bindState, 14 * hudScale, glassRose);
+                for (int i = 0; i < combat.MaxHealth; i++)
+                {
+                    float x = margin + 6 + i * pip;
+                    float py = margin + row + row * .26f, ph = row * .48f, pw = Mathf.Max(2f, pip - 2.5f);
+                    bool full = i < combat.Health;
+                    hud.Image(new Rect(x, py, pw, ph), Texture2D.whiteTexture, full ? new Color(.98f, .24f, .44f, .94f) : new Color(.20f, .06f, .12f, .62f), ScaleMode.StretchToFill);
+                    if (full) hud.Image(new Rect(x, py, pw, Mathf.Max(1.5f, ph * .28f)), Texture2D.whiteTexture, new Color(1f, .86f, .92f, .42f), ScaleMode.StretchToFill);
+                }
+                EclipseGlyphText.Draw(new Rect(margin + width * .21f, margin + row, width * .20f, row), combat.Health + "/" + combat.MaxHealth + "  " + (combat.Weapon == EclipseWeapon.None ? "Unarmed" : EclipseCombat.WeaponName(combat.Weapon)), 14 * hudScale, glassText);
+
+                // Visual Eclipse Energy gauge with 30% (Hero Skill) & 50% (Bind) threshold notches
+                float ex = margin + width * .42f, ey = margin + row + row * .26f, ew = width * .16f, eh = row * .48f;
+                float eRatio = Mathf.Clamp01(combat.EclipseEnergy / (float)EclipseCombat.MaxEnergy);
+                hud.Image(new Rect(ex - 1, ey - 1, ew + 2, eh + 2), Texture2D.whiteTexture, new Color(.14f, .05f, .12f, .78f), ScaleMode.StretchToFill);
+                Color eColor = combat.EclipseEnergy >= EclipseCombat.BindCost ? new Color(1f, .48f, .76f, .96f) : new Color(.74f, .32f, .64f, .88f);
+                if (eRatio > 0f) hud.Image(new Rect(ex, ey, ew * eRatio, eh), Texture2D.whiteTexture, eColor, ScaleMode.StretchToFill);
+                hud.Image(new Rect(ex + ew * .30f, ey - 1, 1.5f, eh + 2), Texture2D.whiteTexture, new Color(1f, .90f, .55f, .75f), ScaleMode.StretchToFill);
+                hud.Image(new Rect(ex + ew * .50f, ey - 1, 1.5f, eh + 2), Texture2D.whiteTexture, new Color(1f, 1f, 1f, .85f), ScaleMode.StretchToFill);
+
+                string bindState = combat.Health >= combat.MaxHealth ? "FULL" : combat.EclipseEnergy >= EclipseCombat.BindCost ? "BIND READY" : "BIND 50%";
+                EclipseGlyphText.Draw(new Rect(margin + width * .59f, margin + row, width * .18f, row), combat.EclipseEnergy + "% / " + EclipseInput.KeyLabel(EclipseAction.Bind) + " " + bindState, 13 * hudScale, glassRose);
                 EclipseGlyphText.Draw(new Rect(margin + width * .77f, margin + row, width * .23f - 6, row), "SKILL / " + (combat.SkillRemaining > 0 ? combat.SkillRemaining.ToString("0.0") + "s" : "READY"), 14 * hudScale, glassRose, true, TextAnchor.MiddleRight);
             }
             string lanternState = lanternTime > 0 ? "ACTIVE " + lanternTime.ToString("0.0") + "s" : lanternCooldown > 0 ? lanternCooldown.ToString("0.0") + "s" : "READY";
@@ -1152,6 +1184,35 @@ namespace Eclipse
             }
             if (combat && combat.NoticeTime > 0) EclipseGlyphText.Draw(new Rect(0, Screen.height * .32f, Screen.width, 40), combat.Notice, 18, Rose, true, TextAnchor.MiddleCenter);
             if (noticeTime > 0) EclipseGlyphText.Draw(new Rect(0, Screen.height * .25f, Screen.width, 40), notice, 18, Rose, true, TextAnchor.MiddleCenter);
+            // Hurt flash & Low-HP crimson edge vignette
+            float lowHpPulse = combat && combat.Health <= 2 ? (.10f + .08f * Mathf.Sin(Time.unscaledTime * 6f)) : 0f;
+            float dangerAlpha = Mathf.Max(lowHpPulse, hurtFlash > 0f ? (hurtFlash / .36f) * .32f : 0f);
+            if (dangerAlpha > .005f)
+            {
+                Color dc = new Color(.85f, .04f, .16f, dangerAlpha);
+                float border = Mathf.Max(14f, Screen.height * .035f);
+                hud.Image(new Rect(0, 0, Screen.width, border), Texture2D.whiteTexture, dc, ScaleMode.StretchToFill);
+                hud.Image(new Rect(0, Screen.height - border, Screen.width, border), Texture2D.whiteTexture, dc, ScaleMode.StretchToFill);
+                hud.Image(new Rect(0, border, border, Screen.height - border * 2f), Texture2D.whiteTexture, dc, ScaleMode.StretchToFill);
+                hud.Image(new Rect(Screen.width - border, border, border, Screen.height - border * 2f), Texture2D.whiteTexture, dc, ScaleMode.StretchToFill);
+            }
+
+            // World-anchored floating combat damage & status popups
+            if (view && popups.Count > 0)
+            {
+                for (int i = 0; i < popups.Count; i++)
+                {
+                    var p = popups[i];
+                    Vector3 sp = view.WorldToScreenPoint(p.worldPos);
+                    if (sp.z <= 0f) continue;
+                    float fade = Mathf.Clamp01(1f - Mathf.Pow(p.age / p.duration, 1.8f));
+                    Color pc = p.color; pc.a *= fade;
+                    float gx = sp.x - 64f * hudScale;
+                    float gy = (Screen.height - sp.y) - 14f * hudScale;
+                    EclipseGlyphText.Draw(new Rect(gx, gy, 128f * hudScale, 28f * hudScale), p.text, 17 * hudScale, pc, true, TextAnchor.MiddleCenter);
+                }
+            }
+
             DrawEquipmentBar();
             if (mapOpen) DrawWorldMap(hudScale);
             if (shopOpen) DrawStarShop(hudScale);

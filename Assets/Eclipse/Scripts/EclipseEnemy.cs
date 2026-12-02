@@ -432,6 +432,7 @@ namespace Eclipse
             bool wasEnraged=Enraged;
             int totalDamage=damage+(combat?combat.BonusDamage:0);
             Health=Mathf.Max(0,Health-totalDamage);for(int i=0;i<MaxHealth;i++)bars[i].enabled=i<Health;
+            PrototypeRoom.SpawnPopup((Vector2)transform.position+Vector2.up*(IsBoss?1.35f:.75f),totalDamage>=3?"-"+totalDamage+"!":"-"+totalDamage,totalDamage>=3?new Color(1f,.82f,.32f):new Color(1f,.92f,.94f));
             combat.Impact(totalDamage>1 ? .9f:.45f);
             string bossLabel=IsFinalBoss?"THE SPIRE SOVEREIGN":"THE WARDEN";
             if(IsBoss&&!wasEnraged&&Enraged&&Alive)combat.DungeonNotice(bossLabel+" AWAKENS / PHASE II");
@@ -440,7 +441,7 @@ namespace Eclipse
             if(IsBoss)
             {
                 flash=.15f;
-                if(!Staggered){poise+=totalDamage+staggerBonus;poiseDelay=2.5f;if(poise>=7f){poise=0;stagger=2.2f;attacking=lunging=false;slam=0;marker.enabled=false;recovery=.5f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);combat.DungeonNotice(bossLabel+" STAGGERED");}}
+                if(!Staggered){poise+=totalDamage+staggerBonus;poiseDelay=2.5f;if(poise>=7f){poise=0;stagger=2.2f;attacking=lunging=false;slam=0;marker.enabled=false;recovery=.5f;body.linearVelocity=new Vector2(0,body.linearVelocity.y);combat.DungeonNotice(bossLabel+" STAGGERED");PrototypeRoom.SpawnPopup((Vector2)transform.position+Vector2.up*1.9f,"STAGGERED!",new Color(1f,.90f,.36f));}}
                 return true;
             }
             if(NewCreature){if(variant==10)Mirage(false);if(variant==15)body.gravityScale=3;if(variant!=16)BeginPhase(0,.55f);else if(phase!=2)BeginPhase(0,.55f);}
