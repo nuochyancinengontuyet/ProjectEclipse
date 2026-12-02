@@ -456,7 +456,7 @@ namespace Eclipse
             {
                 bool focused=enabled&&wipe<0&&(controllerFocus?menuIndex==index:r.Contains(Event.current.mousePosition));
                 float now=Time.unscaledTime;
-                if(focused&&!rowFocused[index])hoverBegan[index]=now;
+                if(focused&&!rowFocused[index]){hoverBegan[index]=now;if(!controllerFocus)EclipseAudio.PlayMenuTick();}
                 rowFocused[index]=focused;
                 float amount=Mathf.MoveTowards(hoverAmount[index],focused?1f:0f,
                     Time.unscaledDeltaTime/(focused?.09f:.22f));
