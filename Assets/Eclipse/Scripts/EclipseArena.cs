@@ -46,6 +46,7 @@ namespace Eclipse
         EclipseEnemy boss;
         PrototypeRoom run;
         EclipseIllustratedLevel level;
+        public EclipseIllustratedLevel Level => level;
         int encounterRoom;
         string SpawnId(float x,float floor,int variant)=>encounterRoom+":"+Mathf.RoundToInt(x*1000)+":"+Mathf.RoundToInt(floor*1000)+":"+variant;
         internal void RecordDefeat(string id){if(run)run.RecordEnemyProgress(id);}
@@ -552,6 +553,11 @@ namespace Eclipse
         {
             Burst(pos,1f,boss?34:16,true);
             SpawnRing(pos,.35f,boss?5.2f:2.1f,boss?.46f:.28f,tint,15,65f);
+        }
+        public void WaterSplash(Vector2 pos)
+        {
+            Burst(pos,0f,18,false);
+            SpawnRing(pos,.35f,2.4f,.32f,new Color(.45f,.92f,1f),14,0f);
         }
         void SpawnHostile(Vector2 p,Vector2 velocity,bool shock,Color? customTint=null)
         {

@@ -226,7 +226,7 @@ namespace Eclipse
                 if(IsLily)ShieldRemaining=4f;
                 arena.CharacterSignature(IsLily);Play(healSound,.85f);
             }
-            if(EclipseInput.Pressed(EclipseAction.CharacterSkill)&&!Attacking&&!Binding&&!chargingBow&&!player.Dashing&&!player.KnockedBack&&!player.TraversalBusy&&cooldown<=0)
+            if(EclipseInput.Pressed(EclipseAction.CharacterSkill)&&!Attacking&&!Binding&&!chargingBow&&!player.Dashing&&!player.Wading&&!player.KnockedBack&&!player.TraversalBusy&&cooldown<=0)
             {
                 if(SignatureRemaining>0)Show("Character skill recovering.");
                 else if(EclipseEnergy<30)Show("Character skill requires 30% energy.");
@@ -237,7 +237,7 @@ namespace Eclipse
                     Show(SignatureName);InventoryChanged?.Invoke();return;
                 }
             }
-            if(CharacterCasting&&(player.Dashing||player.KnockedBack||player.TraversalBusy||lastRespawn!=player.RespawnSequence))SignatureCast=0;
+            if(CharacterCasting&&(player.Dashing||player.Wading||player.KnockedBack||player.TraversalBusy||lastRespawn!=player.RespawnSequence))SignatureCast=0;
             if(CharacterCasting){attackBuffer=0;cooldown=Mathf.Max(0,cooldown-dt);return;}
             attackBuffer=Mathf.Max(0,attackBuffer-dt);comboWindow=Mathf.Max(0,comboWindow-dt);
             {if(EclipseInput.Pressed(EclipseAction.EquipKnife)&&HasKnife)queuedWeapon=EclipseWeapon.Knife;else if(EclipseInput.Pressed(EclipseAction.EquipStar)&&HasStar)queuedWeapon=EclipseWeapon.Star;else if(EclipseInput.Pressed(EclipseAction.EquipAxe)&&HasAxe)queuedWeapon=EclipseWeapon.Axe;else if(EclipseInput.Pressed(EclipseAction.EquipBow)&&HasBow)queuedWeapon=EclipseWeapon.Bow;else if(EclipseInput.Pressed(EclipseAction.EquipScythe)&&HasScythe)queuedWeapon=EclipseWeapon.Scythe;}
@@ -249,7 +249,7 @@ namespace Eclipse
                 for(int n=1;n<=6;n++){var candidate=(EclipseWeapon)(((current-1+direction*n+12)%6)+1);if(candidate==EclipseWeapon.Lantern||Owns(candidate)){queuedWeapon=candidate;break;}}
             }
             int aimY=EclipseInput.Vertical>.5f?1:EclipseInput.Vertical<-.5f&&!player.Grounded?-1:0;
-            if(IsMelee(Weapon)&&player.Grounded&&EclipseInput.Vertical<-.5f&&EclipseInput.Pressed(EclipseAction.Attack)
+            if(IsMelee(Weapon)&&player.Grounded&&!player.Wading&&EclipseInput.Vertical<-.5f&&EclipseInput.Pressed(EclipseAction.Attack)
                 &&!Attacking&&!Binding&&!chargingBow&&!player.TraversalBusy&&!player.KnockedBack&&!player.Dashing&&cooldown<=0&&Time.time>=parryReady)
             {
                 parryUntil=Time.time+.14f;parryReady=Time.time+.75f;cooldown=.42f;attackBuffer=0;
@@ -265,7 +265,8 @@ namespace Eclipse
             {
                 lastRespawn=player.RespawnSequence;ShieldRemaining=0;if(player.LastRespawnHeals)Health=MaxHealth;invulnerability=1.15f;attackBuffer=0;CancelAttack();
             }
-            if(player.Dashing||player.KnockedBack||player.TraversalBusy)CancelAttack();
+            if(player.Dashing||player.Wading||player.KnockedBack||player.TraversalBusy)CancelAttack();
+            if(player.Wading){chargingBow=false;bowCharge=0;attackBuffer=0;return;}
             if(player.TraversalBusy){attackBuffer=0;return;}
             if(EclipseInput.Pressed(EclipseAction.Bind)&&!Binding&&!Attacking&&!chargingBow&&!player.Dashing&&!player.KnockedBack&&cooldown<=0)
             {

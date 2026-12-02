@@ -50,6 +50,8 @@ namespace Eclipse
         readonly List<FlickerLight> flickerLights = new List<FlickerLight>();
         readonly List<SpriteRenderer> swayingProps = new List<SpriteRenderer>();
         readonly List<SpriteRenderer> waterLayers = new List<SpriteRenderer>();
+        readonly List<SpriteRenderer> waterfallLayers = new List<SpriteRenderer>();
+        readonly List<Vector3> waterfallOrigins = new List<Vector3>();
         readonly List<Sprite> ownedSprites = new List<Sprite>();
         readonly List<Texture2D> ownedTextures = new List<Texture2D>();
         static readonly Dictionary<string, Texture2D> sharedLayerCache = new Dictionary<string, Texture2D>();
@@ -550,25 +552,72 @@ namespace Eclipse
                 }
             }
 
-            // Water pools (translucent gothic shimmer with wavy foam crest & depth caustic bands)
-            if (data.Waters != null)
+            // Flowing river pools with curved spill-over crest & dramatic cascading waterfall into the abyss
+            if (data.Waters != null && data.Waters.Length > 0)
             {
                 var waterTex = MakeMask(128, (u, v) =>
                 {
                     float x = (u + 1f) * .5f, y = (v + 1f) * .5f;
-                    float wave = Mathf.Sin(x * Mathf.PI * 6f) * .022f;
-                    float surface = .93f + wave;
+                    // Curve the left cliff spill lip downward organically instead of a sharp 90-deg cube corner
+                    float lipCurve = x < .07f ? Mathf.Pow((.07f - x) / .07f, 2f) * .36f : 0f;
+                    float wave = Mathf.Sin(x * Mathf.PI * 10f) * .022f + Mathf.Cos(x * Mathf.PI * 18f) * .010f;
+                    float surface = .92f + wave - lipCurve;
                     if (y > surface) return Color.clear;
-                    float foam = Mathf.Clamp01((y - (surface - .11f)) / .11f);
-                    float caustic = Mathf.Pow(.5f + .5f * Mathf.Sin(x * Mathf.PI * 10f + y * 9f), 3f) * .18f * y;
-                    Color deep = new Color(.03f, .16f, .24f, .60f);
-                    Color crest = new Color(.62f, .96f, 1f, .86f);
-                    Color c = Color.Lerp(deep, crest, foam * .85f + caustic);
-                    if (y > surface - .022f) c = Color.Lerp(c, Color.white, .65f);
+                    float foam = Mathf.Clamp01((y - (surface - .14f)) / .14f);
+                    float current = Mathf.Pow(.5f + .5f * Mathf.Sin(x * Mathf.PI * 14f + y * 8f), 3f) * .22f * y;
+                    float rightTaper = x > .96f ? Mathf.Clamp01((1f - x) / .04f) : 1f;
+                    Color deep = new Color(.025f, .14f, .22f, .72f);
+                    Color mid = new Color(.08f, .34f, .44f, .80f);
+                    Color crest = new Color(.68f, .97f, 1f, .92f);
+                    Color c = Color.Lerp(deep, mid, Mathf.Clamp01(y * 1.15f));
+                    c = Color.Lerp(c, crest, foam * .85f + current);
+                    if (y > surface - .028f) c = Color.Lerp(c, Color.white, .72f);
+                    c.a *= rightTaper;
                     return c;
                 });
+                var waterfallTex = MakeMask(128, (u, v) =>
+                {
+                    float x = (u + 1f) * .5f, y = (v + 1f) * .5f;
+                    // Organic curved waterfall stream that widens slightly as it plunges into the abyss
+                    float center = .56f - (1f - y) * .12f;
+                    float halfW = .28f + (1f - y) * .14f + Mathf.Sin(y * 16f) * .03f;
+                    float dist = Mathf.Abs(x - center) / Mathf.Max(.05f, halfW);
+                    if (dist >= 1f) return Color.clear;
+                    float edge = Mathf.SmoothStep(1f, .18f, dist);
+                    float streak1 = Mathf.Pow(.5f + .5f * Mathf.Sin(x * 46f + y * 9f), 2.5f);
+                    float streak2 = Mathf.Pow(.5f + .5f * Mathf.Sin(x * 78f - y * 14f), 3f);
+                    float topLip = Mathf.SmoothStep(1f, .86f, y);
+                    float botFade = Mathf.SmoothStep(0f, .24f, y);
+                    Color baseCol = Color.Lerp(new Color(.12f, .46f, .58f, .68f), new Color(.78f, .98f, 1f, .92f), streak1 * .65f + streak2 * .45f);
+                    if (y > .86f) baseCol = Color.Lerp(baseCol, Color.white, (1f - topLip) * .65f);
+                    baseCol.a *= edge * botFade;
+                    return baseCol;
+                });
+                var sprayTex = MakeMask(64, (u, v) =>
+                {
+                    float d = Mathf.Sqrt(u * u + v * v);
+                    if (d >= 1f) return Color.clear;
+                    float a = Mathf.Pow(1f - d, 1.8f) * .62f;
+                    return new Color(.75f, .97f, 1f, a);
+                });
                 foreach (var w in data.Waters)
-                    waterLayers.Add(Draw("Shimmering water", waterTex, new Vector2(w.X, w.Y), new Vector2(w.W, w.H), 14));
+                {
+                    waterLayers.Add(Draw("Shimmering river", waterTex, new Vector2(w.X, w.Y), new Vector2(w.W, w.H), 14));
+                    float leftX = w.X - w.W * .5f;
+                    float topY = w.Y + w.H * .5f;
+                    float fallH = 8.6f;
+                    // Cascading waterfall pouring off the left cliff lip straight down into the abyss
+                    var fallA = Draw("Abyss waterfall main", waterfallTex, new Vector2(leftX - .55f, topY - fallH * .5f - .15f), new Vector2(2.6f, fallH), 13);
+                    waterfallLayers.Add(fallA); waterfallOrigins.Add(fallA.transform.position);
+                    var fallB = Draw("Abyss waterfall foam", waterfallTex, new Vector2(leftX - .72f, topY - fallH * .5f - .45f), new Vector2(2.1f, fallH * .92f), 15);
+                    fallB.color = new Color(.88f, .99f, 1f, .68f);
+                    waterfallLayers.Add(fallB); waterfallOrigins.Add(fallB.transform.position);
+                    // Mist plumes at the spill lip and deep abyss plunge
+                    var lipSpray = Draw("Waterfall lip spray", sprayTex, new Vector2(leftX - .15f, topY - .35f), new Vector2(2.4f, 1.4f), 16);
+                    waterLayers.Add(lipSpray);
+                    var abyssSpray = Draw("Waterfall abyss mist", sprayTex, new Vector2(leftX - .95f, topY - fallH + 1.1f), new Vector2(4.6f, 2.6f), 16);
+                    waterLayers.Add(abyssSpray);
+                }
             }
 
             // Hand-inked gothic wrought-iron & crimson briar thorn hazards (pogo-able!)
@@ -1379,8 +1428,18 @@ namespace Eclipse
                 var w = waterLayers[i];
                 if (!w) continue;
                 var wc = w.color;
-                wc.a = .86f + .10f * Mathf.Sin(t * 2.4f + i * 1.5f);
+                wc.a = .84f + .12f * Mathf.Sin(t * 2.8f + i * 1.5f);
                 w.color = wc;
+            }
+            for (int i = 0; i < waterfallLayers.Count; i++)
+            {
+                var wf = waterfallLayers[i];
+                if (!wf) continue;
+                float cycle = Mathf.Repeat(t * (2.6f + (i % 2) * .9f) + i * .37f, 1f);
+                wf.transform.position = waterfallOrigins[i] + Vector3.down * (cycle * .38f);
+                var c = wf.color;
+                c.a = (.68f + .24f * Mathf.Sin(t * 6.5f + i * 2.1f)) * (1f - cycle * .18f);
+                wf.color = c;
             }
             if (shrineFlame)
             {

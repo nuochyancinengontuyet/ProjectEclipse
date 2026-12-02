@@ -310,7 +310,8 @@ namespace Eclipse
             float targetLean=0,targetCompression=0;
             if(!attacking)
             {
-                if(player.Dashing){targetLean=0f;targetCompression=0f;}
+                if(player.Wading){targetLean=moving?-player.Facing*26f:Mathf.Sin(Time.time*4f)*6f;targetCompression=.08f;}
+                else if(player.Dashing){targetLean=0f;targetCompression=0f;}
                 else if(player.Sliding){targetLean=0f;targetCompression=.16f;}
                 else if(player.Grappling)targetLean=-player.Facing*13f;
                 else if(player.Hanging||player.Climbing)targetLean=-player.Facing*4f;

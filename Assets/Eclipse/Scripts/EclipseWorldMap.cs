@@ -572,7 +572,7 @@ namespace Eclipse
                 },
                 Waters = new[]
                 {
-                    new WaterDef(2.0f, -2.5f, 24.0f, 2.2f),
+                    new WaterDef(-2.4f, -2.5f, 25.2f, 2.2f),
                 },
                 Exits = new[]
                 {
@@ -616,7 +616,7 @@ namespace Eclipse
                     new EnemySpawnDef(-6.0f, 4.1f, -8.0f, -4.0f, 14),    // Shadow Stalker
                     new EnemySpawnDef(3.5f, 5.3f, 1.5f, 5.5f, 4),        // Void Acolyte
                     new EnemySpawnDef(10.5f, 6.2f, 8.0f, 13.0f, 20),     // Cinder Wisp (Sluice Channel)
-                    new EnemySpawnDef(4.0f, -3.5f, -5.0f, 10.5f, 15),    // Ruin Spider
+                    new EnemySpawnDef(6.0f, 10.05f, 3.6f, 8.4f, 15),     // Ruin Spider (Village Drain Balcony)
                     new EnemySpawnDef(28.0f, 4.0f, 25.6f, 31.2f, 19),    // Blood Lancer (Spire Causeway)
                     new EnemySpawnDef(32.5f, 4.0f, 30.0f, 35.0f, 6),     // Shielded Guard
                 },

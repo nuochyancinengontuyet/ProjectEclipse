@@ -641,6 +641,7 @@ namespace Eclipse
             if (!Alive || !combat || !combat.GetComponent<EclipsePlayer>().enabled) return;
             float dt = Time.fixedDeltaTime;
             if (body.position.y < -10f) { if (NewCreature || IsFinalBoss) { Hide(false); if (burrowTell) burrowTell.enabled = false; phase = 0; body.gravityScale = Spectral ? 0 : 3; Mirage(false); } body.position = home; body.linearVelocity = Vector2.zero; attacking = lunging = hopping = false; slam = 0; if (marker) marker.enabled = false; stun = 0; recovery = .4f; return; }
+            if (!Flying && !Spectral && arena && arena.Level && arena.Level.IsWading(body.position)) { Drown(); return; }
             flash = Mathf.Max(0, flash - dt); recovery = Mathf.Max(0, recovery - dt); strikeFlash = Mathf.Max(0, strikeFlash - dt);
             armorCooldown = Mathf.Max(0, armorCooldown - dt);
             poiseDelay = Mathf.Max(0, poiseDelay - dt);
@@ -931,6 +932,27 @@ namespace Eclipse
 
         public Color HitTint => IsFinalBoss ? new Color(.80f, .28f, 1f) : IsBoss ? Color.red : CustomArchetype ? AttackTint : Shielded ? Color.cyan : Caster ? new Color(.8f, .35f, 1) : Hopper ? Color.green : Charger ? new Color(1, .5f, .1f) : Flying ? Color.magenta : Color.white;
         public float SparkLength => Shielded || IsBoss || variant == 19 ? .28f : Flying ? .08f : .16f;
+
+        void Drown()
+        {
+            if (deathPlayed) return;
+            deathPlayed = true;
+            Health = 0;
+            if (hpFillBar) hpFillBar.enabled = false;
+            else for (int i = 0; i < bars.Length; i++) if (bars[i]) bars[i].enabled = false;
+            if (arena)
+            {
+                arena.WaterSplash(body.position);
+                if (!IsBoss) arena.RecordDefeat(spawnId);
+            }
+            PrototypeRoom.SpawnPopup((Vector2)transform.position + Vector2.up * .75f, "DROWNED!", new Color(.55f, .95f, 1f));
+            body.simulated = false;
+            if (creatureBox) creatureBox.enabled = false;
+            Mirage(false);
+            if (visual) visual.enabled = false;
+            foreach (var r in GetComponentsInChildren<SpriteRenderer>()) r.enabled = false;
+            Destroy(gameObject, .36f);
+        }
 
         public bool Hit(float away, int damage = 1, int staggerBonus = 0)
         {

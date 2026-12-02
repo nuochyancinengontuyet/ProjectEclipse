@@ -180,7 +180,7 @@ namespace Eclipse
             jumpHeld=EclipseInput.Held(EclipseAction.Jump);
             if(EclipseInput.Pressed(EclipseAction.Jump))jumpBuffer=.13f;
             if(EclipseInput.Pressed(EclipseAction.Dash)){dashQueued=true;dashBuffer=.12f;}
-            if(!casting&&EclipseInput.Pressed(EclipseAction.Slide)&&SlideUnlocked&&Grounded&&!KnockedBack&&!Binding&&!Dashing&&!StrikeMoving&&!Diving&&!TraversalBusy)StartSlide();
+            if(!casting&&EclipseInput.Pressed(EclipseAction.Slide)&&SlideUnlocked&&Grounded&&!Wading&&!KnockedBack&&!Binding&&!Dashing&&!StrikeMoving&&!Diving&&!TraversalBusy)StartSlide();
             if(!casting&&EclipseInput.Pressed(EclipseAction.Grapple)&&GrappleUnlocked&&!KnockedBack&&!Binding&&!Dashing&&!TraversalBusy&&!StrikeMoving&&!Diving)TryGrapple();
             if(body.position.y < -12)RespawnAfterDeath();
             else if(EclipseInput.Pressed(EclipseAction.Respawn)){LastRespawnHeals=false;RespawnSequence++;Respawn();}
@@ -249,7 +249,7 @@ namespace Eclipse
                 return;
             }
             dashBuffer=Mathf.Max(0,dashBuffer-dt);
-            if (dashQueued && dashBuffer>0 && cooldown <= 0 && !airDashUsed && CanCancelAttack())
+            if (dashQueued && dashBuffer>0 && cooldown <= 0 && !airDashUsed && !Wading && CanCancelAttack())
             {
                 CancelStrike();dashTime = 0.15f;
                 cooldown = 0.28f;
@@ -290,6 +290,38 @@ namespace Eclipse
                 }
             }
             Vector2 v = body.linearVelocity;
+            if (Wading)
+            {
+                FastFalling = false;
+                airDashUsed = false;
+                airJumpUsed = false;
+                body.gravityScale = 0.55f;
+                float swimTargetX = speed * .62f * axis;
+                v.x = Mathf.MoveTowards(v.x, swimTargetX, 38f * dt);
+                if (jumpBuffer > 0)
+                {
+                    v.y = 9.2f;
+                    jumpBuffer = 0;
+                    coyote = 0;
+                    EclipseAudio.PlayJump(false);
+                }
+                else if (EclipseInput.Vertical > .35f || jumpHeld)
+                {
+                    v.y = Mathf.MoveTowards(v.y, 4.8f, 24f * dt);
+                }
+                else if (EclipseInput.Vertical < -.35f)
+                {
+                    v.y = Mathf.MoveTowards(v.y, -4.4f, 22f * dt);
+                }
+                else
+                {
+                    v.y = Mathf.Max(v.y, -2.2f);
+                }
+                jumpBuffer = Mathf.Max(0, jumpBuffer - dt);
+                incomingFallSpeed = 0;
+                SetSafeVelocity(v);
+                return;
+            }
             // Hold Down (S) in midair past the jump apex to Fast Fall smoothly (never cuts upward jump height!).
             bool wantsFastFall = !grounded && !WallSliding && !Dashing && !Diving && !Grappling && !Hanging && !Climbing && !Binding
                 && (EclipseInput.Held(EclipseAction.Down) || EclipseInput.Vertical < -0.55f);
