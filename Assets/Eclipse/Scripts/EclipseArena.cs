@@ -59,6 +59,8 @@ namespace Eclipse
             return false;
         }
         public bool GuardsRemain=>enemies.Exists(enemy=>enemy&&enemy.Alive);
+        public int RemainingGuards{get{int c=0;for(int i=0;i<enemies.Count;i++)if(enemies[i]&&enemies[i].Alive)c++;return c;}}
+        public int RemainingNonBossGuards{get{int c=0;for(int i=0;i<enemies.Count;i++)if(enemies[i]&&enemies[i].Alive&&!enemies[i].IsBoss)c++;return c;}}
         public bool BossDefeated=>boss&&boss.Defeated;
         public string BossName=>boss?(boss.IsFinalBoss?"THE SPIRE SOVEREIGN":"THE ECLIPSE WARDEN"):"";
         public int BossHealth=>boss?boss.Health:0;
@@ -562,7 +564,7 @@ namespace Eclipse
         public void WardenImpact(Vector2 ground,bool finalBoss=false)
         {
             Vector2 d=(Vector2)combat.transform.position-ground;
-            if(Mathf.Abs(d.x)<1.85f&&d.y<1.65f&&d.y>=0&&!Physics2D.Linecast(ground+Vector2.up*.3f,combat.transform.position,1<<0))combat.Damage(d.x>=0?1:-1);
+            if(Mathf.Abs(d.x)<1.85f&&d.y<1.65f&&d.y>=0&&!Physics2D.Linecast(ground+Vector2.up*.3f,combat.transform.position,1<<0))combat.Damage(d.x>=0?1:-1,boss,2);
             Color c=finalBoss?new Color(.76f,.22f,1f):new Color(1f,.22f,.35f);
             Burst(ground+Vector2.up*.3f,1,24,false);
             SpawnRing(ground+Vector2.up*.35f,.4f,3.6f,.34f,c,14,0f);
@@ -835,7 +837,7 @@ namespace Eclipse
                 if(swingHits.Add(enemy)&&enemy.Hit(delta.x>=0?1:-1,spin?2:damage))
                 {
                     Burst(enemy.transform.position,direction,damage>1?16:10,true,enemy);
-                    combat.GainEnergy(8);
+                    combat.GainEnergy(damage>1?7:5);
                     hitAny=true;
                 }
             }

@@ -11,16 +11,16 @@ namespace Eclipse
     public sealed class EclipseCombat : MonoBehaviour
     {
         public void RestAtShrine(){Health=MaxHealth;}
-        public const int BaseMaxHealth=10;
+        public const int BaseMaxHealth=6;
         public int VitalityLevel {get;private set;}
         public int FocusLevel {get;private set;}
         public int EdgeLevel {get;private set;}
         public int MaxHealth=>BaseMaxHealth+VitalityLevel*2;
         public int BonusDamage=>EdgeLevel;
         public const int MaxEnergy=100;
-        public const int BindCost=50;
-        public const int BindHealAmount=3;
-        const float BindDuration=0.65f;
+        public const int BindCost=60;
+        public const int BindHealAmount=2;
+        const float BindDuration=0.85f;
         public int Health { get; private set; }=BaseMaxHealth;
         public void SetUpgrades(int vitality,int focus,int edge,bool healDelta=false)
         {
@@ -131,14 +131,14 @@ namespace Eclipse
         {
             switch(ActiveWeapon)
             {
-                case EclipseWeapon.Knife: startup=.04f;active=.08f;recovery=.08f;break;
-                case EclipseWeapon.Star: startup=.045f;active=.045f;recovery=.14f;break;
+                case EclipseWeapon.Knife: startup=.055f;active=.08f;recovery=.13f;break;
+                case EclipseWeapon.Star: startup=.05f;active=.045f;recovery=.15f;break;
                 case EclipseWeapon.Axe: startup=.18f;active=.11f;recovery=.19f;break;
                 case EclipseWeapon.Bow: startup=.16f;active=.055f;recovery=.10f;break;
-                default: startup=.09f;active=.11f;recovery=.11f;break;
+                default: startup=.09f;active=.11f;recovery=.12f;break;
             }
             if(heavy||skill){startup*=skill?1.5f:1.35f;recovery*=1.25f;}
-            if(!heavy&&!skill&&ComboStep==ComboCount(ActiveWeapon)-1){active+=.04f;recovery+=.04f;}
+            if(!heavy&&!skill&&ComboStep==ComboCount(ActiveWeapon)-1){active+=.04f;recovery+=ActiveWeapon==EclipseWeapon.Knife?.09f:.04f;}
             attackDuration=startup+active+recovery;
         }
         public float AttackProgress=>attackDuration>0?Mathf.Clamp01(1-attackTime/attackDuration):0;
@@ -366,7 +366,7 @@ namespace Eclipse
                 player.BeginStrike(AttackFacing,heavy?.95f:.7f,.15f);
             cooldown=Mathf.Max(attackDuration+.02f,skill?.70f:heavy?.55f:0);
         }
-        public bool Damage(float direction,EclipseEnemy attacker=null)
+        public bool Damage(float direction,EclipseEnemy attacker=null,int amount=1)
         {
             if(invulnerability>0||!player||!player.enabled)return false;
             if(ShieldRemaining>0){ShieldRemaining=0;invulnerability=.4f;EclipseAudio.PlayParry();PrototypeRoom.SpawnPopup((Vector2)transform.position+Vector2.up*1.1f,"GUARDED",new Color(1f,.88f,.42f));Show("SOLAR BLOOM / GUARDED");return false;}
@@ -375,11 +375,14 @@ namespace Eclipse
             {
                 parryUntil=0;invulnerability=.25f;cooldown=.08f;
                 EclipseAudio.PlayParry();
+                GainEnergy(15);
                 PrototypeRoom.SpawnPopup((Vector2)transform.position+Vector2.up*1.1f,"RIPOSTE!",new Color(1f,.90f,.38f));
-                attacker.Hit(-direction,2,3);Impact(.8f);Show("RIPOSTE");return false;
+                attacker.Hit(-direction,3,4);Impact(.85f);Show("RIPOSTE");return false;
             }
-            Health=Mathf.Max(0,Health-1);DamageSequence++;invulnerability=.9f;
-            attackBuffer=0;CancelAttack();Play(hit,.85f);player.ApplyKnockback(direction);Impact(.65f);
+            int dmg=PrototypeRoom.CreativeMode?1:Mathf.Max(1,amount);
+            Health=Mathf.Max(0,Health-dmg);DamageSequence++;invulnerability=.65f;
+            if(dmg>1)PrototypeRoom.SpawnPopup((Vector2)transform.position+Vector2.up*1.1f,"-"+dmg+" HP!",new Color(1f,.24f,.34f));
+            attackBuffer=0;CancelAttack();Play(hit,.85f);player.ApplyKnockback(direction);Impact(dmg>1?.8f:.65f);
             if(Health==0)
             {
                 player.RespawnAfterDeath();Health=MaxHealth;invulnerability=1.35f;

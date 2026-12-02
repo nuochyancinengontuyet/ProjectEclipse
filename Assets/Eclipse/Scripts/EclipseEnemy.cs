@@ -12,15 +12,16 @@ namespace Eclipse
         public bool Enraged => IsBoss && Health <= MaxHealth / 2;
         public bool Defeated => Health <= 0;
         public bool Staggered => stagger > 0;
-        public float StaggerProgress => Mathf.Clamp01(poise / (IsFinalBoss ? 8.5f : 7f));
+        public float StaggerProgress => Mathf.Clamp01(poise / (IsFinalBoss ? 18f : 14f));
         public BoxCollider2D BodyCollider => creatureBox;
         public bool Targetable => Alive && !concealed;
 
         int pattern, variant, slam;
-        float slamTime, slamX, poise, poiseDelay, stagger;
+        float slamTime, slamX, poise, poiseDelay, stagger, armorCooldown;
         Vector2 target;
         EclipseArena arena;
-        SpriteRenderer marker, poiseBar, slamIcon;
+        SpriteRenderer marker, poiseBar, slamIcon, hpFillBar;
+        float hpBarWidth;
         SpriteRenderer accessory;
         float hopTime, lungeTime, minX, maxX, direction = 1, windup, recovery, stun, flash;
         float attackDirection, phaseTime, clock, deathClock, echoClock, strikeFlash, baseScale = 1.48f;
@@ -95,7 +96,7 @@ namespace Eclipse
         void BeginPhase(int next, float seconds) { phase = next; phaseTime = seconds; hitOnce = false; }
         void StopHorizontal() { body.linearVelocity = new Vector2(0, body.gravityScale == 0 ? 0 : body.linearVelocity.y); }
         bool ClearPlayer(Vector2 delta, float range) => delta.magnitude < range && !Physics2D.Linecast(body.position, combat.transform.position, 1 << 0);
-        void Strike(Vector2 delta, float range) { if (!hitOnce && ClearPlayer(delta, range)) { hitOnce = true; combat.Damage(delta.x >= 0 ? 1 : -1, this); } }
+        void Strike(Vector2 delta, float range) { if (!hitOnce && ClearPlayer(delta, range)) { hitOnce = true; combat.Damage(delta.x >= 0 ? 1 : -1, this, IsBoss && Enraged ? 2 : 1); } }
 
         void Walk(float speed)
         {
@@ -117,7 +118,11 @@ namespace Eclipse
             if (!value) { var playerBox = combat.GetComponent<CapsuleCollider2D>(); if (playerBox) Physics2D.IgnoreCollision(creatureBox, playerBox); }
             body.gravityScale = value || Spectral ? 0 : 3;
             foreach (var r in GetComponentsInChildren<SpriteRenderer>()) if (r != visual && r != burrowTell) r.enabled = !value;
-            if (!value) for (int i = 0; i < bars.Length; i++) bars[i].enabled = i < Health;
+            if (!value)
+            {
+                if (hpFillBar) hpFillBar.enabled = Health > 0;
+                else for (int i = 0; i < bars.Length; i++) bars[i].enabled = i < Health;
+            }
         }
 
         bool SafePoint(float x, out Vector2 p)
@@ -514,11 +519,11 @@ namespace Eclipse
             minX = left; maxX = right; home = transform.position;
             IsFinalBoss = variant == 18;
             IsBoss = variant == 2 || IsFinalBoss;
-            MaxHealth = IsFinalBoss ? 26 : IsBoss ? 18
-                : variant == 19 ? 5 : variant == 20 ? 4 : variant == 21 ? 5 : variant == 22 ? 5
-                : variant == 1 ? 5 : variant == 4 ? 4 : variant == 5 ? 4 : variant == 6 ? 6 : variant == 7 ? 3 : 3;
-            if (NewCreature) MaxHealth = new[] { 3, 4, 3, 6, 3, 4, 4, 3, 6, 4 }[variant - 8];
-            Health = MaxHealth; bars = new SpriteRenderer[MaxHealth];
+            MaxHealth = IsFinalBoss ? 78 : IsBoss ? 52
+                : variant == 19 ? 12 : variant == 20 ? 8 : variant == 21 ? 10 : variant == 22 ? 13
+                : variant == 1 ? 10 : variant == 4 ? 8 : variant == 5 ? 10 : variant == 6 ? 13 : variant == 7 ? 7 : 6;
+            if (NewCreature) MaxHealth = new[] { 7, 9, 8, 13, 7, 10, 9, 8, 14, 10 }[variant - 8];
+            Health = MaxHealth; bars = MaxHealth <= 8 ? new SpriteRenderer[MaxHealth] : new SpriteRenderer[0];
             gameObject.layer = 2;
 
             var collider = gameObject.AddComponent<BoxCollider2D>();
@@ -594,13 +599,24 @@ namespace Eclipse
                 slamIcon = DrawIcon("Slam danger", WorldIcon.Warning, 0, 0, .55f, 16);
                 slamIcon.enabled = false;
             }
-            for (int i = 0; i < MaxHealth; i++)
+            if (MaxHealth <= 8)
             {
-                float spacing = IsBoss ? (IsFinalBoss ? .115f : .15f) : .27f;
-                float x = (i - (MaxHealth - 1) * .5f) * spacing;
-                float y = IsBoss ? 1.85f : (NewCreature || CustomArchetype) ? 1.20f : .97f;
-                DrawBar("Health frame", x, y, new Vector2(spacing * .92f, .105f), new Color(.10f, .02f, .05f), 14);
-                bars[i] = DrawBar("Health pip", x, y, new Vector2(spacing * .74f, .065f), IsFinalBoss ? new Color(.82f, .24f, 1f) : new Color(.96f, .24f, .39f), 15);
+                for (int i = 0; i < MaxHealth; i++)
+                {
+                    float spacing = .24f;
+                    float x = (i - (MaxHealth - 1) * .5f) * spacing;
+                    float y = (NewCreature || CustomArchetype) ? 1.20f : .97f;
+                    DrawBar("Health frame", x, y, new Vector2(spacing * .92f, .105f), new Color(.10f, .02f, .05f), 14);
+                    bars[i] = DrawBar("Health pip", x, y, new Vector2(spacing * .74f, .065f), new Color(.96f, .24f, .39f), 15);
+                }
+            }
+            else
+            {
+                hpBarWidth = IsBoss ? 2.65f : 1.55f;
+                float y = IsBoss ? 1.85f : (NewCreature || CustomArchetype) ? 1.22f : 1.00f;
+                float bh = IsBoss ? .12f : .09f;
+                DrawBar("Health frame", 0, y, new Vector2(hpBarWidth + .08f, bh + .05f), new Color(.08f, .02f, .05f), 14);
+                hpFillBar = DrawBar("Health fill", 0, y, new Vector2(hpBarWidth, bh), IsFinalBoss ? new Color(.82f, .24f, 1f) : new Color(.96f, .24f, .39f), 15);
             }
         }
 
@@ -626,11 +642,12 @@ namespace Eclipse
             float dt = Time.fixedDeltaTime;
             if (body.position.y < -10f) { if (NewCreature || IsFinalBoss) { Hide(false); if (burrowTell) burrowTell.enabled = false; phase = 0; body.gravityScale = Spectral ? 0 : 3; Mirage(false); } body.position = home; body.linearVelocity = Vector2.zero; attacking = lunging = hopping = false; slam = 0; if (marker) marker.enabled = false; stun = 0; recovery = .4f; return; }
             flash = Mathf.Max(0, flash - dt); recovery = Mathf.Max(0, recovery - dt); strikeFlash = Mathf.Max(0, strikeFlash - dt);
+            armorCooldown = Mathf.Max(0, armorCooldown - dt);
+            poiseDelay = Mathf.Max(0, poiseDelay - dt);
+            if (poiseDelay <= 0) poise = Mathf.Max(0, poise - dt * (IsBoss ? 1.6f : 1.8f));
             if (IsBoss)
             {
-                poiseDelay = Mathf.Max(0, poiseDelay - dt);
-                if (poiseDelay <= 0) poise = Mathf.Max(0, poise - dt * 1.4f);
-                if (stagger > 0) { stagger = Mathf.Max(0, stagger - dt); if (stagger <= 0) recovery = .5f; body.linearVelocity = new Vector2(0, body.linearVelocity.y); return; }
+                if (stagger > 0) { stagger = Mathf.Max(0, stagger - dt); if (stagger <= 0) recovery = .42f; body.linearVelocity = new Vector2(0, body.linearVelocity.y); return; }
                 if (slam != 0) { TickSlam(dt); return; }
             }
             if (stun > 0) { stun = Mathf.Max(0, stun - dt); return; }
@@ -650,8 +667,8 @@ namespace Eclipse
                 bool wall = (body.position.x <= minX && attackDirection < 0) || (body.position.x >= maxX && attackDirection > 0);
                 if (Charger && !Physics2D.Raycast(body.position + Vector2.right * attackDirection * .65f, Vector2.down, 1.1f, EclipsePlayer.WalkableMask)) wall = true;
                 body.linearVelocity = new Vector2(wall ? 0 : attackDirection * (Charger ? 10f : Enraged ? 8.4f : 6.4f), body.linearVelocity.y);
-                if (Mathf.Abs(delta.x) < 1.45f && Mathf.Abs(delta.y) < 1.25f && !Physics2D.Linecast(body.position, combat.transform.position, 1 << 0)) combat.Damage(attackDirection, this);
-                if (lungeTime <= 0 || wall) { lunging = false; recovery = Enraged ? .40f : .70f; body.linearVelocity = new Vector2(0, body.linearVelocity.y); }
+                if (Mathf.Abs(delta.x) < 1.45f && Mathf.Abs(delta.y) < 1.25f && !Physics2D.Linecast(body.position, combat.transform.position, 1 << 0)) combat.Damage(attackDirection, this, IsBoss && Enraged ? 2 : 1);
+                if (lungeTime <= 0 || wall) { lunging = false; recovery = Enraged ? .34f : .54f; body.linearVelocity = new Vector2(0, body.linearVelocity.y); }
                 return;
             }
             if (attacking)
@@ -659,7 +676,7 @@ namespace Eclipse
                 windup -= dt; body.linearVelocity = new Vector2(0, body.linearVelocity.y);
                 if (windup <= 0)
                 {
-                    attacking = false; recovery = Enraged ? .45f : .7f;
+                    attacking = false; recovery = Enraged ? .36f : .52f;
                     if (Charger || IsBoss && pattern % 3 == 2)
                     {
                         lunging = true; lungeTime = Charger ? .42f : Enraged ? .43f : .34f;
@@ -667,10 +684,10 @@ namespace Eclipse
                         return;
                     }
                     SpawnStrikeArc(IsBoss ? 4 : 0, IsBoss ? 3.5f : 2.1f, 0f, IsBoss ? 1.15f : .75f, .12f);
-                    if (IsBoss && Enraged && arena) arena.FireEnemyWave(body.position, attackDirection, AttackTint, 8.6f);
+                    if (IsBoss && Enraged && arena) arena.FireEnemyWave(body.position, attackDirection, AttackTint, 9.2f);
                     if (Mathf.Abs(delta.x) < (IsBoss ? 2.0f : 1.3f) && Mathf.Abs(delta.y) < (IsBoss ? 1.35f : .95f) && Mathf.Sign(delta.x) == attackDirection
                         && !Physics2D.Linecast(body.position, combat.transform.position, 1 << 0))
-                        combat.Damage(attackDirection, this);
+                        combat.Damage(attackDirection, this, IsBoss && Enraged ? 2 : 1);
                 }
                 return;
             }
@@ -679,10 +696,10 @@ namespace Eclipse
             {
                 direction = delta.x >= 0 ? 1 : -1;
                 if (IsBoss && pattern % 3 == 2 && Mathf.Abs(delta.x) < 5.5f) { BeginSlam(); return; }
-                if (Mathf.Abs(delta.x) < (IsBoss ? 2.9f : Charger ? 3.6f : 1.2f))
+                if (Mathf.Abs(delta.x) < (IsBoss ? 2.9f : Charger ? 3.6f : 1.25f))
                 {
                     attacking = true; pattern++;
-                    windup = IsBoss ? (Enraged ? .30f : .48f) : Charger ? .58f : Shielded ? .65f : MaxHealth > 3 ? .42f : .32f;
+                    windup = IsBoss ? (Enraged ? .28f : .42f) : Charger ? .52f : Shielded ? .56f : MaxHealth > 7 ? .38f : .30f;
                     attackDirection = direction;
                     Telegraph(IsBoss ? 1.55f : 1.15f);
                     body.linearVelocity = new Vector2(0, body.linearVelocity.y); return;
@@ -693,7 +710,7 @@ namespace Eclipse
                 if (body.position.x <= minX) direction = 1;
                 else if (body.position.x >= maxX) direction = -1;
             }
-            float speed = nearby ? (IsBoss ? (Enraged ? 3.8f : 2.6f) : MaxHealth > 3 ? 2.8f : 2.1f) : 1.05f;
+            float speed = nearby ? (IsBoss ? (Enraged ? 4.3f : 3.1f) : MaxHealth > 7 ? 3.2f : 2.5f) : 1.25f;
             if ((body.position.x < minX && direction < 0) || (body.position.x > maxX && direction > 0)) speed = 0;
             Vector2 edge = body.position + new Vector2(direction * (IsBoss ? .85f : .54f), 0);
             bool hasGround = Physics2D.Raycast(edge, Vector2.down, IsBoss ? 1.45f : 1.0f, EclipsePlayer.WalkableMask); if (!hasGround && Mathf.Abs(body.linearVelocity.y) < .15f) { if (!nearby) direction = -direction; speed = 0; }
@@ -918,6 +935,14 @@ namespace Eclipse
         public bool Hit(float away, int damage = 1, int staggerBonus = 0)
         {
             if (!Targetable) return false;
+            if (IsFinalBoss && !PrototypeRoom.CreativeMode && arena && arena.RemainingNonBossGuards > 0)
+            {
+                flash = .12f;
+                arena.ArmorImpact((Vector2)transform.position - Vector2.right * away * .45f, away);
+                combat.EnemyHitSound();
+                combat.DungeonNotice("ECLIPSE WARD / DEFEAT " + arena.RemainingNonBossGuards + " REMAINING SPIRE GUARDIAN(S) FIRST");
+                return false;
+            }
             if (variant == 11 && phase == 0 && damage == 1 && Mathf.Sign(away) == -direction)
             { BeginPhase(1, .55f); Telegraph(1.25f); combat.DungeonNotice("SENTINEL / Dodge the counter"); return false; }
             if (variant == 16 && phase != 2 && damage == 1)
@@ -929,7 +954,18 @@ namespace Eclipse
             bool wasEnraged = Enraged;
             int totalDamage = damage + (combat ? combat.BonusDamage : 0);
             Health = Mathf.Max(0, Health - totalDamage);
-            for (int i = 0; i < MaxHealth; i++) bars[i].enabled = i < Health;
+            if (hpFillBar)
+            {
+                float ratio = Mathf.Clamp01((float)Health / Mathf.Max(1, MaxHealth));
+                float w = hpBarWidth * ratio;
+                hpFillBar.enabled = Health > 0;
+                hpFillBar.transform.localScale = new Vector3(w, hpFillBar.transform.localScale.y, 1f);
+                hpFillBar.transform.localPosition = new Vector3((w - hpBarWidth) * .5f, hpFillBar.transform.localPosition.y, 0f);
+            }
+            else
+            {
+                for (int i = 0; i < bars.Length; i++) bars[i].enabled = i < Health;
+            }
             PrototypeRoom.SpawnPopup((Vector2)transform.position + Vector2.up * (IsBoss ? 1.45f : .78f), totalDamage >= 3 ? "-" + totalDamage + "!" : "-" + totalDamage, totalDamage >= 3 ? new Color(1f, .82f, .32f) : new Color(1f, .92f, .94f));
             combat.Impact(totalDamage > 1 ? .9f : .45f);
             string bossLabel = IsFinalBoss ? "THE SPIRE SOVEREIGN" : "THE WARDEN";
@@ -969,15 +1005,15 @@ namespace Eclipse
             if (IsBoss)
             {
                 flash = .15f;
-                float poiseThreshold = IsFinalBoss ? 8.5f : 7f;
+                float poiseThreshold = IsFinalBoss ? 18f : 14f;
                 if (!Staggered)
                 {
-                    poise += totalDamage + staggerBonus; poiseDelay = 2.5f;
+                    poise += totalDamage + staggerBonus; poiseDelay = 2.4f;
                     if (poise >= poiseThreshold)
                     {
-                        poise = 0; stagger = 2.2f; attacking = lunging = false; slam = 0; phase = 0;
+                        poise = 0; stagger = 1.85f; attacking = lunging = false; slam = 0; phase = 0;
                         if (marker) marker.enabled = false;
-                        recovery = .5f; body.linearVelocity = new Vector2(0, body.linearVelocity.y);
+                        recovery = .42f; body.linearVelocity = new Vector2(0, body.linearVelocity.y);
                         combat.DungeonNotice(bossLabel + " STAGGERED");
                         PrototypeRoom.SpawnPopup((Vector2)transform.position + Vector2.up * 1.95f, "STAGGERED!", new Color(1f, .90f, .36f));
                     }
@@ -985,10 +1021,27 @@ namespace Eclipse
                 return true;
             }
 
-            if (NewCreature) { if (variant == 10) Mirage(false); if (variant == 15) body.gravityScale = 3; if (variant != 16) BeginPhase(0, .55f); else if (phase != 2) BeginPhase(0, .55f); }
-            else if (CustomArchetype && phase != 2) BeginPhase(0, .40f);
-            attacking = lunging = hopping = false; windup = 0; recovery = .3f; stun = .19f; flash = .15f;
-            body.linearVelocity = new Vector2(away * (damage > 1 ? 7f : 5.2f), damage > 1 ? 3.4f : 2.4f);
+            flash = .14f;
+            bool committed = attacking || lunging || hopping
+                || (CustomArchetype && (phase == 1 || phase == 2))
+                || (NewCreature && phase >= 1);
+            bool heavyInterrupt = damage >= 2 || staggerBonus >= 2;
+            if (!heavyInterrupt)
+            {
+                poise += 1f; poiseDelay = 1.6f;
+                // Prevent mindless light-attack stunlock: committed foes finish their swings!
+                if (committed || poise < 3f || armorCooldown > 0f)
+                {
+                    if (!committed) body.linearVelocity = new Vector2(away * 1.8f, body.linearVelocity.y);
+                    return true;
+                }
+                poise = 0f; armorCooldown = 1.6f;
+            }
+
+            if (NewCreature) { if (variant == 10) Mirage(false); if (variant == 15) body.gravityScale = 3; if (variant != 16) BeginPhase(0, .38f); else if (phase != 2) BeginPhase(0, .38f); }
+            else if (CustomArchetype && phase != 2) BeginPhase(0, .30f);
+            attacking = lunging = hopping = false; windup = 0; recovery = .24f; stun = heavyInterrupt ? .22f : .14f;
+            body.linearVelocity = new Vector2(away * (heavyInterrupt ? 6.2f : 3.2f), heavyInterrupt ? 3.0f : 1.4f);
             return true;
         }
     }

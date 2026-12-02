@@ -238,7 +238,7 @@ namespace Eclipse
             {
                 Id = 1,
                 Name = "Crimson Hollows",
-                Objective = "Claim the Moon Seal in the western canopy and cross east",
+                Objective = "Claim the Moon Seal & purge all Hollows foes to unseal east",
                 Biome = BiomeKind.CrimsonHollows,
                 Palette = PaletteFor(BiomeKind.CrimsonHollows),
                 Bounds = new Rect(-26f, -7f, 62f, 24f),
@@ -313,7 +313,7 @@ namespace Eclipse
                         ArrivalFacing = 1f,
                         Seamless = true,
                         Label = "Bell Sanctum",
-                        LockKey = "MoonSeal"
+                        LockKey = "HollowsGate"
                     },
                     new ExitDef
                     {
@@ -324,7 +324,7 @@ namespace Eclipse
                         ArrivalFacing = 1f,
                         Seamless = false,
                         Label = "Haven Village",
-                        LockKey = null
+                        LockKey = "HollowsVillage"
                     }
                 },
                 Enemies = new[]
@@ -381,7 +381,7 @@ namespace Eclipse
             {
                 Id = 2,
                 Name = "Ruined Bell Sanctum",
-                Objective = "Ascend the bell shaft and defeat the Eclipse Warden",
+                Objective = "Purge the Sanctum guards and defeat the Eclipse Warden",
                 Biome = BiomeKind.BellSanctum,
                 Palette = PaletteFor(BiomeKind.BellSanctum),
                 Bounds = new Rect(-23f, -6f, 63f, 24f),
@@ -508,7 +508,7 @@ namespace Eclipse
             {
                 Id = 3,
                 Name = "Drowned Aqueduct",
-                Objective = "Cross the flooded sluices and reach the Silent Spire",
+                Objective = "Break the Fractured Seal, claim the Sunken Vault & purge all foes",
                 Biome = BiomeKind.DrownedAqueduct,
                 Palette = PaletteFor(BiomeKind.DrownedAqueduct),
                 Bounds = new Rect(-23f, -8f, 61f, 24f),
@@ -596,7 +596,7 @@ namespace Eclipse
                         ArrivalFacing = -1f,
                         Seamless = false,
                         Label = "Haven Village",
-                        LockKey = null
+                        LockKey = "AqueductShortcutGate"
                     },
                     new ExitDef
                     {
@@ -607,7 +607,7 @@ namespace Eclipse
                         ArrivalFacing = 1f,
                         Seamless = true,
                         Label = "Silent Spire",
-                        LockKey = null
+                        LockKey = "AqueductGate"
                     }
                 },
                 Enemies = new[]
@@ -655,7 +655,7 @@ namespace Eclipse
             {
                 Id = 4,
                 Name = "Silent Spire",
-                Objective = "Scale the moonlit tower and vanquish the Spire Sovereign",
+                Objective = "Purge all Spire guardians to break the Sovereign's Ward & slay the Boss",
                 Biome = BiomeKind.SilentSpire,
                 Palette = PaletteFor(BiomeKind.SilentSpire),
                 Bounds = new Rect(-17f, -4f, 36f, 36f),

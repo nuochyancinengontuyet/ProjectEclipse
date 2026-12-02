@@ -24,6 +24,10 @@ namespace Eclipse
         Vector2 controlsCursorPos=new Vector2(173f,198f), galleryCursorPos=new Vector2(108f,210f);
         string settingsHover, settingsHint;
         float settingsHoverStart, settingsHintStart;
+        const string CreativePasscode="109070";
+        bool creativePassModal;
+        string creativePassInput="";
+        float creativePassError;
         bool draggingVolume;
         bool starting, continuing, pausedGame, fullscreen;
         int tab, galleryPage;
@@ -182,8 +186,34 @@ namespace Eclipse
         public void ReturnToTitle() => Open(false);
         void Open(bool pause)
         {
-            pausedGame=pause;Visible=true;page=Page.Home;menuIndex=0;captureIndex=-1;pageAge=0;intro=pause?2f:0;
+            pausedGame=pause;Visible=true;page=Page.Home;menuIndex=0;captureIndex=-1;pageAge=0;intro=pause?2f:0;creativePassModal=false;creativePassInput="";creativePassError=0f;
             room.SetMenuPaused(true);Cursor.visible=false;
+        }
+        void OpenCreativePasscode()
+        {
+            creativePassModal=true;creativePassInput="";creativePassError=0f;
+            EclipseAudio.PlayMenuTick();
+        }
+        void TrySubmitCreativePasscode()
+        {
+            if(creativePassInput==CreativePasscode)
+            {
+                creativePassModal=false;creativePassInput="";creativePassError=0f;
+                room.SetCreativeMode(true);
+                EclipseAudio.PlayChest();
+            }
+            else
+            {
+                creativePassError=1.8f;creativePassInput="";
+                EclipseAudio.PlayMenuTick();
+            }
+        }
+        void AppendPassDigit(char d)
+        {
+            if(creativePassInput.Length>=6)return;
+            creativePassInput+=d;
+            EclipseAudio.PlayMenuTick();
+            if(creativePassInput.Length==6)TrySubmitCreativePasscode();
         }
         void Update()
         {
@@ -194,6 +224,7 @@ namespace Eclipse
                 return;
             }
             float dt=Time.unscaledDeltaTime;intro+=dt;pageAge+=dt;bindingNoticeTime=Mathf.Max(0,bindingNoticeTime-dt);
+            creativePassError=Mathf.Max(0f,creativePassError-dt);
             float smooth=1f-Mathf.Exp(-16f*dt);
             archiveSelection=Mathf.Lerp(archiveSelection,tab==1?1f:0f,smooth);
             heroSelectSlide=Mathf.Lerp(heroSelectSlide,chosenHero==EclipseHero.Lily?1f:0f,smooth);
@@ -210,6 +241,20 @@ namespace Eclipse
             {
                 if(k!=null&&k.escapeKey.wasPressedThisFrame&&(capturePad||Actions[captureIndex]!=EclipseAction.Pause))captureIndex=-1;
                 else if(Time.frameCount>captureFrame&&EclipseInput.Capture(Actions[captureIndex],capturePad)){bindingNotice="Binding saved / conflicts automatically swapped";bindingNoticeTime=3f;captureIndex=-1;}
+                return;
+            }
+            if(creativePassModal)
+            {
+                if(k!=null)
+                {
+                    if(k.escapeKey.wasPressedThisFrame){creativePassModal=false;creativePassInput="";return;}
+                    if(k.backspaceKey.wasPressedThisFrame&&creativePassInput.Length>0){creativePassInput=creativePassInput.Substring(0,creativePassInput.Length-1);EclipseAudio.PlayMenuTick();}
+                    if(k.enterKey.wasPressedThisFrame||k.numpadEnterKey.wasPressedThisFrame)TrySubmitCreativePasscode();
+                    Key[] digits={Key.Digit0,Key.Digit1,Key.Digit2,Key.Digit3,Key.Digit4,Key.Digit5,Key.Digit6,Key.Digit7,Key.Digit8,Key.Digit9};
+                    Key[] numpad={Key.Numpad0,Key.Numpad1,Key.Numpad2,Key.Numpad3,Key.Numpad4,Key.Numpad5,Key.Numpad6,Key.Numpad7,Key.Numpad8,Key.Numpad9};
+                    for(int d=0;d<10;d++)if(k[digits[d]].wasPressedThisFrame||k[numpad[d]].wasPressedThisFrame)AppendPassDigit((char)('0'+d));
+                }
+                if(Gamepad.current!=null&&Gamepad.current.buttonEast.wasPressedThisFrame){creativePassModal=false;creativePassInput="";}
                 return;
             }
             if(page==Page.Controls&&k!=null&&wipe<0)
@@ -257,7 +302,11 @@ namespace Eclipse
                     if(settingsIndex==0&&horizontal!=0){fullscreen=horizontal>0;Screen.fullScreenMode=fullscreen?FullScreenMode.FullScreenWindow:FullScreenMode.Windowed;PlayerPrefs.SetInt("Eclipse.Fullscreen",fullscreen?1:0);PlayerPrefs.Save();}
                     if(settingsIndex==1&&horizontal!=0){volume=Mathf.Clamp01(volume+horizontal*.05f);AudioListener.volume=volume;PlayerPrefs.SetFloat("Eclipse.Volume",volume);PlayerPrefs.Save();}
                     if(settingsIndex==2&&confirm)Go(Page.Controls);
-                    if(settingsIndex==3&&horizontal!=0)room.SetCreativeMode(horizontal>0);
+                    if(settingsIndex==3&&horizontal!=0)
+                    {
+                        if(horizontal>0&&!PrototypeRoom.CreativeMode)OpenCreativePasscode();
+                        else if(horizontal<0&&PrototypeRoom.CreativeMode)room.SetCreativeMode(false);
+                    }
                     if(settingsIndex==4&&horizontal!=0)EclipseAudio.SetMusicEnabled(horizontal>0);
                 }
                 else if(page==Page.Memories&&expanded==null)
@@ -618,8 +667,8 @@ namespace Eclipse
         }
         bool HeaderReturn(Rect r)
         {
-            Text(r,"Return",32,r.Contains(Event.current.mousePosition)?Salmon:Paper,true,TextAnchor.MiddleRight);
-            return wipe<0&&Hit(r);
+            Text(r,"Return",32,!creativePassModal&&r.Contains(Event.current.mousePosition)?Salmon:Paper,true,TextAnchor.MiddleRight);
+            return !creativePassModal&&wipe<0&&Hit(r);
         }
         static readonly Rect WindowOption=new Rect(350,215,178,36);
         static readonly Rect FullOption=new Rect(540,215,178,36);
@@ -720,7 +769,7 @@ namespace Eclipse
             // The selection marker survives a hover on another choice.
             if(selected)FillRounded(new Rect(bounds.x,bounds.y,12,bounds.height),Paper,6f);
             Text(new Rect(bounds.x+17,bounds.y,bounds.width-17,bounds.height),label,27,hover?HoverPink:Paper);
-            return wipe<0&&Hit(bounds);
+            return !creativePassModal&&wipe<0&&Hit(bounds);
         }
 
         void Settings()
@@ -744,7 +793,7 @@ namespace Eclipse
             Text(new Rect(930,277,100,42),Mathf.RoundToInt(volume*100)+"%",18,Paper);
             var e=Event.current;
             int sliderId=GUIUtility.GetControlID(FocusType.Passive);
-            if(wipe<0&&e.type==EventType.MouseDown&&e.button==0&&track.Contains(e.mousePosition))
+            if(!creativePassModal&&wipe<0&&e.type==EventType.MouseDown&&e.button==0&&track.Contains(e.mousePosition))
             {GUIUtility.hotControl=sliderId;draggingVolume=true;}
             if(draggingVolume&&GUIUtility.hotControl==sliderId&&
                 (e.type==EventType.MouseDown||e.type==EventType.MouseDrag||e.type==EventType.MouseUp))
@@ -760,7 +809,7 @@ namespace Eclipse
             bool creative=PrototypeRoom.CreativeMode;
             Text(new Rect(55,402,255,42),"Creative Mode",27,Paper,true,TextAnchor.MiddleRight);
             if(SettingsOption(CreativeOffOption,"Off",false,"CreativeOff")&&creative)room.SetCreativeMode(false);
-            if(SettingsOption(CreativeOnOption,"On",false,"CreativeOn")&&!creative)room.SetCreativeMode(true);
+            if(SettingsOption(CreativeOnOption,"On",false,"CreativeOn")&&!creative)OpenCreativePasscode();
             FillRounded(new Rect(Mathf.Lerp(CreativeOffOption.x,CreativeOnOption.x,creativeModeSlide),CreativeOffOption.y,12,CreativeOffOption.height),Paper,6f);
             bool musicOn=EclipseAudio.MusicEnabled;
             Text(new Rect(55,467,255,42),"Ambient Music",27,Paper,true,TextAnchor.MiddleRight);
@@ -768,7 +817,39 @@ namespace Eclipse
             if(SettingsOption(MusicOnOption,"On",false,"MusicOn")&&!musicOn)EclipseAudio.SetMusicEnabled(true);
             FillRounded(new Rect(Mathf.Lerp(MusicOffOption.x,MusicOnOption.x,musicModeSlide),MusicOffOption.y,12,MusicOffOption.height),Paper,6f);
             Text(new Rect(350,536,800,38),"Keyboard: Arrows / WASD + Enter   /   Gamepad: D-Pad + A / B",17,Paper,false);
-            if(controllerFocus)FillRounded(new Rect(track.x-11,settingsCursorY,4,36),HoverPink,2f);
+            if(controllerFocus&&!creativePassModal)FillRounded(new Rect(track.x-11,settingsCursorY,4,36),HoverPink,2f);
+            if(creativePassModal)DrawCreativePassModal();
+        }
+        void DrawCreativePassModal()
+        {
+            Fill(new Rect(0,0,1280,720),new Color(.015f,.01f,.03f,.78f));
+            var box=new Rect(420,150,440,420);
+            FillRounded(new Rect(box.x-2,box.y-2,box.width+4,box.height+4),creativePassError>0?TileRed:Salmon,16f);
+            FillRounded(box,new Color(.05f,.055f,.11f,.97f),14f);
+            Text(new Rect(box.x,box.y+18,box.width,34),"CREATIVE MODE LOCKED",24,Paper,true,TextAnchor.MiddleCenter);
+            Text(new Rect(box.x,box.y+52,box.width,24),creativePassError>0?"INCORRECT PASSCODE — TRY AGAIN":"Enter 6-digit passcode (0-9)",15,creativePassError>0?TileRed:HoverPink,creativePassError>0,TextAnchor.MiddleCenter);
+            for(int i=0;i<6;i++)
+            {
+                var slot=new Rect(box.x+56+i*56,box.y+92,46,52);
+                bool filled=i<creativePassInput.Length;
+                FillRounded(slot,new Color(.12f,.13f,.22f,.95f),9f);
+                FillRounded(new Rect(slot.x+8,slot.yMax-3,slot.width-16,3),filled?Salmon:new Color(1,1,1,.22f),1.5f);
+                if(filled)Text(slot,creativePassInput[i].ToString(),26,Paper,true,TextAnchor.MiddleCenter);
+            }
+            string[] keys={"1","2","3","4","5","6","7","8","9","CLR","0","DEL"};
+            for(int i=0;i<12;i++)
+            {
+                int col=i%3,row=i/3;
+                var kr=new Rect(box.x+65+col*106,box.y+162+row*48,96,40);
+                if(QuietButton(kr,keys[i]))
+                {
+                    if(keys[i]=="CLR"){creativePassInput="";EclipseAudio.PlayMenuTick();}
+                    else if(keys[i]=="DEL"){if(creativePassInput.Length>0){creativePassInput=creativePassInput.Substring(0,creativePassInput.Length-1);EclipseAudio.PlayMenuTick();}}
+                    else AppendPassDigit(keys[i][0]);
+                }
+            }
+            if(QuietButton(new Rect(box.x+65,box.y+360,150,40),"UNLOCK"))TrySubmitCreativePasscode();
+            if(QuietButton(new Rect(box.x+225,box.y+360,150,40),"CANCEL")){creativePassModal=false;creativePassInput="";}
         }
         void BeginCapture(int index,bool pad)
         {

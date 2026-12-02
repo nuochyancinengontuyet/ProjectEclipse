@@ -392,8 +392,29 @@ namespace Eclipse
         string CheckExitLock(ExitDef ex)
         {
             if (CreativeMode || string.IsNullOrEmpty(ex.LockKey)) return null;
-            if (ex.LockKey == "MoonSeal" && !chestOpened) return "Claim the Moon Seal in the western canopy first.";
-            if (ex.LockKey == "Warden" && !wardenCleared) return "Defeat the Eclipse Warden to unseal this gate.";
+            if (ex.LockKey == "MoonSeal" || ex.LockKey == "HollowsGate")
+            {
+                if (!chestOpened) return "Claim the Moon Seal in the western canopy first.";
+                if (arena && arena.RemainingGuards > 0) return "Defeat " + arena.RemainingGuards + " remaining foe(s) in Crimson Hollows to unseal the gate.";
+            }
+            if (ex.LockKey == "HollowsVillage")
+            {
+                if (!chestOpened) return "Claim the Moon Seal in the western canopy first.";
+                if (!ChestOpened(1)) return "Claim the Canopy Reliquary on the Belfry Balcony first.";
+                if (arena && arena.RemainingGuards > 0) return "Defeat " + arena.RemainingGuards + " remaining foe(s) in Crimson Hollows first.";
+            }
+            if (ex.LockKey == "Warden")
+            {
+                if (!wardenCleared) return "Defeat the Eclipse Warden to unseal this gate.";
+                if (arena && arena.RemainingNonBossGuards > 0) return "Defeat " + arena.RemainingNonBossGuards + " remaining Sanctum guard(s) first.";
+            }
+            if (ex.LockKey == "AqueductGate")
+            {
+                if (!vaultBroken) return "Shatter the Fractured Seal in the lower flooded basin first.";
+                if (!ChestOpened(4)) return "Claim the Sunken Vault Reliquary behind the Fractured Seal first.";
+                if (arena && arena.RemainingGuards > 0) return "Defeat " + arena.RemainingGuards + " remaining Aqueduct foe(s) to unseal Silent Spire.";
+            }
+            if (ex.LockKey == "AqueductShortcutGate" && !vaultBroken) return "Shatter the Fractured Seal in the flooded basin to unbar this shortcut.";
             if (ex.LockKey == "AqueductShortcut" && !villageShortcut) return "Unbar this shortcut from the Drowned Aqueduct.";
             return null;
         }
@@ -1195,6 +1216,11 @@ namespace Eclipse
                 hud.Image(new Rect(margin, margin, width, 1), Texture2D.whiteTexture, new Color(.8f, .86f, 1, .28f), ScaleMode.StretchToFill);
             }
             string objective = currentRoom != null ? currentRoom.Objective : "";
+            if (!CreativeMode && arena && roomNumber != 5)
+            {
+                int rem = roomNumber == 4 ? arena.RemainingNonBossGuards : arena.RemainingGuards;
+                if (rem > 0) objective += "  [" + rem + " FOES LEFT]";
+            }
             EclipseGlyphText.Draw(new Rect(margin + 6, margin, width * .30f - 10, row), currentRoom.Name.ToUpperInvariant(), 16 * hudScale, glassRose);
             EclipseGlyphText.Draw(new Rect(margin + width * .30f, margin, width * .49f, row), objective, 14 * hudScale, glassText, false, TextAnchor.MiddleCenter);
             string heroBadge = (CreativeMode ? "[CREATIVE] " : "") + combat.HeroName.ToUpperInvariant() + " / " + CharacterStars + " STARS";
@@ -1219,9 +1245,9 @@ namespace Eclipse
                 Color eColor = combat.EclipseEnergy >= EclipseCombat.BindCost ? new Color(1f, .48f, .76f, .96f) : new Color(.74f, .32f, .64f, .88f);
                 if (eRatio > 0f) hud.Image(new Rect(ex, ey, ew * eRatio, eh), Texture2D.whiteTexture, eColor, ScaleMode.StretchToFill);
                 hud.Image(new Rect(ex + ew * .30f, ey - 1, 1.5f, eh + 2), Texture2D.whiteTexture, new Color(1f, .90f, .55f, .75f), ScaleMode.StretchToFill);
-                hud.Image(new Rect(ex + ew * .50f, ey - 1, 1.5f, eh + 2), Texture2D.whiteTexture, new Color(1f, 1f, 1f, .85f), ScaleMode.StretchToFill);
+                hud.Image(new Rect(ex + ew * (EclipseCombat.BindCost / (float)EclipseCombat.MaxEnergy), ey - 1, 1.5f, eh + 2), Texture2D.whiteTexture, new Color(1f, 1f, 1f, .85f), ScaleMode.StretchToFill);
 
-                string bindState = combat.Health >= combat.MaxHealth ? "FULL" : combat.EclipseEnergy >= EclipseCombat.BindCost ? "BIND READY" : "BIND 50%";
+                string bindState = combat.Health >= combat.MaxHealth ? "FULL" : combat.EclipseEnergy >= EclipseCombat.BindCost ? "BIND READY" : "BIND " + EclipseCombat.BindCost + "%";
                 EclipseGlyphText.Draw(new Rect(margin + width * .59f, margin + row, width * .18f, row), combat.EclipseEnergy + "% / " + EclipseInput.KeyLabel(EclipseAction.Bind) + " " + bindState, 13 * hudScale, glassRose);
                 EclipseGlyphText.Draw(new Rect(margin + width * .77f, margin + row, width * .23f - 6, row), "SKILL / " + (combat.SkillRemaining > 0 ? combat.SkillRemaining.ToString("0.0") + "s" : "READY"), 14 * hudScale, glassRose, true, TextAnchor.MiddleRight);
             }
