@@ -459,8 +459,12 @@ namespace Eclipse
         EclipseEnemy AddEnemy(float x,float floor,float left,float right,int variant=0,string spawnId=null)
         {
             string id=spawnId??SpawnId(x,floor,variant);if(run&&run.EnemyCleared(id))return null;
-            var g=new GameObject(variant>=8&&variant<=17?EclipseCreatureArt.Names[variant-8]:variant==2?"The Eclipse Warden":variant==1?"Shrine hunter":variant==3?"Crimson Raven":variant==4?"Void Acolyte":variant==5?"Ash Charger":variant==6?"Shielded Guard":variant==7?"Grave Hopper":"Masked forest spirit");g.transform.SetParent(transform,false);
-            g.transform.position=new Vector3(x,floor+(variant==2 ? .72f:variant==3?2.5f:variant==12?1.9f:variant==10||variant==17?1.1f:.42f),0);
+            string enemyName=variant>=18&&variant<=22?EclipseEnemyArt.CustomNames[variant-18]
+                :variant>=8&&variant<=17?EclipseCreatureArt.Names[variant-8]
+                :variant==2?"The Eclipse Warden":variant==1?"Shrine hunter":variant==3?"Crimson Raven":variant==4?"Void Acolyte":variant==5?"Ash Charger":variant==6?"Shielded Guard":variant==7?"Grave Hopper":"Masked forest spirit";
+            var g=new GameObject(enemyName);g.transform.SetParent(transform,false);
+            float lift=variant==2||variant==18?.72f:variant==3?2.5f:variant==12?1.9f:variant==20?1.75f:variant==10||variant==17?1.1f:.42f;
+            g.transform.position=new Vector3(x,floor+lift,0);
             var e=g.AddComponent<EclipseEnemy>();e.Setup(combat,left,right,variant,id);enemies.Add(e);return e;
         }
         internal bool SummonCreature(Vector2 origin,float left,float right,string keeperId,int summonIndex)
@@ -493,21 +497,77 @@ namespace Eclipse
             if(aim.sqrMagnitude<.01f)return;
             Vector2 dir=aim.normalized;SpawnHostile(origin+dir*.5f,dir*5.8f,false);
         }
-        void SpawnHostile(Vector2 p,Vector2 velocity,bool shock)
+        public void FireEnemySpread(Vector2 origin,Vector2 aim,int count,float spreadDeg,Color tint,float speed=5.6f)
         {
-            var sr=Art(shock?"Warden shockwave":"Void orb",shock?AttackShape(14):pickupGlow,p,shock?1.1f:.65f,17);
-            sr.color=shock?new Color(1,.22f,.35f):new Color(.82f,.36f,1f);
+            if(aim.sqrMagnitude<.01f)aim=Vector2.right;
+            float baseAngle=Mathf.Atan2(aim.y,aim.x)*Mathf.Rad2Deg;
+            int n=Mathf.Max(1,count);
+            for(int i=0;i<n;i++)
+            {
+                float offset=n==1?0f:Mathf.Lerp(-spreadDeg*.5f,spreadDeg*.5f,(float)i/(n-1));
+                float rad=(baseAngle+offset)*Mathf.Deg2Rad;
+                Vector2 dir=new Vector2(Mathf.Cos(rad),Mathf.Sin(rad));
+                SpawnHostile(origin+dir*.5f,dir*speed,false,tint);
+            }
+        }
+        public void FireEnemyWave(Vector2 origin,float dir,Color tint,float speed=8.6f)
+        {
+            SpawnHostile(origin+new Vector2(dir*.65f,.32f),Vector2.right*dir*speed,true,tint);
+        }
+        public void EnemySlash(Vector2 pos,float facing,int shapeId,float size,Color tint,float angle=0f,float duration=.22f)
+        {
+            var sprite=AttackShape(shapeId);
+            var sr=Art("Enemy slash "+shapeId,sprite,pos,size,13);
+            sr.flipX=facing<0;
+            sr.color=new Color(tint.r,tint.g,tint.b,1f);
+            if(angle!=0f)sr.transform.rotation=Quaternion.Euler(0,0,angle);
+            AddEdge(sr);
+            SetReveal(sr,sprite,0f);FadeEdge(sr);
+            trails.Add(new Trail{sr=sr,life=duration,duration=duration,source=sprite,opacity=1f,spin=0f});
+        }
+        public void EnemyTelegraphGlint(Vector2 pos,Color tint,float scale=1.15f)
+        {
+            var art=GetComponent<EclipseEnemyArt>();if(!art)art=gameObject.AddComponent<EclipseEnemyArt>();
+            var sr=GlowArt("Enemy telegraph glint",art.GlintSprite,pos,scale,16);
+            sr.color=new Color(tint.r,tint.g,tint.b,1f);
+            trails.Add(new Trail{sr=sr,life=.20f,duration=.20f,opacity=1f,spin=120f});
+        }
+        public void EnemyCastRing(Vector2 pos,Color tint,float endScale=2.4f,float duration=.32f)
+        {
+            SpawnRing(pos,.30f,endScale,duration,tint,14,90f);
+        }
+        public void EnemyAfterimage(SpriteRenderer source,Color tint,float duration=.18f)
+        {
+            if(!source||!source.sprite)return;
+            var sr=Art("Enemy echo",source.sprite,source.transform.position,1f,6);
+            sr.transform.rotation=source.transform.rotation;
+            sr.transform.localScale=source.transform.lossyScale;
+            sr.flipX=source.flipX;
+            sr.color=new Color(tint.r,tint.g,tint.b,.48f);
+            trails.Add(new Trail{sr=sr,life=duration,duration=duration,opacity=.48f,spin=0f});
+        }
+        public void EnemyDeathBurst(Vector2 pos,Color tint,bool boss=false)
+        {
+            Burst(pos,1f,boss?34:16,true);
+            SpawnRing(pos,.35f,boss?5.2f:2.1f,boss?.46f:.28f,tint,15,65f);
+        }
+        void SpawnHostile(Vector2 p,Vector2 velocity,bool shock,Color? customTint=null)
+        {
+            var sr=Art(shock?"Warden shockwave":"Void orb",shock?AttackShape(14):pickupGlow,p,shock?1.15f:.65f,17);
+            sr.color=customTint??(shock?new Color(1,.22f,.35f):new Color(.82f,.36f,1f));
             sr.flipX=velocity.x<0;
             if(!shock){var core=new GameObject("Orb core");core.transform.SetParent(sr.transform,false);core.transform.localScale=new Vector3(.45f,.45f,1);var r=core.AddComponent<SpriteRenderer>();r.sprite=pickupGlow;r.color=new Color(1,.87f,1);r.sortingOrder=18;if(combat.Material)r.sharedMaterial=combat.Material;}
-            projectiles.Add(new Projectile{sr=sr,velocity=velocity,radius=shock?.17f:.22f,life=shock?.65f:1.8f,hostile=true,arrow=true});
+            projectiles.Add(new Projectile{sr=sr,velocity=velocity,radius=shock?.19f:.22f,life=shock?.72f:2.0f,hostile=true,arrow=true});
         }
-        public void WardenImpact(Vector2 ground)
+        public void WardenImpact(Vector2 ground,bool finalBoss=false)
         {
             Vector2 d=(Vector2)combat.transform.position-ground;
-            if(Mathf.Abs(d.x)<1.8f&&d.y<1.6f&&d.y>=0&&!Physics2D.Linecast(ground+Vector2.up*.3f,combat.transform.position,1<<0))combat.Damage(d.x>=0?1:-1);
-            Burst(ground+Vector2.up*.3f,1,20,false);
-            SpawnHostile(ground+new Vector2(.7f,.3f),Vector2.right*8f,true);
-            SpawnHostile(ground+new Vector2(-.7f,.3f),Vector2.left*8f,true);
+            if(Mathf.Abs(d.x)<1.85f&&d.y<1.65f&&d.y>=0&&!Physics2D.Linecast(ground+Vector2.up*.3f,combat.transform.position,1<<0))combat.Damage(d.x>=0?1:-1);
+            Color c=finalBoss?new Color(.76f,.22f,1f):new Color(1f,.22f,.35f);
+            Burst(ground+Vector2.up*.3f,1,24,false);
+            SpawnRing(ground+Vector2.up*.35f,.4f,3.6f,.34f,c,14,0f);
+            SpawnHostile(ground+new Vector2(.7f,.3f),Vector2.right*(finalBoss?9.2f:8f),true,c);
+            SpawnHostile(ground+new Vector2(-.7f,.3f),Vector2.left*(finalBoss?9.2f:8f),true,c);
         }
         readonly HashSet<EclipseEnemy> swingHits=new HashSet<EclipseEnemy>();
         SpriteRenderer swingArt;

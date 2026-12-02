@@ -329,12 +329,15 @@ namespace Eclipse
                 },
                 Enemies = new[]
                 {
-                    new EnemySpawnDef(-12.5f, 0f, -15.5f, -9.8f, 8),  // Hollow Marionette
-                    new EnemySpawnDef(-5.0f, 2.2f, -8.5f, -1.5f, 12), // Crimson Moth
-                    new EnemySpawnDef(12.5f, -0.6f, 10.9f, 14.1f, 9), // Abyss Worm (Broken Pier)
-                    new EnemySpawnDef(18.0f, 0f, 15.6f, 19.8f, 5),    // Ash Charger
-                    new EnemySpawnDef(27.5f, 0f, 24.0f, 30.8f, 1),    // Shrine Hunter
-                    new EnemySpawnDef(15.0f, 6.95f, 12.8f, 17.2f, 3), // Crimson Raven
+                    new EnemySpawnDef(-12.5f, 0f, -15.5f, -9.8f, 8),      // Hollow Marionette
+                    new EnemySpawnDef(-18.5f, 6.95f, -21.8f, -16.8f, 21), // Briar Crawler (Moon Seal Terrace)
+                    new EnemySpawnDef(-5.0f, 2.2f, -8.5f, -1.5f, 12),     // Crimson Moth
+                    new EnemySpawnDef(12.5f, -0.6f, 10.9f, 14.1f, 9),     // Abyss Worm (Broken Pier)
+                    new EnemySpawnDef(15.0f, 7.6f, 12.2f, 17.8f, 20),     // Cinder Wisp (Overlook Bridge)
+                    new EnemySpawnDef(18.0f, 0f, 15.6f, 19.8f, 5),        // Ash Charger
+                    new EnemySpawnDef(23.0f, 9.10f, 20.4f, 25.6f, 22),    // Moonlight Duelist (Belfry Balcony)
+                    new EnemySpawnDef(27.5f, 0f, 24.0f, 30.8f, 1),        // Shrine Hunter
+                    new EnemySpawnDef(15.0f, 6.95f, 12.8f, 17.2f, 3),     // Crimson Raven
                 },
                 Pickups = new[]
                 {
@@ -459,10 +462,12 @@ namespace Eclipse
                 },
                 Enemies = new[]
                 {
-                    new EnemySpawnDef(-1.5f, 0f, -4.4f, 1.4f, 11),      // Iron Sentinel
+                    new EnemySpawnDef(-1.5f, 0f, -4.4f, 1.4f, 11),        // Iron Sentinel
+                    new EnemySpawnDef(4.6f, 0f, 2.0f, 7.2f, 19),          // Blood Lancer (Bell Nave)
                     new EnemySpawnDef(-12.0f, 5.65f, -14.0f, -10.0f, 10), // Mirror Spirit
-                    new EnemySpawnDef(-1.5f, 11.05f, -4.4f, 1.4f, 7),   // Grave Hopper (Bell Choir Altar)
-                    new EnemySpawnDef(24.0f, 0f, 11.0f, 34.5f, 2),      // THE ECLIPSE WARDEN (Boss)
+                    new EnemySpawnDef(-1.5f, 5.2f, -3.5f, 0.5f, 20),      // Cinder Wisp (Bell Shaft)
+                    new EnemySpawnDef(-1.5f, 11.05f, -4.4f, 1.4f, 7),     // Grave Hopper (Bell Choir Altar)
+                    new EnemySpawnDef(24.0f, 0f, 11.0f, 34.5f, 2),        // THE ECLIPSE WARDEN (Boss)
                 },
                 Pickups = new[]
                 {
@@ -607,10 +612,13 @@ namespace Eclipse
                 },
                 Enemies = new[]
                 {
-                    new EnemySpawnDef(-6.0f, 4.1f, -8.0f, -4.0f, 14),  // Shadow Stalker
-                    new EnemySpawnDef(3.5f, 5.3f, 1.5f, 5.5f, 4),      // Void Acolyte
-                    new EnemySpawnDef(4.0f, -3.5f, -5.0f, 10.5f, 15),  // Ruin Spider
-                    new EnemySpawnDef(30.0f, 4.0f, 26.0f, 34.0f, 6),   // Shielded Guard
+                    new EnemySpawnDef(-15.5f, 4.0f, -18.0f, -14.0f, 21), // Briar Crawler (West Sluice)
+                    new EnemySpawnDef(-6.0f, 4.1f, -8.0f, -4.0f, 14),    // Shadow Stalker
+                    new EnemySpawnDef(3.5f, 5.3f, 1.5f, 5.5f, 4),        // Void Acolyte
+                    new EnemySpawnDef(10.5f, 6.2f, 8.0f, 13.0f, 20),     // Cinder Wisp (Sluice Channel)
+                    new EnemySpawnDef(4.0f, -3.5f, -5.0f, 10.5f, 15),    // Ruin Spider
+                    new EnemySpawnDef(28.0f, 4.0f, 25.6f, 31.2f, 19),    // Blood Lancer (Spire Causeway)
+                    new EnemySpawnDef(32.5f, 4.0f, 30.0f, 35.0f, 6),     // Shielded Guard
                 },
                 Pickups = new PickupDef[0],
                 Chests = new[]
@@ -723,11 +731,14 @@ namespace Eclipse
                 },
                 Enemies = new[]
                 {
-                    new EnemySpawnDef(8.5f, 0f, 4.5f, 13.5f, 16),     // Crystal Guardian
-                    new EnemySpawnDef(-8.5f, 4.45f, -11.0f, -6.0f, 17), // Eclipse Phantom
-                    new EnemySpawnDef(9.0f, 7.65f, 6.2f, 11.8f, 13),  // Bell Keeper
-                    new EnemySpawnDef(11.0f, 18.45f, 8.6f, 13.4f, 12), // Crimson Moth
-                    new EnemySpawnDef(4.2f, 24.55f, -5.2f, 7.2f, 18), // THE SPIRE SOVEREIGN (Final Boss)
+                    new EnemySpawnDef(-5.5f, 0f, -9.5f, -2.0f, 19),       // Blood Lancer (Spire Lobby)
+                    new EnemySpawnDef(8.5f, 0f, 4.5f, 13.5f, 16),         // Crystal Guardian
+                    new EnemySpawnDef(-8.5f, 4.45f, -11.0f, -6.0f, 17),   // Eclipse Phantom
+                    new EnemySpawnDef(9.0f, 7.65f, 6.2f, 11.8f, 13),      // Bell Keeper
+                    new EnemySpawnDef(-9.5f, 14.65f, -12.0f, -7.8f, 22),  // Moonlight Duelist (Archive Tier 2W)
+                    new EnemySpawnDef(11.0f, 18.45f, 8.6f, 13.4f, 12),    // Crimson Moth
+                    new EnemySpawnDef(-6.5f, 22.8f, -9.5f, -4.5f, 20),    // Cinder Wisp (Bell Gallery W)
+                    new EnemySpawnDef(4.2f, 24.55f, -5.2f, 7.2f, 18),     // THE SPIRE SOVEREIGN (Final Boss)
                 },
                 Pickups = new[]
                 {
