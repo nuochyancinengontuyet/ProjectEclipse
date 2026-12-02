@@ -129,9 +129,10 @@ namespace Eclipse
             var incoming = activeA ? bgmA : bgmB;
             incoming.clip = clip;
             incoming.loop = true;
-            incoming.volume = 0f;
-            if (clip.loadState == AudioDataLoadState.Loaded) incoming.Play();
+            incoming.volume = MusicEnabled ? .05f : 0f;
+            incoming.Play();
             crossfade = 0f;
+            Debug.Log("[EclipseAudio] Mood=" + mood + " Clip=" + clip.name + " Custom=" + currentClipIsCustom + " LoadState=" + clip.loadState + " Playing=" + incoming.isPlaying + " MusicEnabled=" + MusicEnabled + " ListenerVol=" + AudioListener.volume);
         }
 
         void Update()
@@ -147,8 +148,7 @@ namespace Eclipse
             if (incoming && incoming.clip && !incoming.isPlaying)
             {
                 if (incoming.clip.loadState == AudioDataLoadState.Unloaded) incoming.clip.LoadAudioData();
-                if (incoming.clip.loadState == AudioDataLoadState.Loaded) incoming.Play();
-                else return;
+                incoming.Play();
             }
             float targetVol = currentClipIsCustom
                 ? (currentMood == EclipseMood.Menu || currentMood == EclipseMood.Credits ? .65f : .55f)
@@ -156,7 +156,7 @@ namespace Eclipse
             if (crossfade < 1f)
             {
                 crossfade = Mathf.Min(1f, crossfade + Time.unscaledDeltaTime / 1.25f);
-                incoming.volume = Mathf.SmoothStep(0f, targetVol, crossfade);
+                if (incoming) incoming.volume = Mathf.SmoothStep(0f, targetVol, crossfade);
                 if (outgoing) outgoing.volume = Mathf.SmoothStep(targetVol, 0f, crossfade);
                 if (crossfade >= 1f && outgoing && outgoing.isPlaying) outgoing.Stop();
             }

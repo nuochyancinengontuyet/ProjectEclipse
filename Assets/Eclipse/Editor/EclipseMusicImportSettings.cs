@@ -12,9 +12,11 @@ namespace Eclipse.Editor
             var importer = (AudioImporter)assetImporter;
             importer.loadInBackground = false;
             var settings = importer.defaultSampleSettings;
-            settings.loadType = AudioClipLoadType.Streaming;
+            bool isLargeMenu = assetPath.EndsWith("MenuMusic.mp3", System.StringComparison.OrdinalIgnoreCase);
+            settings.loadType = isLargeMenu ? AudioClipLoadType.Streaming : AudioClipLoadType.CompressedInMemory;
             settings.compressionFormat = AudioCompressionFormat.Vorbis;
             settings.quality = 0.7f;
+            settings.preloadAudioData = true;
             importer.defaultSampleSettings = settings;
         }
     }
