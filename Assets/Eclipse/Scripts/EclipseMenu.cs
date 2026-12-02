@@ -179,6 +179,7 @@ namespace Eclipse
             }
             t.SetPixels32(px);t.Apply();t.filterMode=FilterMode.Bilinear;owned.Add(t);return t;
         }
+        public void ReturnToTitle() => Open(false);
         void Open(bool pause)
         {
             pausedGame=pause;Visible=true;page=Page.Home;menuIndex=0;captureIndex=-1;pageAge=0;intro=pause?2f:0;

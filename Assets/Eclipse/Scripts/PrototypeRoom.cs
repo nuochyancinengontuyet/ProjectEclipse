@@ -26,6 +26,10 @@ namespace Eclipse
         const string EnemySaveKey = "Eclipse.ClearedEnemies";
         int visitedRoomsMask = 1;
         bool mapOpen, shopOpen, victoryOpen;
+        bool creditsActive;
+        float creditsTime, creditsScroll;
+        bool inShrineZone;
+        float shrineAutoCooldown;
         int vitalityLevel, focusLevel, edgeLevel;
         static readonly Vector2 StarAltarPos = new Vector2(-4.2f, 0f);
         static readonly int[] VitalityCosts = { 2, 3, 4 };
@@ -216,6 +220,7 @@ namespace Eclipse
         void UpdateAudioMood()
         {
             if (!EclipseAudio.Instance) return;
+            if (creditsActive) { EclipseAudio.Instance.SetMood(EclipseMood.Credits); return; }
             if (menu && menu.Visible) { EclipseAudio.Instance.SetMood(EclipseMood.Menu); return; }
             if (InBossEncounter) { EclipseAudio.Instance.SetMood(EclipseMood.Boss); return; }
             var biome = currentRoom != null ? currentRoom.Biome : BiomeKind.CrimsonHollows;
@@ -234,7 +239,7 @@ namespace Eclipse
             if (combat) combat.ClearHitStop();
             player.enabled = !paused;
             Time.timeScale = paused ? 0 : 1;
-            if (paused) { mapOpen = false; shopOpen = false; victoryOpen = false; }
+            if (paused) { mapOpen = false; shopOpen = false; victoryOpen = false; creditsActive = false; }
         }
 
         public void SaveProgress()
@@ -280,6 +285,11 @@ namespace Eclipse
             mapOpen = false;
             shopOpen = false;
             victoryOpen = false;
+            creditsActive = false;
+            creditsTime = 0f;
+            creditsScroll = 0f;
+            inShrineZone = false;
+            shrineAutoCooldown = 0f;
             SetHero(resume ? (EclipseHero)Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Hero", 0), 0, 1) : chosen);
             int number = resume ? EclipseWorldMap.NormalizeRoom(PlayerPrefs.GetInt("Eclipse.Room", 1)) : 1;
             villageShortcut = resume && PlayerPrefs.GetInt("Eclipse.VillageShortcut") == 1;
@@ -426,6 +436,36 @@ namespace Eclipse
                 else popups[i] = p;
             }
 
+            // Handle Final Boss fade-to-black & scrolling English credits
+            if (creditsActive)
+            {
+                creditsTime += dt;
+                if (creditsTime >= 2.4f)
+                {
+                    if (player && player.enabled)
+                    {
+                        player.enabled = false;
+                        var rb = player.GetComponent<Rigidbody2D>();
+                        if (rb) rb.linearVelocity = Vector2.zero;
+                    }
+                    var kbc = Keyboard.current;
+                    bool fast = (kbc != null && (kbc.spaceKey.isPressed || kbc.downArrowKey.isPressed || kbc.sKey.isPressed))
+                        || (Mouse.current != null && Mouse.current.leftButton.isPressed)
+                        || (Gamepad.current != null && Gamepad.current.buttonSouth.isPressed);
+                    float hudScale = Mathf.Clamp(Screen.height / 720f, .75f, 1.25f);
+                    creditsScroll += dt * (fast ? 155f : 56f) * hudScale;
+                    bool skip = (kbc != null && kbc.escapeKey.wasPressedThisFrame)
+                        || (Gamepad.current != null && Gamepad.current.buttonEast.wasPressedThisFrame);
+                    if (skip || creditsScroll > 1950f * hudScale + Screen.height)
+                    {
+                        creditsActive = false;
+                        if (player) player.enabled = true;
+                        if (menu) menu.ReturnToTitle();
+                    }
+                }
+                return;
+            }
+
             // Handle Victory overlay dismissal
             if (victoryOpen)
             {
@@ -547,7 +587,9 @@ namespace Eclipse
                     CharacterStars += 5;
                     SaveProgress();
                     EclipseAudio.PlayShrine();
-                    victoryOpen = true;
+                    creditsActive = true;
+                    creditsTime = 0f;
+                    creditsScroll = 0f;
                 }
             }
 
@@ -594,6 +636,61 @@ namespace Eclipse
                 }
             }
 
+            // Auto-activate Save Point Shrine on walk-past (heals & saves automatically!)
+            shrineAutoCooldown = Mathf.Max(0f, shrineAutoCooldown - Time.deltaTime);
+            if (currentRoom.ShrinePos.HasValue)
+            {
+                bool nearShrine = NearWorld(currentRoom.ShrinePos.Value, 1.8f, 2.0f);
+                if (nearShrine && !inShrineZone && shrineAutoCooldown <= 0f)
+                {
+                    inShrineZone = true;
+                    shrineAutoCooldown = 3.0f;
+                    bool needsHeal = combat && combat.Health < combat.MaxHealth;
+                    bool newCheckpoint = checkpointRoom != roomNumber;
+                    checkpointRoom = roomNumber;
+                    player.RememberCheckpoint(currentRoom.ShrinePos.Value + Vector2.up * EclipsePlayer.SpawnLift);
+                    level.LightCheckpoint();
+                    combat.RestAtShrine();
+                    EclipseAudio.PlayShrine();
+                    SaveProgress();
+                    if (newCheckpoint || needsHeal)
+                        Notify("SHRINE LIT / HEALTH RESTORED & PROGRESS SAVED");
+                    else
+                        Notify("PROGRESS SAVED");
+                }
+                else if (!nearShrine && !NearWorld(currentRoom.ShrinePos.Value, 2.5f, 2.6f))
+                {
+                    inShrineZone = false;
+                }
+            }
+            else inShrineZone = false;
+
+            // Auto-recover revealed hidden memories on walk-past
+            if (currentRoom.MemoryPos.HasValue && memoryRevealed && NearWorld(currentRoom.MemoryPos.Value, 2.0f, 2.0f))
+            {
+                if (roomNumber == 2 && !memoryClaimed)
+                {
+                    memoryClaimed = true; CharacterStars++;
+                    level.SetLantern(lanternTime > 0, false);
+                    EclipseAudio.PlayChest();
+                    SaveProgress();
+                    Notify("SANCTUM MEMORY RECOVERED / CHARACTER STAR +1");
+                }
+                else if (roomNumber == 4 && !archiveClaimed)
+                {
+                    archiveClaimed = true; CharacterStars++;
+                    if (!combat.HasScythe) combat.Collect(EclipseWeapon.Scythe);
+                    level.SetLantern(lanternTime > 0, false);
+                    EclipseAudio.PlayChest();
+                    SaveProgress();
+                    Notify("SPIRE MEMORY RECOVERED / CHARACTER STAR +1");
+                }
+            }
+
+            // Auto-open & collect chests on walk-past
+            int autoChest = level.NearbyChest();
+            if (autoChest >= 0) CollectChestAuto(autoChest);
+
             if (!EclipseInput.Pressed(EclipseAction.Interact)) return;
 
             // Manual doorway / hub arch transitions
@@ -614,75 +711,37 @@ namespace Eclipse
                 EclipseAudio.PlayMap(true);
                 return;
             }
-
-            // Rest at Shrine (available in every room with a Shrine!)
-            if (currentRoom.ShrinePos.HasValue && NearWorld(currentRoom.ShrinePos.Value, 1.8f, 2.0f))
-            {
-                checkpointRoom = roomNumber;
-                player.RememberCheckpoint(currentRoom.ShrinePos.Value + Vector2.up * EclipsePlayer.SpawnLift);
-                level.LightCheckpoint();
-                combat.RestAtShrine();
-                EclipseAudio.PlayShrine();
-                player.ShowPose(NoaPose.Rest, .35f);
-                SaveProgress();
-                Notify("RESTED AT SHRINE / HEALTH RESTORED & PROGRESS SAVED");
-                return;
-            }
-
-            // Recover hidden memory
-            if (currentRoom.MemoryPos.HasValue && memoryRevealed && NearWorld(currentRoom.MemoryPos.Value, 2.0f, 2.0f))
-            {
-                if (roomNumber == 2 && !memoryClaimed)
-                {
-                    memoryClaimed = true; CharacterStars++;
-                    level.SetLantern(lanternTime > 0, false);
-                    SaveProgress();
-                    Notify("Sanctum memory recovered / Character Star +1");
-                    return;
-                }
-                if (roomNumber == 4 && !archiveClaimed)
-                {
-                    archiveClaimed = true; CharacterStars++;
-                    if (!combat.HasScythe) combat.Collect(EclipseWeapon.Scythe);
-                    level.SetLantern(lanternTime > 0, false);
-                    SaveProgress();
-                    Notify("Spire memory recovered / Character Star +1");
-                    return;
-                }
-            }
-
-            int chest = level.NearbyChest();
-            if (chest >= 0) { InteractChest(chest); return; }
         }
 
         bool ChestOpened(int id) => id == 0 ? chestOpened : (secretOpenedMask & (1 << (id - 1))) != 0;
 
-        void InteractChest(int id)
+        void CollectChestAuto(int id)
         {
+            bool unlockedMoonSeal = false;
             if (!ChestOpened(id))
             {
-                if (id == 0) { chestOpened = true; RefreshTraversal(); Notify("MOON SEAL / SPRINT + LEDGE + GRAPPLE UNLOCKED"); }
-                else { secretOpenedMask |= 1 << (id - 1); Notify("RELIQUARY OPENED / Collect reward"); }
-                player.ShowPose(NoaPose.OpenChest, .3f);
+                if (id == 0) { chestOpened = true; RefreshTraversal(); unlockedMoonSeal = true; }
+                else secretOpenedMask |= 1 << (id - 1);
                 EclipseAudio.PlayChest();
-                level.SetChestState(id, true, false);
-                SaveProgress();
-                return;
             }
-            if (id == 0) { if (chestStarClaimed) return; chestStarClaimed = true; }
+            bool newlyClaimed = false;
+            if (id == 0) { if (!chestStarClaimed) { chestStarClaimed = true; newlyClaimed = true; } }
             else
             {
                 int flag = 1 << (id - 1);
-                if ((secretClaimedMask & flag) != 0) return;
-                secretClaimedMask |= flag;
+                if ((secretClaimedMask & flag) == 0) { secretClaimedMask |= flag; newlyClaimed = true; }
             }
-            player.ShowPose(NoaPose.Pickup, .22f);
-            int stars = EclipseIllustratedLevel.ChestStars(id), energy = EclipseIllustratedLevel.ChestEnergy(id);
-            CharacterStars += stars;
+            if (!unlockedMoonSeal && !newlyClaimed) return;
+            int stars = newlyClaimed ? EclipseIllustratedLevel.ChestStars(id) : 0;
+            int energy = newlyClaimed ? EclipseIllustratedLevel.ChestEnergy(id) : 0;
+            if (stars > 0) CharacterStars += stars;
             if (energy > 0) combat.GainEnergy(energy);
             level.SetChestState(id, true, true);
             SaveProgress();
-            Notify("CHARACTER STARS +" + stars + (energy > 0 ? " / ENERGY +" + energy : ""));
+            if (unlockedMoonSeal)
+                Notify("MOON SEAL / SPRINT + LEDGE + GRAPPLE UNLOCKED / +" + stars + " STARS");
+            else
+                Notify("RELIQUARY CLAIMED / CHARACTER STARS +" + stars + (energy > 0 ? " / ENERGY +" + energy : ""));
         }
 
         void TryPurchaseUpgrade(int slot)
@@ -1020,6 +1079,68 @@ namespace Eclipse
             }
         }
 
+        void DrawCreditsScreen(float hudScale)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var ui = EclipseCanvasUi.Hud;
+            var white = Texture2D.whiteTexture;
+            float fade = Mathf.SmoothStep(0f, 1f, (creditsTime - 0.7f) / 1.7f);
+            ui.Image(new Rect(0, 0, Screen.width, Screen.height), white, new Color(0f, 0f, 0f, fade), ScaleMode.StretchToFill);
+            if (creditsTime < 2.2f) return;
+
+            float textFade = Mathf.SmoothStep(0f, 1f, (creditsTime - 2.2f) / 0.8f);
+            int explored = 0;
+            for (int i = 0; i < EclipseWorldMap.RoomCount; i++) if ((visitedRoomsMask & (1 << i)) != 0) explored++;
+            Color gold = new Color(1f, .86f, .44f, textFade);
+            Color crimson = new Color(Rose.r, Rose.g, Rose.b, textFade);
+            Color paper = new Color(1f, 1f, 1f, textFade * .92f);
+            Color muted = new Color(.74f, .76f, .84f, textFade * .80f);
+
+            float y = Screen.height + 40f * hudScale - creditsScroll;
+            void Line(string text, float size, Color color, bool bold, float gap)
+            {
+                float h = (size + 14f) * hudScale;
+                if (y + h > -40f && y < Screen.height + 40f)
+                    ui.Text(new Rect(0, y, Screen.width, h), text, size * hudScale, color, bold, TextAnchor.MiddleCenter);
+                y += gap * hudScale;
+            }
+
+            Line("PROJECT ECLIPSE", 44f, crimson, true, 58f);
+            Line("THE CRIMSON AFTERIMAGE", 17f, gold, false, 110f);
+
+            Line("CREATED & DIRECTED BY", 14f, muted, false, 28f);
+            Line("doanduc", 30f, paper, true, 88f);
+
+            Line("GAME DESIGN & PROGRAMMING", 14f, muted, false, 28f);
+            Line("doanduc", 24f, paper, true, 78f);
+
+            Line("ART DIRECTION & WORLD DESIGN", 14f, muted, false, 28f);
+            Line("doanduc", 24f, paper, true, 78f);
+
+            Line("COMBAT & LEVEL DESIGN", 14f, muted, false, 28f);
+            Line("doanduc", 24f, paper, true, 78f);
+
+            Line("SOUND & ATMOSPHERE", 14f, muted, false, 28f);
+            Line("doanduc", 24f, paper, true, 108f);
+
+            Line("STARRING", 14f, muted, false, 32f);
+            Line("NOA  —  THE CRIMSON ECLIPSE", 19f, crimson, true, 36f);
+            Line("LILY  —  THE SOLAR BLOOM", 19f, gold, true, 108f);
+
+            Line("YOUR JOURNEY", 14f, muted, false, 32f);
+            Line("HEROINE: " + (combat ? combat.HeroName.ToUpperInvariant() : "NOA"), 17f, paper, false, 30f);
+            Line("BIOMES EXPLORED: " + explored + " / " + EclipseWorldMap.RoomCount, 17f, paper, false, 30f);
+            Line("CHARACTER STARS: " + CharacterStars, 17f, gold, false, 120f);
+
+            Line("THANK YOU FOR PLAYING", 26f, gold, true, 46f);
+            Line("Beneath the Blood Moon, every shadow remembers.", 16f, muted, false, 96f);
+            Line("© doanduc", 16f, paper, true, 80f);
+
+            ui.Text(new Rect(0, Screen.height - 34f * hudScale, Screen.width - 20f * hudScale, 24f * hudScale),
+                "[ HOLD SPACE / CLICK ] FAST FORWARD   /   [ ESC ] RETURN TO MENU",
+                12f * hudScale, new Color(1f, 1f, 1f, .45f * textFade), false, TextAnchor.MiddleRight);
+        }
+
         void DrawEquipmentBar()
         {
             if (!combat || !arena || Event.current.type != EventType.Repaint) return;
@@ -1157,14 +1278,10 @@ namespace Eclipse
                 prompt = "[ E ] " + (CheckExitLock(nearExit) ?? ("Enter " + nearExit.Label));
             else if (roomNumber == 5 && NearWorld(StarAltarPos, 1.8f, 2.0f))
                 prompt = "[ E ] Star Reliquary (Upgrades)";
-            else if (currentRoom.ShrinePos.HasValue && NearWorld(currentRoom.ShrinePos.Value, 1.8f, 2.0f))
-                prompt = "[ E ] Rest at the Shrine";
             else if (currentRoom.MemoryPos.HasValue)
             {
                 bool claimed = roomNumber == 2 ? memoryClaimed : roomNumber == 4 && archiveClaimed;
-                if (!claimed && memoryRevealed && NearWorld(currentRoom.MemoryPos.Value, 2.0f, 2.0f))
-                    prompt = "[ E ] Recover hidden memory";
-                else if (!claimed && !memoryRevealed && NearWorld(currentRoom.MemoryPos.Value, 3.2f, 3.2f))
+                if (!claimed && !memoryRevealed && NearWorld(currentRoom.MemoryPos.Value, 3.2f, 3.2f))
                     prompt = "[ 6, F ] Illuminate the altar";
             }
             if (prompt.Length == 0 && roomNumber == 3 && !vaultBroken && currentRoom.BreakableWall.HasValue
@@ -1172,9 +1289,7 @@ namespace Eclipse
                 prompt = "Strike the fractured seal";
             if (prompt.Length == 0 && player.GrappleUnlocked && !player.Grappling && EclipseAnchor.Find(player.transform.position, player.Facing, out _))
                 prompt = "[ " + EclipseInput.KeyLabel(EclipseAction.Grapple) + " / " + EclipseInput.PadLabel(EclipseAction.Grapple) + " ] Grapple to the golden anchor";
-            int nearbyChest = level.NearbyChest();
-            if (nearbyChest >= 0) prompt = ChestOpened(nearbyChest) ? "[ E ] Claim reliquary reward" : "[ E ] Open reliquary";
-            else if (level.NearbySealedChest()) prompt = "A faint glimmer / Illuminate with the lantern";
+            if (prompt.Length == 0 && level.NearbySealedChest()) prompt = "A faint glimmer / Illuminate with the lantern";
 
             if (prompt.Length > 0)
             {
@@ -1217,6 +1332,7 @@ namespace Eclipse
             if (mapOpen) DrawWorldMap(hudScale);
             if (shopOpen) DrawStarShop(hudScale);
             if (victoryOpen) DrawVictoryScreen(hudScale);
+            if (creditsActive) DrawCreditsScreen(hudScale);
             if (transitioning)
             {
                 float alpha = transitionTime < .22f ? transitionTime / .22f : 1 - (transitionTime - .22f) / .22f;

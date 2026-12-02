@@ -310,7 +310,8 @@ namespace Eclipse
             float targetLean=0,targetCompression=0;
             if(!attacking)
             {
-                if(player.Sliding){targetLean=-player.Facing*17f;targetCompression=.48f;}
+                if(player.Dashing){targetLean=0f;targetCompression=0f;}
+                else if(player.Sliding){targetLean=0f;targetCompression=.16f;}
                 else if(player.Grappling)targetLean=-player.Facing*13f;
                 else if(player.Hanging||player.Climbing)targetLean=-player.Facing*4f;
                 else if(player.Grounded)
@@ -346,7 +347,7 @@ namespace Eclipse
             float squash=landingTime>0 && player.Grounded ?
                 (.12f+.09f*player.LandingStrength)*Mathf.Pow(landingTime/.13f,2):0;
             float idleBreath=player.Grounded&&!moving&&!attacking?Mathf.Sin(Time.time*2.6f)*.018f:0f;
-            float targetStretch=player.FastFalling?.14f:player.Dashing||player.Diving?-.10f:!player.Grounded?Mathf.Clamp(velocity.y*.009f,-.08f,.10f):idleBreath;
+            float targetStretch=player.FastFalling?.14f:player.Diving?-.08f:player.Dashing?0f:!player.Grounded?Mathf.Clamp(velocity.y*.009f,-.08f,.10f):idleBreath;
             poseStretch=Mathf.MoveTowards(poseStretch,targetStretch,dt*2.4f);
             visual.transform.localScale=new Vector3(VisualScale*(1+squash*.4f-poseStretch*.4f+moveCompression*.25f),VisualScale*(1-squash+poseStretch-moveCompression),1);
             if(groundShadow)

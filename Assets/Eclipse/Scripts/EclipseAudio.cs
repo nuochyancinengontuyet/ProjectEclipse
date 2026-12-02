@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Eclipse
 {
-    public enum EclipseMood { Menu, CrimsonHollows, BellSanctum, DrownedAqueduct, SilentSpire, HavenVillage, Boss }
+    public enum EclipseMood { Menu, CrimsonHollows, BellSanctum, DrownedAqueduct, SilentSpire, HavenVillage, Boss, Credits }
 
     // Procedural dark-gothic BGM pad/ambience + crisp movement & world SFX.
     // All clips are generated once in memory and automatically scaled by AudioListener.volume.
@@ -20,6 +20,8 @@ namespace Eclipse
         EclipseMood currentMood = (EclipseMood)(-1);
 
         readonly Dictionary<EclipseMood, AudioClip> moodClips = new Dictionary<EclipseMood, AudioClip>();
+        readonly HashSet<AudioClip> proceduralClips = new HashSet<AudioClip>();
+        bool currentClipIsCustom;
         AudioClip jumpClip, doubleJumpClip, dashClip, grappleClip, shrineClip, chestClip, mapOpenClip, mapCloseClip;
         AudioClip parryClip, bellClip, shatterClip, menuTickClip;
 
@@ -49,7 +51,8 @@ namespace Eclipse
         void OnDestroy()
         {
             if (Instance == this) Instance = null;
-            foreach (var c in moodClips.Values) if (c) Destroy(c);
+            foreach (var c in proceduralClips) if (c) Destroy(c);
+            proceduralClips.Clear();
             moodClips.Clear();
             DestroyClip(jumpClip); DestroyClip(doubleJumpClip); DestroyClip(dashClip);
             DestroyClip(grappleClip); DestroyClip(shrineClip); DestroyClip(chestClip);
@@ -87,12 +90,39 @@ namespace Eclipse
             return src;
         }
 
+        static AudioClip LoadCustomMusic(EclipseMood mood)
+        {
+            if (mood == EclipseMood.Menu) return Resources.Load<AudioClip>("Eclipse/Music/MenuMusic");
+            if (mood == EclipseMood.Credits) return Resources.Load<AudioClip>("Eclipse/Music/CreditsMusic");
+            if (mood == EclipseMood.Boss)
+            {
+                var boss = Resources.Load<AudioClip>("Eclipse/Music/BossMusic");
+                if (boss) return boss;
+            }
+            return Resources.Load<AudioClip>("Eclipse/Music/GameMusic");
+        }
+
         public void SetMood(EclipseMood mood)
         {
             if (mood == currentMood) return;
             currentMood = mood;
             if (!moodClips.TryGetValue(mood, out var clip) || !clip)
-                moodClips[mood] = clip = BuildMoodClip(mood);
+            {
+                clip = LoadCustomMusic(mood);
+                if (!clip)
+                {
+                    clip = BuildMoodClip(mood);
+                    proceduralClips.Add(clip);
+                }
+                moodClips[mood] = clip;
+            }
+            var currentSrc = activeA ? bgmA : bgmB;
+            if (currentSrc && currentSrc.clip == clip && currentSrc.isPlaying)
+            {
+                currentClipIsCustom = !proceduralClips.Contains(clip);
+                return;
+            }
+            currentClipIsCustom = !proceduralClips.Contains(clip);
             activeA = !activeA;
             var incoming = activeA ? bgmA : bgmB;
             incoming.clip = clip;
@@ -112,7 +142,9 @@ namespace Eclipse
             if (crossfade < 1f)
             {
                 crossfade = Mathf.Min(1f, crossfade + Time.unscaledDeltaTime / 1.25f);
-                float targetVol = currentMood == EclipseMood.Boss ? .24f : currentMood == EclipseMood.Menu ? .20f : .17f;
+                float targetVol = currentClipIsCustom
+                    ? (currentMood == EclipseMood.Menu || currentMood == EclipseMood.Credits ? .55f : .48f)
+                    : (currentMood == EclipseMood.Boss ? .24f : currentMood == EclipseMood.Menu || currentMood == EclipseMood.Credits ? .20f : .17f);
                 var incoming = activeA ? bgmA : bgmB;
                 var outgoing = activeA ? bgmB : bgmA;
                 incoming.volume = Mathf.SmoothStep(0f, targetVol, crossfade);

@@ -77,3 +77,7 @@ crashlytics-build.properties
 # Temporary auto-generated Android Assets
 /[Aa]ssets/[Ss]treamingAssets/aa.meta
 /[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# Oversized local lobby music (>100MB GitHub limit)
+Assets/Eclipse/Resources/Eclipse/Music/MenuMusic.mp3
+Assets/Eclipse/Resources/Eclipse/Music/MenuMusic.mp3.meta
