@@ -5,11 +5,11 @@ using UnityEngine.InputSystem.Controls;
 
 namespace Eclipse
 {
-    public enum EclipseAction { Left,Right,Up,Down,Jump,Dash,Sprint,Slide,Grapple,Attack,Heavy,Skill,Bind,Interact,Lantern,Pause,Respawn,PreviousWeapon,NextWeapon,EquipLantern,CharacterSkill,EquipKnife,EquipStar,EquipAxe,EquipBow,EquipScythe }
+    public enum EclipseAction { Left,Right,Up,Down,Jump,Dash,Sprint,Slide,Grapple,Attack,Heavy,Skill,Bind,Interact,Lantern,Pause,Respawn,PreviousWeapon,NextWeapon,EquipLantern,CharacterSkill,EquipKnife,EquipStar,EquipAxe,EquipBow,EquipScythe,Map }
     public static class EclipseInput
     {
-        static readonly Key[] Defaults={Key.A,Key.D,Key.W,Key.S,Key.Space,Key.LeftShift,Key.C,Key.LeftCtrl,Key.G,Key.J,Key.K,Key.L,Key.Q,Key.E,Key.F,Key.Escape,Key.R,Key.Z,Key.X,Key.Digit6,Key.T,Key.Digit1,Key.Digit2,Key.Digit3,Key.Digit4,Key.Digit5};
-        static readonly string[] PadDefaults={"","","","","buttonSouth","buttonEast","leftShoulder","leftTrigger","rightTrigger","buttonWest","buttonNorth","rightShoulder","dpad/down","rightStickPress","select","start","leftStickPress","dpad/left","dpad/right","dpad/up","","","","","",""};
+        static readonly Key[] Defaults={Key.A,Key.D,Key.W,Key.S,Key.Space,Key.LeftShift,Key.C,Key.LeftCtrl,Key.G,Key.J,Key.K,Key.L,Key.Q,Key.E,Key.F,Key.Escape,Key.R,Key.Z,Key.X,Key.Digit6,Key.T,Key.Digit1,Key.Digit2,Key.Digit3,Key.Digit4,Key.Digit5,Key.M};
+        static readonly string[] PadDefaults={"","","","","buttonSouth","buttonEast","leftShoulder","leftTrigger","rightTrigger","buttonWest","buttonNorth","rightShoulder","dpad/down","rightStickPress","select","start","leftStickPress","dpad/left","dpad/right","dpad/up","","","","","","",""};
         static readonly Key[] keys=new Key[Defaults.Length];
         static readonly string[] padPaths=new string[Defaults.Length];
         static EclipseInput()
@@ -63,6 +63,7 @@ namespace Eclipse
                 if(a==EclipseAction.Up&&keys[(int)a]==Key.W&&Array.IndexOf(keys,Key.UpArrow)<0&&State(k.upArrowKey,pressed))return true;
                 if(a==EclipseAction.Down&&keys[(int)a]==Key.S&&Array.IndexOf(keys,Key.DownArrow)<0&&State(k.downArrowKey,pressed))return true;
                 if(a==EclipseAction.Dash&&keys[(int)a]==Key.LeftShift&&Array.IndexOf(keys,Key.RightShift)<0&&State(k.rightShiftKey,pressed))return true;
+                if(a==EclipseAction.Map&&keys[(int)a]==Key.M&&Array.IndexOf(keys,Key.Tab)<0&&State(k.tabKey,pressed))return true;
             }
             if(a==EclipseAction.CharacterSkill&&Gamepad.current!=null&&string.IsNullOrEmpty(padPaths[(int)a])){var g=Gamepad.current;return g.leftShoulder.isPressed&&State(g.rightShoulder,pressed);}
             return a==EclipseAction.Attack&&State(Mouse.current?.leftButton,pressed);

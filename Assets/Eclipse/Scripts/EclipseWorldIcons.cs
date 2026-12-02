@@ -15,7 +15,7 @@ namespace Eclipse
         static readonly string[][] descriptions={
             new[]{"Blocks light strikes from the front.","Use a heavy strike or attack from behind."},
             new[]{"Winds up, then rushes along the ground.","Jump over it and strike during recovery."},
-            new[]{"Leaps toward Noa in an arc.","Move aside and strike after it lands."},
+            new[]{"Leaps toward the hunter in an arc.","Move aside and strike after it lands."},
             new[]{"A golden ring for the grapple thread.","Face it and use the Grapple action."},
             new[]{"Stand nearby to register a respawn point.","Return here after falling or dying."},
             new[]{"Hidden memories respond to lantern light.","Equip and activate the lantern nearby."},
@@ -24,7 +24,7 @@ namespace Eclipse
         };
         public static string Title(WorldIcon icon)=>titles[(int)icon];
         public static string[] Description(WorldIcon icon)=>descriptions[(int)icon];
-        public static bool Known(WorldIcon icon)=>(PlayerPrefs.GetInt(SaveKey,0)&(1<<(int)icon))!=0;
+        public static bool Known(WorldIcon icon)=>PrototypeRoom.CreativeMode||(PlayerPrefs.GetInt(SaveKey,0)&(1<<(int)icon))!=0;
         public static bool Observe(WorldIcon icon,SpriteRenderer marker,Camera camera)
         {
             if(Known(icon)||!marker||!marker.enabled||!marker.gameObject.activeInHierarchy||!camera)return false;

@@ -10,6 +10,9 @@
 /[Bb]uilds/
 /[Ll]ogs/
 /[Uu]ser[Ss]ettings/
+/[Tt]est[Rr]esults/
+/[Aa]ssets/_Recovery/
+/[Aa]ssets/_Recovery.meta
 *.log
 
 # MemoryCaptures can get excessive in size.
@@ -37,6 +40,7 @@ ExportedObj/
 *.csproj
 *.unityproj
 *.sln
+*.slnx
 *.suo
 *.tmp
 *.user

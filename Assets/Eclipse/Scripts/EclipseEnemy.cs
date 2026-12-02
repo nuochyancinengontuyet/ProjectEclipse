@@ -40,6 +40,7 @@ namespace Eclipse
         EclipseCreatureArt creatureArt;
         AudioSource creatureAudio;
         BoxCollider2D creatureBox;
+        public BoxCollider2D BodyCollider=>creatureBox;
         int phase,summons;
         string spawnId;
         float phaseTime,clock,deathClock;

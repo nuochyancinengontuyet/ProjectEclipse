@@ -33,11 +33,45 @@ namespace Eclipse
         Vector2 pendingArrival;
         RigidbodyInterpolation2D previousInterpolation;
         bool shrineCheckpoint;
+        int checkpointRoom;
         const string CheckpointRoomKey = "Eclipse.CheckpointRoom";
+        const string CreativeModeKey = "Eclipse.CreativeMode";
+        public static bool CreativeMode => PlayerPrefs.GetInt(CreativeModeKey, 0) == 1;
         bool chestOpened, chestStarClaimed, transitioning, switched;
         int secretOpenedMask, secretClaimedMask;
         public int CharacterStars { get; private set; }
         public EclipseHero Hero => combat ? combat.Hero : EclipseHero.Noa;
+
+        public void SetCreativeMode(bool enabled)
+        {
+            PlayerPrefs.SetInt(CreativeModeKey, enabled ? 1 : 0);
+            PlayerPrefs.Save();
+            if (!combat || !player) return;
+            if (enabled)
+            {
+                combat.RestoreInventory(true, true, combat.Weapon == EclipseWeapon.None ? EclipseWeapon.Knife : combat.Weapon,
+                    EclipseCombat.MaxHealth, true, true, true, EclipseCombat.MaxEnergy);
+                visitedRoomsMask = 0b11111;
+                CharacterStars = Mathf.Max(CharacterStars, 20);
+            }
+            else
+            {
+                bool hasSave = PlayerPrefs.GetInt("Eclipse.Save", 0) == 1;
+                visitedRoomsMask = hasSave ? Mathf.Max(1, PlayerPrefs.GetInt("Eclipse.VisitedRooms", 1)) : (1 << (roomNumber - 1));
+                CharacterStars = hasSave ? Mathf.Max(0, PlayerPrefs.GetInt("Eclipse.CharacterStars", 0)) : 0;
+                combat.RestoreInventory(
+                    hasSave && PlayerPrefs.GetInt("Eclipse.Knife", 0) == 1,
+                    hasSave && PlayerPrefs.GetInt("Eclipse.Star", 0) == 1,
+                    hasSave ? (EclipseWeapon)PlayerPrefs.GetInt("Eclipse.Weapon", 0) : EclipseWeapon.None,
+                    hasSave ? PlayerPrefs.GetInt("Eclipse.Health", EclipseCombat.MaxHealth) : EclipseCombat.MaxHealth,
+                    hasSave && PlayerPrefs.GetInt("Eclipse.Axe", 0) == 1,
+                    hasSave && PlayerPrefs.GetInt("Eclipse.Bow", 0) == 1,
+                    hasSave && PlayerPrefs.GetInt("Eclipse.Scythe", 0) == 1,
+                    hasSave ? PlayerPrefs.GetInt("Eclipse.Energy", 0) : 0);
+            }
+            RefreshTraversal();
+            Notify(enabled ? "CREATIVE MODE ON / ALL WEAPONS, ABILITIES & ACHIEVEMENTS UNLOCKED" : "CREATIVE MODE OFF / NORMAL PROGRESSION RESTORED");
+        }
 
         public void SetHero(EclipseHero hero)
         {
@@ -106,7 +140,8 @@ namespace Eclipse
             bloom.threshold.Override(1.25f);
             bloom.intensity.Override(0.22f);
             bloom.scatter.Override(0.35f);
-            bloom.highQualityFiltering.Override(true);
+            bloom.highQualityFiltering.Override(false);
+            bloom.maxIterations.Override(4);
             vol.sharedProfile = bloomProfile;
             view = camera;
             camera.clearFlags = CameraClearFlags.SolidColor;
@@ -157,6 +192,7 @@ namespace Eclipse
 
         public void SetMenuPaused(bool paused)
         {
+            if (combat) combat.ClearHitStop();
             player.enabled = !paused;
             Time.timeScale = paused ? 0 : 1;
             if (paused) mapOpen = false;
@@ -165,12 +201,14 @@ namespace Eclipse
         public void SaveProgress()
         {
             if (!combat) return;
+            // Creative Mode never overwrites normal progression save data.
+            if (CreativeMode) return;
             PlayerPrefs.SetInt("Eclipse.VillageShortcut", villageShortcut ? 1 : 0);
             PlayerPrefs.SetInt("Eclipse.VaultBroken", vaultBroken ? 1 : 0);
             PlayerPrefs.SetInt("Eclipse.Save", 1);
             PlayerPrefs.SetInt("Eclipse.Hero", (int)Hero);
             PlayerPrefs.SetInt("Eclipse.Room", roomNumber);
-            PlayerPrefs.SetInt(CheckpointRoomKey, shrineCheckpoint ? roomNumber : 0);
+            PlayerPrefs.SetInt(CheckpointRoomKey, checkpointRoom);
             PlayerPrefs.SetInt("Eclipse.FurthestRoom", furthestRoom);
             PlayerPrefs.SetInt("Eclipse.VisitedRooms", visitedRoomsMask);
             PlayerPrefs.SetInt("Eclipse.Chest", chestOpened ? 1 : 0);
@@ -194,39 +232,42 @@ namespace Eclipse
 
         public void StartFromMenu(bool resume, EclipseHero chosen = EclipseHero.Noa)
         {
+            bool creative = CreativeMode;
             LoadEnemyProgress(resume);
             mapOpen = false;
             SetHero(resume ? (EclipseHero)Mathf.Clamp(PlayerPrefs.GetInt("Eclipse.Hero", 0), 0, 1) : chosen);
             int number = resume ? EclipseWorldMap.NormalizeRoom(PlayerPrefs.GetInt("Eclipse.Room", 1)) : 1;
             villageShortcut = resume && PlayerPrefs.GetInt("Eclipse.VillageShortcut") == 1;
             vaultBroken = resume && PlayerPrefs.GetInt("Eclipse.VaultBroken") == 1;
-            furthestRoom = resume ? Mathf.Max(number <= 4 ? number : 1, PlayerPrefs.GetInt("Eclipse.FurthestRoom", number)) : 1;
-            visitedRoomsMask = resume ? Mathf.Max(1, PlayerPrefs.GetInt("Eclipse.VisitedRooms", 1)) : 1;
+            furthestRoom = creative ? 5 : (resume ? Mathf.Max(number <= 4 ? number : 1, PlayerPrefs.GetInt("Eclipse.FurthestRoom", number)) : 1);
+            visitedRoomsMask = creative ? 0b11111 : (resume ? Mathf.Max(1, PlayerPrefs.GetInt("Eclipse.VisitedRooms", 1)) : 1);
             chestOpened = resume && PlayerPrefs.GetInt("Eclipse.Chest", 0) == 1;
             chestStarClaimed = resume && PlayerPrefs.GetInt("Eclipse.ChestStarClaimed", 0) == 1;
             secretOpenedMask = resume ? PlayerPrefs.GetInt("Eclipse.SecretOpened", 0) : 0;
             secretClaimedMask = resume ? PlayerPrefs.GetInt("Eclipse.SecretClaimed", 0) : 0;
             secretOpenedMask |= secretClaimedMask;
-            CharacterStars = resume ? Mathf.Max(0, PlayerPrefs.GetInt("Eclipse.CharacterStars", 0)) : 0;
+            CharacterStars = creative ? Mathf.Max(20, resume ? PlayerPrefs.GetInt("Eclipse.CharacterStars", 0) : 0) : (resume ? Mathf.Max(0, PlayerPrefs.GetInt("Eclipse.CharacterStars", 0)) : 0);
             wardenCleared = resume && PlayerPrefs.GetInt("Eclipse.WardenCleared", 0) == 1;
             memoryClaimed = resume && PlayerPrefs.GetInt("Eclipse.MemoryClaimed", 0) == 1;
             archiveClaimed = resume && PlayerPrefs.GetInt("Eclipse.ArchiveClaimed", 0) == 1;
             lanternTime = lanternCooldown = 0;
+            EclipseWeapon startWeapon = resume ? (EclipseWeapon)PlayerPrefs.GetInt("Eclipse.Weapon", 0) : (creative ? EclipseWeapon.Knife : EclipseWeapon.None);
+            if (creative && startWeapon == EclipseWeapon.None) startWeapon = EclipseWeapon.Knife;
             combat.RestoreInventory(
-                resume && PlayerPrefs.GetInt("Eclipse.Knife", 0) == 1,
-                resume && PlayerPrefs.GetInt("Eclipse.Star", 0) == 1,
-                resume ? (EclipseWeapon)PlayerPrefs.GetInt("Eclipse.Weapon", 0) : EclipseWeapon.None,
-                resume ? PlayerPrefs.GetInt("Eclipse.Health", 10) : 10,
-                resume && PlayerPrefs.GetInt("Eclipse.Axe", 0) == 1,
-                resume && PlayerPrefs.GetInt("Eclipse.Bow", 0) == 1,
-                resume && PlayerPrefs.GetInt("Eclipse.Scythe", 0) == 1,
-                resume ? PlayerPrefs.GetInt("Eclipse.Energy", 0) : 0);
+                creative || (resume && PlayerPrefs.GetInt("Eclipse.Knife", 0) == 1),
+                creative || (resume && PlayerPrefs.GetInt("Eclipse.Star", 0) == 1),
+                startWeapon,
+                creative ? EclipseCombat.MaxHealth : (resume ? PlayerPrefs.GetInt("Eclipse.Health", EclipseCombat.MaxHealth) : EclipseCombat.MaxHealth),
+                creative || (resume && PlayerPrefs.GetInt("Eclipse.Axe", 0) == 1),
+                creative || (resume && PlayerPrefs.GetInt("Eclipse.Bow", 0) == 1),
+                creative || (resume && PlayerPrefs.GetInt("Eclipse.Scythe", 0) == 1),
+                creative ? EclipseCombat.MaxEnergy : (resume ? PlayerPrefs.GetInt("Eclipse.Energy", 0) : 0));
             roomRoot.SetActive(false);
             Destroy(roomRoot);
             BuildRoom(number);
-            int savedCheckpoint = resume ? PlayerPrefs.GetInt(CheckpointRoomKey, 0) : 0;
+            checkpointRoom = resume ? PlayerPrefs.GetInt(CheckpointRoomKey, 0) : 0;
             Vector2 spawnPos = currentRoom.DefaultEntry;
-            if (number == savedCheckpoint && currentRoom.ShrinePos.HasValue)
+            if (number == checkpointRoom && currentRoom.ShrinePos.HasValue)
             {
                 shrineCheckpoint = true;
                 level.LightCheckpoint();
@@ -260,12 +301,13 @@ namespace Eclipse
 
         void RefreshTraversal()
         {
+            bool creative = CreativeMode;
             if (player)
                 player.SetTraversalUnlocks(
-                    chestOpened || furthestRoom >= 2,
-                    chestOpened || furthestRoom >= 2,
-                    furthestRoom >= 2,
-                    chestOpened || furthestRoom >= 2 || wardenCleared);
+                    creative || chestOpened || furthestRoom >= 2,
+                    creative || chestOpened || furthestRoom >= 2,
+                    creative || furthestRoom >= 2,
+                    creative || chestOpened || furthestRoom >= 2 || wardenCleared);
             if (level && player) level.SetGrappleAvailable(player.GrappleUnlocked);
         }
 
@@ -286,7 +328,7 @@ namespace Eclipse
 
         string CheckExitLock(ExitDef ex)
         {
-            if (string.IsNullOrEmpty(ex.LockKey)) return null;
+            if (CreativeMode || string.IsNullOrEmpty(ex.LockKey)) return null;
             if (ex.LockKey == "MoonSeal" && !chestOpened) return "Claim the Moon Seal in the western canopy first.";
             if (ex.LockKey == "Warden" && !wardenCleared) return "Defeat the Eclipse Warden to unseal this gate.";
             if (ex.LockKey == "AqueductShortcut" && !villageShortcut) return "Unbar this shortcut from the Drowned Aqueduct.";
@@ -320,9 +362,8 @@ namespace Eclipse
             jumpFlash = Mathf.Max(0, jumpFlash - dt);
             if (lastAirJump != player.AirJumpSequence) { lastAirJump = player.AirJumpSequence; jumpFlash = .28f; }
 
-            // Toggle Silksong-style In-Game World Map with M or Tab.
-            var kb = Keyboard.current;
-            if (!transitioning && kb != null && (kb.mKey.wasPressedThisFrame || kb.tabKey.wasPressedThisFrame))
+            // Toggle Silksong-style In-Game World Map via configurable EclipseInput action (M / Tab / Gamepad).
+            if (!transitioning && EclipseInput.Pressed(EclipseAction.Map))
                 mapOpen = !mapOpen;
 
             if (transitioning)
@@ -452,6 +493,7 @@ namespace Eclipse
             if (currentRoom.ShrinePos.HasValue && NearWorld(currentRoom.ShrinePos.Value, 1.8f, 2.0f))
             {
                 shrineCheckpoint = true;
+                checkpointRoom = roomNumber;
                 player.RememberCheckpoint(currentRoom.ShrinePos.Value + Vector2.up * EclipsePlayer.SpawnLift);
                 level.LightCheckpoint();
                 combat.RestAtShrine();
@@ -475,7 +517,7 @@ namespace Eclipse
                 if (roomNumber == 4 && !archiveClaimed)
                 {
                     archiveClaimed = true; CharacterStars++;
-                    combat.Collect(EclipseWeapon.Scythe);
+                    if (!combat.HasScythe) combat.Collect(EclipseWeapon.Scythe);
                     level.SetLantern(lanternTime > 0, false);
                     SaveProgress();
                     Notify("Spire memory recovered / Character Star +1");
@@ -647,8 +689,9 @@ namespace Eclipse
 
         void OnGUI()
         {
-            if (!player || (menu && menu.Visible)) { if (Event.current.type == EventType.Repaint) EclipseCanvasUi.Hud.Hide(); return; }
-            if (Event.current.type == EventType.Repaint) EclipseCanvasUi.Hud.Begin();
+            if (Event.current.type != EventType.Repaint) return;
+            if (!player || (menu && menu.Visible)) { EclipseCanvasUi.Hud.Hide(); return; }
+            EclipseCanvasUi.Hud.Begin();
             float hudScale = Mathf.Clamp(Screen.height / 720f, .75f, 1.25f);
             float margin = 12 * hudScale, width = Screen.width - 2 * margin;
             float row = 23 * hudScale;
@@ -663,7 +706,8 @@ namespace Eclipse
             string objective = currentRoom != null ? currentRoom.Objective : "";
             EclipseGlyphText.Draw(new Rect(margin + 6, margin, width * .30f - 10, row), currentRoom.Name.ToUpperInvariant(), 16 * hudScale, glassRose);
             EclipseGlyphText.Draw(new Rect(margin + width * .30f, margin, width * .49f, row), objective, 14 * hudScale, glassText, false, TextAnchor.MiddleCenter);
-            EclipseGlyphText.Draw(new Rect(margin + width * .80f, margin, width * .20f - 6, row), combat.HeroName.ToUpperInvariant() + " / " + CharacterStars + " STARS", 15 * hudScale, glassRose, true, TextAnchor.MiddleRight);
+            string heroBadge = (CreativeMode ? "[CREATIVE] " : "") + combat.HeroName.ToUpperInvariant() + " / " + CharacterStars + " STARS";
+            EclipseGlyphText.Draw(new Rect(margin + width * .74f, margin, width * .26f - 6, row), heroBadge, 15 * hudScale, glassRose, true, TextAnchor.MiddleRight);
             if (combat)
             {
                 float healthWidth = width * .19f, pip = healthWidth / EclipseCombat.MaxHealth;
@@ -679,7 +723,7 @@ namespace Eclipse
                 EclipseGlyphText.Draw(new Rect(margin + width * .77f, margin + row, width * .23f - 6, row), "SKILL / " + (combat.SkillRemaining > 0 ? combat.SkillRemaining.ToString("0.0") + "s" : "READY"), 14 * hudScale, glassRose, true, TextAnchor.MiddleRight);
             }
             string lanternState = lanternTime > 0 ? "ACTIVE " + lanternTime.ToString("0.0") + "s" : lanternCooldown > 0 ? lanternCooldown.ToString("0.0") + "s" : "READY";
-            EclipseGlyphText.Draw(new Rect(margin + 6, margin + row * 2, width * .52f - 6, row), EclipseInput.KeyLabel(EclipseAction.Left) + "/" + EclipseInput.KeyLabel(EclipseAction.Right) + " MOVE   " + EclipseInput.KeyLabel(EclipseAction.Jump) + " JUMP   " + EclipseInput.KeyLabel(EclipseAction.Dash) + " DASH/SWIFT   " + EclipseInput.KeyLabel(EclipseAction.Attack) + " ATTACK   M MAP", 13 * hudScale, glassText, false);
+            EclipseGlyphText.Draw(new Rect(margin + 6, margin + row * 2, width * .52f - 6, row), EclipseInput.KeyLabel(EclipseAction.Left) + "/" + EclipseInput.KeyLabel(EclipseAction.Right) + " MOVE   " + EclipseInput.KeyLabel(EclipseAction.Jump) + " JUMP   " + EclipseInput.KeyLabel(EclipseAction.Dash) + " DASH/SWIFT   " + EclipseInput.KeyLabel(EclipseAction.Attack) + " ATTACK   " + EclipseInput.KeyLabel(EclipseAction.Map) + " MAP", 13 * hudScale, glassText, false);
             EclipseGlyphText.Draw(new Rect(margin + width * .53f, margin + row * 2, width * .24f, row), EclipseInput.KeyLabel(EclipseAction.EquipLantern) + " / " + EclipseInput.KeyLabel(EclipseAction.Lantern) + " LANTERN " + lanternState, 13 * hudScale, glassText, false);
             string traversal = (player.SprintUnlocked ? "SPRINT" : "SPRINT LOCKED") + " / " + (player.LedgeUnlocked ? "LEDGE" : "LEDGE LOCKED") + " / " + (player.GrappleUnlocked ? "GRAPPLE" : "GRAPPLE LOCKED");
             EclipseGlyphText.Draw(new Rect(margin + width * .77f, margin + row * 2, width * .23f - 6, row), traversal, 12 * hudScale, glassRose, true, TextAnchor.MiddleRight);

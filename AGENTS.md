@@ -29,3 +29,8 @@
 - Preserve each weapon's **signature primary color** (Sword = crimson red, Axe = fiery orange, Scythe = neon violet, Bow = cyan, Star = rose pink) with a **crisp white-cream center core** and dual-contour layered blade body.
 - **No blurry outer glow halo** around weapon slashes, and **no giant filled white bloom orbs** (`pickupGlow` discs) on swings or skills. Keep URP Bloom restrained (`threshold >= 1.25f`, `intensity <= 0.22f`) so blade edges stay razor-sharp.
 
+## 5. Menu Effects & Visuals (Strict User Rule — DO NOT MODIFY)
+- **Never alter, simplify, or refactor the menu hover/focus/transition visual effects** in `EclipseMenu.cs` (sliced RGB glyphs, settling corner tiles, held focus tile motion, ribbon distortion, fading RGB afterimages, etc.). The user invested significant effort crafting these effects and wants them preserved intact.
+- When adding new menu options (e.g., Settings toggles), plug cleanly into the existing menu option layout without touching any animation/rendering effect code.
+
+

@@ -21,6 +21,9 @@ namespace Eclipse
         static Font font;
         static bool fontReady;
         static Color32[] latinPixels;
+        struct CachedLatin { public Texture2D tex; public int frame; }
+        static readonly Dictionary<string, CachedLatin> latinCache = new Dictionary<string, CachedLatin>();
+        static readonly List<string> evictKeys = new List<string>();
         static readonly int[][] advances={new int[] {15,19,22,40,31,46,37,13,19,19,24,40,15,17,15,16,31,31,31,31,31,31,31,31,31,31,16,16,40,40,40,25,48,33,33,34,37,30,28,37,36,14,14,31,27,41,36,38,29,38,33,30,29,35,33,47,33,29,33,19,16,19,40,24,24,29,30,26,30,30,17,30,30,13,13,28,13,47,30,29,30,30,20,25,19,30,28,39,28,28,25,31,16,31,40},
             new int[] {17,22,25,40,33,48,42,15,22,22,25,40,18,20,18,18,33,33,33,33,33,33,33,33,33,33,19,19,40,40,40,28,48,37,37,35,40,33,33,39,40,18,18,37,31,48,40,41,35,41,37,35,33,39,37,53,37,35,35,22,18,22,40,24,24,32,34,28,34,33,21,34,34,16,16,32,16,50,34,33,34,34,24,29,23,34,31,44,31,31,28,34,18,34,40}};
         readonly List<Slot> slots=new List<Slot>();
@@ -52,25 +55,30 @@ namespace Eclipse
             if(!font)font=Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
         }
-        public void Begin(){used=0;canvas.enabled=true;}
-        public void End(){for(int i=used;i<slots.Count;i++)slots[i].go.SetActive(false);}
-        public void Hide(){if(canvas)canvas.enabled=false;}
+        public void Begin(){used=0;if(!canvas.enabled)canvas.enabled=true;}
+        public void End(){for(int i=used;i<slots.Count;i++)if(slots[i].go.activeSelf)slots[i].go.SetActive(false);}
+        public void Hide(){if(canvas&&canvas.enabled)canvas.enabled=false;}
         Slot Next(Rect r)
         {
             Slot slot;
+            int index=used;
             if(used<slots.Count)slot=slots[used];
             else
             {
                 var go=new GameObject("Draw command "+used,typeof(RectTransform));
                 go.transform.SetParent(transform,false);
+                var nrt=(RectTransform)go.transform;
+                nrt.anchorMin=nrt.anchorMax=new Vector2(0,1);nrt.pivot=new Vector2(0,1);
                 slot=new Slot{go=go};slots.Add(slot);
             }
             used++;
-            slot.go.SetActive(true);slot.go.transform.SetAsLastSibling();
+            if(!slot.go.activeSelf)slot.go.SetActive(true);
             var rt=(RectTransform)slot.go.transform;
-            rt.anchorMin=rt.anchorMax=new Vector2(0,1);rt.pivot=new Vector2(0,1);
-            rt.anchoredPosition=new Vector2(Mathf.Round(r.x),-Mathf.Round(r.y));
-            rt.sizeDelta=new Vector2(Mathf.Max(0,r.width),Mathf.Max(0,r.height));
+            // Only mutate RectTransform when geometry actually changes to avoid dirtying Canvas every frame!
+            Vector2 pos=new Vector2(Mathf.Round(r.x),-Mathf.Round(r.y));
+            Vector2 size=new Vector2(Mathf.Max(0,r.width),Mathf.Max(0,r.height));
+            if((rt.anchoredPosition-pos).sqrMagnitude>.01f)rt.anchoredPosition=pos;
+            if((rt.sizeDelta-size).sqrMagnitude>.01f)rt.sizeDelta=size;
             return slot;
         }
         static GameObject Child(Slot slot,string name)
@@ -96,9 +104,12 @@ namespace Eclipse
             }
             if(customUv.HasValue)uv=customUv.Value;
             var s=Next(r);
-            if(s.fallback)s.fallback.enabled=false;
-            if(!s.image){s.imageObject=Child(s,"Image");s.image=s.imageObject.AddComponent<RawImage>();}
-            s.image.enabled=true;s.image.texture=tex;s.image.color=color;s.image.uvRect=uv;s.image.raycastTarget=false;
+            if(s.fallback&&s.fallback.enabled)s.fallback.enabled=false;
+            if(!s.image){s.imageObject=Child(s,"Image");s.image=s.imageObject.AddComponent<RawImage>();s.image.raycastTarget=false;}
+            if(!s.image.enabled)s.image.enabled=true;
+            if(s.image.texture!=tex)s.image.texture=tex;
+            if(s.image.color!=color)s.image.color=color;
+            if(s.image.uvRect!=uv)s.image.uvRect=uv;
         }
         static bool LatinReady(string text)
         {
@@ -123,18 +134,56 @@ namespace Eclipse
         {
             return LatinReady(label)?RasterLatin(label,true):null;
         }
+        static Texture2D GetCachedLatin(string value,bool bold)
+        {
+            string key=(bold?"B:":"R:")+value;
+            int now=Time.frameCount;
+            if(latinCache.TryGetValue(key,out var cached)&&cached.tex)
+            {
+                cached.frame=now;
+                latinCache[key]=cached;
+                return cached.tex;
+            }
+            if(latinCache.Count>256)
+            {
+                evictKeys.Clear();
+                foreach(var kv in latinCache)
+                    if(now-kv.Value.frame>2)evictKeys.Add(kv.Key);
+                for(int i=0;i<evictKeys.Count;i++)
+                {
+                    if(latinCache.TryGetValue(evictKeys[i],out var stale)&&stale.tex)Destroy(stale.tex);
+                    latinCache.Remove(evictKeys[i]);
+                }
+            }
+            var created=RasterLatin(value,bold);
+            latinCache[key]=new CachedLatin{tex=created,frame=now};
+            return created;
+        }
         void LatinText(Rect r,string value,float size,Color color,bool bold,TextAnchor alignment)
         {
             float width=12;foreach(char c in value)width+=advances[bold?1:0][c-32];
             float scale=Mathf.Min(size/48f,r.width/width,r.height/64f);float w=width*scale,h=64*scale;
             int ax=(int)alignment%3,ay=(int)alignment/3;
             var box=new Rect(r.x+(r.width-w)*ax*.5f,r.y+(r.height-h)*ay*.5f,w,h);
-            var s=Next(box);if(s.fallback)s.fallback.enabled=false;
-            if(!s.latin||s.latinValue!=value||s.latinBold!=bold){if(s.latin)Destroy(s.latin);s.latin=RasterLatin(value,bold);s.latinValue=value;s.latinBold=bold;}
-            if(!s.image){s.imageObject=Child(s,"Raster text");s.image=s.imageObject.AddComponent<RawImage>();}
-            s.image.enabled=true;s.image.texture=s.latin;s.image.color=color;s.image.uvRect=new Rect(0,0,1,1);s.image.raycastTarget=false;
+            var s=Next(box);if(s.fallback&&s.fallback.enabled)s.fallback.enabled=false;
+            var tex=GetCachedLatin(value,bold);
+            if(!s.image){s.imageObject=Child(s,"Raster text");s.image=s.imageObject.AddComponent<RawImage>();s.image.raycastTarget=false;}
+            if(!s.image.enabled)s.image.enabled=true;
+            if(s.image.texture!=tex)s.image.texture=tex;
+            if(s.image.color!=color)s.image.color=color;
+            if(s.image.uvRect!=new Rect(0,0,1,1))s.image.uvRect=new Rect(0,0,1,1);
         }
-        void OnDestroy(){foreach(var s in slots)if(s.latin)Destroy(s.latin);}
+        void OnDestroy()
+        {
+            foreach(var s in slots)if(s.latin)Destroy(s.latin);
+            if(menu==this)menu=null;
+            if(hud==this)hud=null;
+            if(!menu&&!hud)
+            {
+                foreach(var entry in latinCache.Values)if(entry.tex)Destroy(entry.tex);
+                latinCache.Clear();
+            }
+        }
         public void Text(Rect r,string value,float size,Color color,bool bold,TextAnchor alignment,Font alternate=null)
         {
             if(string.IsNullOrEmpty(value)||r.width<1||r.height<1)return;

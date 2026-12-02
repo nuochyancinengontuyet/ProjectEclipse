@@ -12,6 +12,7 @@ namespace Eclipse
     {
         public void RestAtShrine(){Health=MaxHealth;}
         public const int MaxHealth=10;
+        public const int MaxEnergy=100;
         public const int BindCost=50;
         public const int BindHealAmount=3;
         const float BindDuration=0.65f;
@@ -75,7 +76,7 @@ namespace Eclipse
             hitStop=Mathf.Max(hitStop,Mathf.Lerp(.035f,.075f,strength));
             Time.timeScale=.12f;
         }
-        void ClearHitStop(){if(hitStop>0&&Mathf.Approximately(Time.timeScale,.12f))Time.timeScale=1f;hitStop=0;}
+        public void ClearHitStop(){if(hitStop>0&&Mathf.Approximately(Time.timeScale,.12f))Time.timeScale=1f;hitStop=0;}
         public void DungeonNotice(string message){Show(message);}
         public EclipseWeapon ActiveWeapon {get;private set;}
         public float AttackFacing {get;private set;}
@@ -193,8 +194,9 @@ namespace Eclipse
         void Show(string message){Notice=message;NoticeTime=2.5f;}
         void Update()
         {
-            if(hitStop>0){hitStop-=Time.unscaledDeltaTime;if(hitStop<=0){if(Mathf.Approximately(Time.timeScale,.12f))Time.timeScale=1;hitStop=0;}}
+            if(hitStop>0&&Time.timeScale>0f){hitStop-=Time.unscaledDeltaTime;if(hitStop<=0){if(Mathf.Approximately(Time.timeScale,.12f))Time.timeScale=1;hitStop=0;}}
             if(!player||!player.enabled||!arena)return;
+            if(PrototypeRoom.CreativeMode&&EclipseEnergy<MaxEnergy)EclipseEnergy=MaxEnergy;
             if(player.Grounded){aerialChain=false;airAssists=0;}
             float dt=Time.deltaTime;
             SignatureRemaining=Mathf.Max(0,SignatureRemaining-dt);
@@ -312,9 +314,7 @@ namespace Eclipse
             if(Weapon==EclipseWeapon.Lantern){bowCharge=0;return;}
             if(Weapon==EclipseWeapon.None){Show("Find a weapon first.");cooldown=.35f;return;}
             if(skill&&SkillRemaining>0){Show("Skill recovering.");return;}
-            int cost=Weapon==EclipseWeapon.Scythe?(skill?50:heavy?12:5):0;
-            if(EclipseEnergy<cost){Show("Eclipse energy required / "+cost);return;}
-            EclipseEnergy-=cost;
+            // Scythe is now unrestricted (no energy drain on swings or Skill L)
             AttackKind=skill?EclipseAttackKind.Skill:heavy?EclipseAttackKind.Heavy:EclipseAttackKind.Normal;
             AttackDirY=dirY;
             bool chainContinues=comboWindow>0;
@@ -332,7 +332,7 @@ namespace Eclipse
             }
             else aerialChain=false;
             ActiveWeapon=Weapon;AttackFacing=player.Facing;
-            if(skill){skillTimers[(int)Weapon]=Weapon==EclipseWeapon.Knife?5f:Weapon==EclipseWeapon.Scythe?8f:6f;
+            if(skill){skillTimers[(int)Weapon]=Weapon==EclipseWeapon.Knife?5f:Weapon==EclipseWeapon.Scythe?6.5f:6f;
 
                 Show(Weapon==EclipseWeapon.Knife?"CRIMSON WHIRL":Weapon==EclipseWeapon.Star?"ROSE CONSTELLATION":Weapon==EclipseWeapon.Axe?"RIFT SHOCKWAVE":Weapon==EclipseWeapon.Bow?"ASTRAL RAIN":"ECLIPSE REQUIEM");}
             ConfigureTiming(heavy,skill);

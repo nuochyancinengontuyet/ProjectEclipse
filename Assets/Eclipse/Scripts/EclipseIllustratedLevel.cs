@@ -49,6 +49,7 @@ namespace Eclipse
         readonly List<SpriteRenderer> swayingProps = new List<SpriteRenderer>();
         readonly List<Sprite> ownedSprites = new List<Sprite>();
         readonly List<Texture2D> ownedTextures = new List<Texture2D>();
+        static readonly Dictionary<string, Texture2D> sharedLayerCache = new Dictionary<string, Texture2D>();
 
         SpriteRenderer shrineBeacon, memoryMarker;
         GameObject crackedWall;
@@ -111,8 +112,8 @@ namespace Eclipse
             if (CurrentRoom.Biome == BiomeKind.CrimsonHollows)
                 gameObject.AddComponent<EclipseCrowFlock>().Build(camera, material);
 
-            // Soft, breathable atmospheric lighting — never claustrophobic.
-            var spot = MakeMask(256, (u, v) =>
+            // Soft, breathable atmospheric lighting — low-res bilinear radial masks (zero visual loss, 16x faster build).
+            var spot = MakeMask(64, (u, v) =>
             {
                 float r = Mathf.Sqrt(u * u + v * v);
                 float a = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((r - .48f) / .52f));
@@ -120,7 +121,7 @@ namespace Eclipse
             });
             darkness = Draw("Ambient shadow", spot, Vector2.zero, new Vector2(24, 18), 25).transform;
 
-            var frame = MakeMask(256, (u, v) =>
+            var frame = MakeMask(64, (u, v) =>
             {
                 float vertical = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Mathf.Abs(v) - .88f) / .12f));
                 float side = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((Mathf.Abs(u) - .92f) / .08f));
@@ -267,18 +268,6 @@ namespace Eclipse
             var pal = data.Palette;
             var b = data.Bounds;
 
-            // 1. Clean painterly twilight sky gradient (Hollow Knight / Silksong calm atmosphere)
-            var skyGrad = MakeMask(256, (u, v) =>
-            {
-                float t = Mathf.Clamp01((v + 1f) * .5f);
-                float horizonGlow = Mathf.Exp(-Mathf.Pow((t - .34f) * 2.5f, 2f));
-                Color c = Color.Lerp(pal.SkyHorizon, pal.SkyTop, Mathf.SmoothStep(.10f, .92f, t));
-                c = Color.Lerp(c, pal.LightTint, horizonGlow * .16f);
-                c.a = 1f;
-                return c;
-            });
-            Draw("Sky gradient", skyGrad, b.center, new Vector2(b.width + 44f, b.height + 34f), -42);
-
             farLayer = new GameObject("Far parallax layer").transform;
             farLayer.SetParent(transform, false);
             midLayer = new GameObject("Midground parallax layer").transform;
@@ -286,7 +275,7 @@ namespace Eclipse
             foreLayer = new GameObject("Foreground parallax layer").transform;
             foreLayer.SetParent(transform, false);
 
-            // 2. Load our hand-inked 2D Blood Moon Dead Forest backdrop (tinted per biome for mood)
+            // Load our cached hand-inked 2D Blood Moon Dead Forest backdrop (skips full-screen sky gradient overdraw!)
             var painting = LoadLayer("BloodMoonBackdrop");
             if (painting)
             {
@@ -301,6 +290,18 @@ namespace Eclipse
                 UpdatePanorama();
                 return;
             }
+
+            // Fallback sky gradient only if backdrop is missing
+            var skyGrad = MakeMask(64, (u, v) =>
+            {
+                float t = Mathf.Clamp01((v + 1f) * .5f);
+                float horizonGlow = Mathf.Exp(-Mathf.Pow((t - .34f) * 2.5f, 2f));
+                Color c = Color.Lerp(pal.SkyHorizon, pal.SkyTop, Mathf.SmoothStep(.10f, .92f, t));
+                c = Color.Lerp(c, pal.LightTint, horizonGlow * .16f);
+                c.a = 1f;
+                return c;
+            });
+            Draw("Sky gradient", skyGrad, b.center, new Vector2(b.width + 44f, b.height + 34f), -42);
 
             // Fallback procedural moon if backdrop is missing
             if (data.Biome == BiomeKind.CrimsonHollows || data.Biome == BiomeKind.SilentSpire || data.Biome == BiomeKind.HavenVillage)
@@ -801,45 +802,33 @@ namespace Eclipse
                 }
             }
 
-            // Atmospheric drifting crimson mist (sương đỏ) & brooding black ground fog (sương đen)
-            var crimsonFog = MakeMask(128, (u, v) =>
+            // Optimized atmospheric crimson mist (sương đỏ) & black ground fog (sương đen) with reduced GPU fill-rate overdraw
+            var crimsonFog = MakeMask(64, (u, v) =>
             {
                 float a = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(v)), 2.2f) * Mathf.Clamp01(1f - Mathf.Abs(u));
                 float wisps = .42f + .58f * Mathf.PerlinNoise(u * 3.4f + 7f, v * 2.4f + 5f);
                 return new Color(pal.FogTint.r, pal.FogTint.g, pal.FogTint.b, a * wisps * Mathf.Max(.36f, pal.FogTint.a));
             });
-            var darkFog = MakeMask(128, (u, v) =>
+            var darkFog = MakeMask(64, (u, v) =>
             {
                 float a = Mathf.Pow(Mathf.Clamp01(1f - Mathf.Abs(v)), 2.0f) * Mathf.Clamp01(1f - Mathf.Abs(u));
                 float wisps = .45f + .55f * Mathf.PerlinNoise(u * 2.8f + 13f, v * 2.2f + 9f);
-                return new Color(.02f, .005f, .012f, a * wisps * .62f);
+                return new Color(.02f, .005f, .012f, a * wisps * .58f);
             });
-            for (float x = b.xMin + 2f; x <= b.xMax + 4f; x += 10.5f)
+            for (float x = b.xMin + 4f; x <= b.xMax + 4f; x += 17.5f)
             {
-                // Low rolling black fog along the floor & gorges (in front of ground at order 6, behind UI)
-                Vector2 darkPos = new Vector2(x, b.yMin + 3.2f + Mathf.Abs(Mathf.Sin(x * .4f)) * 2.6f);
+                Vector2 darkPos = new Vector2(x, b.yMin + 3.0f + Mathf.Abs(Mathf.Sin(x * .4f)) * 2.2f);
                 fogOrigins.Add(darkPos);
-                fogLayers.Add(Draw("Black ground fog", darkFog, darkPos, new Vector2(19f, 5.8f), 6));
+                fogLayers.Add(Draw("Black ground fog", darkFog, darkPos, new Vector2(18f, 4.8f), 6));
 
-                // Mid-height eerie crimson mist drifting behind foreground platforms
-                Vector2 redPos = new Vector2(x + 4f, b.yMin + 7.2f + Mathf.Abs(Mathf.Cos(x * .35f)) * 4.5f);
+                Vector2 redPos = new Vector2(x + 7f, b.yMin + 6.8f + Mathf.Abs(Mathf.Cos(x * .35f)) * 3.8f);
                 fogOrigins.Add(redPos);
-                fogLayers.Add(Draw("Crimson blood mist", crimsonFog, redPos, new Vector2(21f, 5.2f), -10));
-
-                // Subtle foreground crimson haze wisps floating gently across the scene
-                if (((int)Mathf.Abs(x)) % 2 == 0)
-                {
-                    Vector2 fgRed = new Vector2(x - 2f, b.yMin + 5.5f + Mathf.Abs(Mathf.Sin(x * .7f)) * 3.0f);
-                    fogOrigins.Add(fgRed);
-                    var fgSr = Draw("Foreground crimson mist", crimsonFog, fgRed, new Vector2(15f, 3.8f), 19);
-                    fgSr.color = new Color(1f, 1f, 1f, .48f);
-                    fogLayers.Add(fgSr);
-                }
+                fogLayers.Add(Draw("Crimson blood mist", crimsonFog, redPos, new Vector2(19f, 4.6f), -10));
             }
 
-            // Floating crimson blood-moon embers & dark ash motes
+            // Floating crimson blood-moon embers & dark ash motes (kept light for smooth FPS)
             var random = new System.Random(data.Id * 271);
-            for (int i = 0; i < 65; i++)
+            for (int i = 0; i < 26; i++)
             {
                 Vector2 p = new Vector2(
                     Mathf.Lerp(b.xMin, b.xMax, (float)random.NextDouble()),
@@ -1123,13 +1112,14 @@ namespace Eclipse
 
         Texture2D LoadLayer(string name)
         {
+            if (sharedLayerCache.TryGetValue(name, out var cached) && cached) return cached;
             var bytes = Resources.Load<TextAsset>("Eclipse/" + name);
             if (!bytes) return null;
             var t = new Texture2D(2, 2, TextureFormat.RGBA32, false);
             if (!ImageConversion.LoadImage(t, bytes.bytes, false)) { Destroy(t); return null; }
             t.filterMode = FilterMode.Bilinear;
             t.wrapMode = TextureWrapMode.Clamp;
-            ownedTextures.Add(t);
+            sharedLayerCache[name] = t;
             return t;
         }
 

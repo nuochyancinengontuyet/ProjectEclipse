@@ -132,9 +132,19 @@ namespace Eclipse
                 followPosition = new Vector3(nx, ny, -10f);
             }
 
-            float offset = shakeTime > 0 ? -Mathf.Cos((.10f - shakeTime) * 38f) * shakeStrength * (shakeTime / .10f) : 0f;
-            transform.position = followPosition + Vector3.up * offset;
-            shakeTime = Mathf.Max(0, shakeTime - Time.unscaledDeltaTime);
+            if (shakeTime > 0f)
+            {
+                float t = shakeTime / .10f;
+                float phase = (.10f - shakeTime) * 38f;
+                float oy = -Mathf.Cos(phase) * shakeStrength * t;
+                float ox = Mathf.Sin(phase * 1.37f) * shakeStrength * .45f * t;
+                transform.position = followPosition + new Vector3(ox, oy, 0f);
+                shakeTime = Mathf.Max(0f, shakeTime - dt);
+            }
+            else
+            {
+                transform.position = followPosition;
+            }
         }
     }
 }
