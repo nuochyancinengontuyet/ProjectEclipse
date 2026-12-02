@@ -77,7 +77,11 @@ namespace Eclipse
                     owned.Add(lilySelectionPoster);
                 }
             }
-            if(homePoster)greyPoster=CopyTint(homePoster);
+            if(homePoster)
+            {
+                greyPoster=CopyTint(homePoster);
+                BuildInterferenceStrips(homePoster);
+            }
             strip=new Texture2D(128,1,TextureFormat.RGBA32,false);
             for(int x=0;x<128;x++)strip.SetPixel(x,0,new Color(1,1,1,.89f*Mathf.SmoothStep(1,0,Mathf.Abs(x/127f*2-1))));
             strip.wrapMode=TextureWrapMode.Clamp;strip.Apply();strip.filterMode=FilterMode.Bilinear;owned.Add(strip);
@@ -543,22 +547,54 @@ namespace Eclipse
             EclipseCanvasUi.Menu.Image(NativeRect(dest),homePoster,new Color(1,1,1,opacity),ScaleMode.StretchToFill,uv);
         }
 
+        // In menu coordinates, each strip crosses an illustrated edge so the split is visible.
+        static readonly Rect[] interferenceAreas={
+            new Rect(586,280,305,20), new Rect(784,157,272,16),
+            new Rect(423,490,280,18), new Rect(886,410,299,21)
+        };
+        readonly Texture2D[] interferenceStrips=new Texture2D[interferenceAreas.Length];
+
+        void BuildInterferenceStrips(Texture2D poster)
+        {
+            float pixelsPerUnit=Mathf.Min(poster.width/1280f,poster.height/720f);
+            float left=(poster.width-1280*pixelsPerUnit)*.5f;
+            float bottom=(poster.height-720*pixelsPerUnit)*.5f;
+            for(int i=0;i<interferenceAreas.Length;i++)
+            {
+                Rect area=interferenceAreas[i];
+                int w=(int)area.width,h=(int)area.height;
+                var pixels=new Color32[w*h];
+                for(int y=0;y<h;y++)
+                {
+                    int band=y*3/h;
+                    float offset=band==1?-6f:3f;
+                    float v=(bottom+(720-area.yMax+y+.5f)*pixelsPerUnit)/poster.height;
+                    for(int x=0;x<w;x++)
+                    {
+                        float u=(left+(area.x+x+.5f+offset)*pixelsPerUnit)/poster.width;
+                        float split=5f*pixelsPerUnit/poster.width;
+                        Color c=poster.GetPixelBilinear(u,v);
+                        c.r=poster.GetPixelBilinear(u+split,v).r;
+                        c.b=poster.GetPixelBilinear(u-split,v).b;
+                        c.a=1f;
+                        pixels[y*w+x]=c;
+                    }
+                }
+                var tex=new Texture2D(w,h,TextureFormat.RGBA32,false);
+                tex.wrapMode=TextureWrapMode.Clamp;
+                tex.SetPixels32(pixels);
+                tex.Apply(false,true);
+                interferenceStrips[i]=tex;
+                owned.Add(tex);
+            }
+        }
+
         void DrawHomeInterference()
         {
-            // Hold the same fragment for several frames, with quiet gaps between bursts.
-            int burst=Mathf.FloorToInt(pageAge/.47f);
-            if(Mathf.Repeat(pageAge,.47f)<.13f)
-            {
-                for(int i=0;i<2;i++)
-                {
-                    int seed=(burst%512)*2+i;
-                    float x=18+Mathf.Repeat(seed*419f,1210f);
-                    float y=12+Mathf.Repeat(seed*173f,684f);
-                    float width=8+Mathf.Repeat(seed*13f,28f);
-                    PosterSlice(new Rect(x,y,width,3),i==0?7:-5,.85f);
-                    Fill(new Rect(x+2,y+2,width*.45f,1),new Color(.96f,.45f,.53f,.34f));
-                }
-            }
+            const float interval=.94f;
+            if(Mathf.Repeat(pageAge,interval)>=.22f)return;
+            int index=Mathf.FloorToInt(pageAge/interval)%interferenceAreas.Length;
+            Image(interferenceAreas[index],interferenceStrips[index],ScaleMode.StretchToFill);
         }
 
         void DrawOptionHover(Rect row,string label,float age,float amount,float tear,bool focused,Color idle)
